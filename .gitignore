@@ -1,0 +1,19 @@
+# Node / Next
+node_modules/
+.next/
+out/
+
+# Go
+bin/
+*.exe
+*.test
+coverage.out
+
+# Env
+.env
+.env.local
+
+# Editor / OS
+.vscode/
+.DS_Store
+Thumbs.db
