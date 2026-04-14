@@ -1,10 +1,12 @@
 import { Button } from "@/components/ui/button";
 import { Check } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { setBillingRequired, setSelectedBillingPlan } from "@/lib/billing";
 
 const plans = [
   {
     name: "Plan Base",
-    price: "30,000",
+    price: "39,000",
     description: "Todo lo esencial para aprender a tu ritmo.",
     features: [
       "Teoría completa",
@@ -18,7 +20,7 @@ const plans = [
   },
   {
     name: "Plan Guiado",
-    price: "85,000",
+    price: "89,000",
     description: "Aprendizaje acompañado con instructores y mentorías.",
     features: [
       "Todo del Plan Base",
@@ -35,6 +37,15 @@ const plans = [
 ];
 
 const PricingSection = () => {
+  const navigate = useNavigate();
+
+  const startSubscription = (planName: string) => {
+    const plan = planName.toLowerCase().includes("guiado") ? "guided" : "base";
+    setSelectedBillingPlan(plan);
+    setBillingRequired(true);
+    navigate(`/billing?plan=${plan}`);
+  };
+
   return (
     <section className="py-24">
       <div className="container mx-auto px-4 md:px-8">
@@ -81,6 +92,7 @@ const PricingSection = () => {
                     : "border-primary/30 text-foreground hover:bg-primary/10 hover:text-primary"
                 }`}
                 variant={plan.variant}
+                onClick={() => startSubscription(plan.name)}
               >
                 {plan.cta}
               </Button>

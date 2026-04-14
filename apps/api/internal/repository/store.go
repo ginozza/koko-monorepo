@@ -1,45 +1,71 @@
 package repository
 
 import (
+	"database/sql"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/bcrypt"
 
 	"bajonivel/api/internal/domain"
 )
 
 type MemoryStore struct {
-	mu            sync.RWMutex
-	users         map[string]domain.User
-	usersByEmail  map[string]string
-	learningPaths map[string]domain.LearningPath
-	guidedCourses map[string]domain.GuidedCourse
-	modules       map[string]domain.Module
-	lessons       map[string]domain.Lesson
-	contents      map[string]domain.ContentItem
-	progress      map[string]domain.Progress
-	posts         map[string]domain.CommunityPost
-	auditLogs     []domain.AuditLog
-	payments      []domain.PaymentEvent
-	xpConfig      domain.XPConfig
+	mu               sync.RWMutex
+	db               *sql.DB
+	users            map[string]domain.User
+	usersByEmail     map[string]string
+	usersByUsername  map[string]string
+	passwordResets   map[string]passwordResetRecord
+	learningPaths    map[string]domain.LearningPath
+	guidedCourses    map[string]domain.GuidedCourse
+	modules          map[string]domain.Module
+	lessons          map[string]domain.Lesson
+	contents         map[string]domain.ContentItem
+	progress         map[string]domain.Progress
+	courseProgress   map[string]domain.CourseProgress
+	posts            map[string]domain.CommunityPost
+	replies          map[string][]domain.CommunityReply
+	reports          []domain.CommunityReport
+	shopCatalog      []domain.ShopItem
+	liveParticipants map[string]map[string]domain.LiveParticipant
+	liveMessages     map[string][]domain.LiveMessage
+	auditLogs        []domain.AuditLog
+	payments         []domain.PaymentEvent
+	xpConfig         domain.XPConfig
+	proposals        map[string]domain.ContentProposal
+	authRateLimit    domain.AuthRateLimitConfig
+}
+
+type passwordResetRecord struct {
+	UserID    string
+	ExpiresAt time.Time
 }
 
 func NewMemoryStore() *MemoryStore {
 	s := &MemoryStore{
-		users:         make(map[string]domain.User),
-		usersByEmail:  make(map[string]string),
-		learningPaths: make(map[string]domain.LearningPath),
-		guidedCourses: make(map[string]domain.GuidedCourse),
-		modules:       make(map[string]domain.Module),
-		lessons:       make(map[string]domain.Lesson),
-		contents:      make(map[string]domain.ContentItem),
-		progress:      make(map[string]domain.Progress),
-		posts:         make(map[string]domain.CommunityPost),
-		auditLogs:     []domain.AuditLog{},
-		payments:      []domain.PaymentEvent{},
+		users:            make(map[string]domain.User),
+		usersByEmail:     make(map[string]string),
+		usersByUsername:  make(map[string]string),
+		passwordResets:   make(map[string]passwordResetRecord),
+		learningPaths:    make(map[string]domain.LearningPath),
+		guidedCourses:    make(map[string]domain.GuidedCourse),
+		modules:          make(map[string]domain.Module),
+		lessons:          make(map[string]domain.Lesson),
+		contents:         make(map[string]domain.ContentItem),
+		progress:         make(map[string]domain.Progress),
+		courseProgress:   make(map[string]domain.CourseProgress),
+		posts:            make(map[string]domain.CommunityPost),
+		replies:          make(map[string][]domain.CommunityReply),
+		reports:          []domain.CommunityReport{},
+		liveParticipants: make(map[string]map[string]domain.LiveParticipant),
+		liveMessages:     make(map[string][]domain.LiveMessage),
+		auditLogs:        []domain.AuditLog{},
+		payments:         []domain.PaymentEvent{},
+		proposals:        make(map[string]domain.ContentProposal),
 	}
 	s.seed()
 	return s
@@ -47,33 +73,149 @@ func NewMemoryStore() *MemoryStore {
 
 func (s *MemoryStore) seed() {
 	s.xpConfig = domain.XPConfig{
-		Exercise: 70,
-		Exam:     120,
-		Project:  200,
-		Lab:      90,
+		Exercise: 8,
+		Exam:     24,
+		Project:  32,
+		Lab:      16,
 		DomainMultiplier: map[string]float64{
-			"compilers":         1.2,
-			"operating-systems": 1.15,
-			"ai":                1.1,
+			"compilers":         1,
+			"operating-systems": 1,
+			"ai":                1,
 		},
 	}
 
+	s.authRateLimit = domain.AuthRateLimitConfig{
+		WindowSeconds: 300,
+		MaxEvents:     20,
+	}
+
 	seedUsers := []domain.User{
-		{ID: "u-admin", Name: "Admin BAJONIVEL", Email: "admin@bajonivel.dev", Password: "admin123", Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1200, DomainXP: map[string]int{"compilers": 500, "operating-systems": 400, "ai": 300}, Level: 5, Streak: 21, Achievements: []string{"Arquitecto de Rutas", "Control del Kernel"}},
-		{ID: "u-instructor", Name: "Instructora Sistemas", Email: "instructor@bajonivel.dev", Password: "instructor123", Role: domain.RoleInstructor, Plan: domain.PlanGuided, GlobalXP: 980, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
-		{ID: "u-base", Name: "Estudiante Base", Email: "user@bajonivel.dev", Password: "user123", Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 210, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
-		{ID: "u-guided", Name: "Estudiante Guided", Email: "guided@bajonivel.dev", Password: "guided123", Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 460, DomainXP: map[string]int{"compilers": 200, "operating-systems": 150, "ai": 110}, Level: 2, Streak: 9, Achievements: []string{"Ciclo de Estudio 7d"}},
+		{ID: "u-admin", Name: "Admin BAJONIVEL", Username: "nucleocatedratico", University: "Universidad Nacional de Colombia", Bio: "Arquitecto de plataforma y control de calidad académica.", Links: []string{"https://bajonivel.dev"}, Email: "admin@bajonivel.dev", AvatarPreset: 0, Password: "admin123", Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1200, DomainXP: map[string]int{"compilers": 500, "operating-systems": 400, "ai": 300}, Level: 5, Streak: 21, Achievements: []string{"Arquitecto de Rutas", "Control del Kernel"}},
+		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, Email: "instructor@bajonivel.dev", AvatarPreset: 1, Password: "instructor123", Role: domain.RoleInstructor, Plan: domain.PlanGuided, GlobalXP: 980, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
+		{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, Email: "user@bajonivel.dev", AvatarPreset: 2, Password: "user123", Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 210, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
+		{ID: "u-guided", Name: "Estudiante Guided", Username: "pinguinodinamico", University: "Universidad de los Andes", Bio: "Enfocado en laboratorios guiados con feedback de monitoría.", Links: []string{"https://huggingface.co"}, Email: "guided@bajonivel.dev", AvatarPreset: 3, Password: "guided123", Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 460, DomainXP: map[string]int{"compilers": 200, "operating-systems": 150, "ai": 110}, Level: 2, Streak: 9, Achievements: []string{"Ciclo de Estudio 7d"}},
+		{ID: "u-juan", Name: "Juan Simancas", Username: "juansimancas007", University: "Universidad de los Andes", Bio: "Perfil de pruebas para validar tienda, badges e iconos.", Links: []string{"https://github.com/juansimancas007"}, Email: "juansimancas007@bajonivel.dev", AvatarPreset: 4, Password: "juan123", Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 3500, DomainXP: map[string]int{"compilers": 900, "operating-systems": 800, "ai": 700}, Level: 12, Streak: 12, Achievements: []string{"Tester de Cosmeticos"}, EquippedIcon: ""},
 	}
 
 	for _, user := range seedUsers {
+		if user.Password != "" {
+			if hashed, err := bcrypt.GenerateFromPassword([]byte(user.Password), bcrypt.DefaultCost); err == nil {
+				user.Password = string(hashed)
+			}
+		}
 		s.users[user.ID] = user
 		s.usersByEmail[strings.ToLower(user.Email)] = user.ID
+		if key := normalizeUsernameKey(user.Username); key != "" {
+			s.usersByUsername[key] = user.ID
+		}
 		s.progress[user.ID] = domain.Progress{
 			UserID:             user.ID,
 			CompletedLessons:   map[string]bool{},
 			CompletedContent:   map[string]int{},
 			LastCompletionDate: "",
 		}
+	}
+
+	s.shopCatalog = []domain.ShopItem{
+		{
+			ID:          "icon-default-terminal",
+			Kind:        "icon",
+			Name:        "Cursor Terminal",
+			Description: "Foto premium azul oscuro con estética de consola clásica.",
+			XPPrice:     900,
+			Rarity:      "common",
+			Preview:     "terminal",
+		},
+		{
+			ID:          "frame-neon-grid",
+			Kind:        "frame",
+			Name:        "Frame Neon Grid",
+			Description: "Marco con líneas de laboratorio y glow cian sutil.",
+			XPPrice:     700,
+			Rarity:      "base",
+			Preview:     "grid",
+		},
+		{
+			ID:          "badge-bootcamp",
+			Kind:        "badge",
+			Name:        "Bootcamp Core",
+			Description: "Insignia de disciplina para estudiantes activos.",
+			XPPrice:     850,
+			Rarity:      "common",
+			Preview:     "bootcamp",
+		},
+		{
+			ID:          "icon-stack-rider",
+			Kind:        "icon",
+			Name:        "Stack Rider",
+			Description: "Icono para quienes iteran rápido y depuran sin miedo.",
+			XPPrice:     1200,
+			Rarity:      "common",
+			Preview:     "stack-rider",
+		},
+		{
+			ID:          "badge-seven-day",
+			Kind:        "badge",
+			Name:        "Racha 7D",
+			Description: "Insignia de constancia semanal en tus rutas.",
+			XPPrice:     1800,
+			Rarity:      "rare",
+			Preview:     "7d",
+		},
+		{
+			ID:          "frame-carbon",
+			Kind:        "frame",
+			Name:        "Carbon Shell",
+			Description: "Frame premium inspirado en hardware retro y chasis de laboratorio.",
+			XPPrice:     2300,
+			Rarity:      "rare",
+			Preview:     "carbon",
+		},
+		{
+			ID:          "icon-quantum-scan",
+			Kind:        "icon",
+			Name:        "Quantum Scan",
+			Description: "Icono raro con presencia de radar técnico para perfiles avanzados.",
+			XPPrice:     2600,
+			Rarity:      "rare",
+			Preview:     "quantum-scan",
+		},
+		{
+			ID:          "badge-mentor-sigil",
+			Kind:        "badge",
+			Name:        "Mentor Sigil",
+			Description: "Insignia especial de criterio y apoyo académico entre pares.",
+			XPPrice:     3000,
+			Rarity:      "rare",
+			Preview:     "mentor-sigil",
+		},
+		{
+			ID:          "frame-solar-ring",
+			Kind:        "frame",
+			Name:        "Solar Ring",
+			Description: "Frame épico con halo energético para destacar tu perfil.",
+			XPPrice:     4200,
+			Rarity:      "epic",
+			Preview:     "solar-ring",
+		},
+		{
+			ID:          "badge-compiler-ace",
+			Kind:        "badge",
+			Name:        "Compiler Ace",
+			Description: "Insignia épica para dominadores de compiladores.",
+			XPPrice:     3900,
+			Rarity:      "epic",
+			Preview:     "compiler-ace",
+		},
+		{
+			ID:          "icon-arc-crown",
+			Kind:        "icon",
+			Name:        "Arc Crown",
+			Description: "Icono épico para quienes lideran rankings con impacto técnico.",
+			XPPrice:     5000,
+			Rarity:      "epic",
+			Preview:     "arc-crown",
+		},
 	}
 
 	learningPaths := []domain.LearningPath{
@@ -150,69 +292,69 @@ func (s *MemoryStore) seed() {
 
 	lessons := []domain.Lesson{
 		{
-			ID:       "lesson-comp-lex-1",
-			ModuleID: "mod-comp-lex",
-			Title:    "Tokenizacion y expresiones regulares",
-			Summary:  "Construye el scanner y valida tokens validos vs errores lexico.",
-			Theory:   "Un analizador lexico convierte una secuencia de caracteres en tokens. Define reglas regulares, prioridades y manejo de errores para entradas invalidas.",
+			ID:         "lesson-comp-lex-1",
+			ModuleID:   "mod-comp-lex",
+			Title:      "Tokenizacion y expresiones regulares",
+			Summary:    "Construye el scanner y valida tokens validos vs errores lexico.",
+			Theory:     "Un analizador lexico convierte una secuencia de caracteres en tokens. Define reglas regulares, prioridades y manejo de errores para entradas invalidas.",
 			ContentIDs: []string{"content-ex-lexer", "content-lab-lexer-rust"},
 		},
 		{
-			ID:       "lesson-comp-parse-1",
-			ModuleID: "mod-comp-parse",
-			Title:    "LL(1), LR(0) y decisiones de parsing",
-			Summary:  "Construye tablas y valida derivaciones con conflictos shift/reduce.",
-			Theory:   "El parsing sintactico decide si una cadena pertenece al lenguaje. LL usa derivacion izquierda predictiva; LR usa automatas de items para derivacion derecha en reversa.",
+			ID:         "lesson-comp-parse-1",
+			ModuleID:   "mod-comp-parse",
+			Title:      "LL(1), LR(0) y decisiones de parsing",
+			Summary:    "Construye tablas y valida derivaciones con conflictos shift/reduce.",
+			Theory:     "El parsing sintactico decide si una cadena pertenece al lenguaje. LL usa derivacion izquierda predictiva; LR usa automatas de items para derivacion derecha en reversa.",
 			ContentIDs: []string{"content-exam-lr", "content-project-parser"},
 		},
 		{
-			ID:       "lesson-os-proc-1",
-			ModuleID: "mod-os-proc",
-			Title:    "fork/exec, señales e IPC",
-			Summary:  "Modela procesos reales y sincroniza comunicacion con pipes y memoria compartida.",
-			Theory:   "fork duplica el proceso actual, exec reemplaza la imagen de proceso. Las señales coordinan eventos asincronos y los pipes conectan flujos entre procesos.",
+			ID:         "lesson-os-proc-1",
+			ModuleID:   "mod-os-proc",
+			Title:      "fork/exec, señales e IPC",
+			Summary:    "Modela procesos reales y sincroniza comunicacion con pipes y memoria compartida.",
+			Theory:     "fork duplica el proceso actual, exec reemplaza la imagen de proceso. Las señales coordinan eventos asincronos y los pipes conectan flujos entre procesos.",
 			ContentIDs: []string{"content-lab-fork-c", "content-project-ipc"},
 		},
 		{
-			ID:       "lesson-os-conc-1",
-			ModuleID: "mod-os-conc",
-			Title:    "Threads POSIX y secciones criticas",
-			Summary:  "Diseña proteccion de recursos compartidos con mutex y semaforos.",
-			Theory:   "Las condiciones de carrera se eliminan con exclusiones mutuas y orden estricto de adquisicion. El objetivo es seguridad y liveness.",
+			ID:         "lesson-os-conc-1",
+			ModuleID:   "mod-os-conc",
+			Title:      "Threads POSIX y secciones criticas",
+			Summary:    "Diseña proteccion de recursos compartidos con mutex y semaforos.",
+			Theory:     "Las condiciones de carrera se eliminan con exclusiones mutuas y orden estricto de adquisicion. El objetivo es seguridad y liveness.",
 			ContentIDs: []string{"content-ex-threads"},
 		},
 		{
-			ID:       "lesson-ai-math-1",
-			ModuleID: "mod-ai-math",
-			Title:    "Gradiente, perdida y convergencia",
-			Summary:  "Aplica derivadas para optimizar funciones de costo.",
-			Theory:   "La derivada indica la direccion de mayor crecimiento. Gradient descent avanza en direccion opuesta para minimizar la funcion objetivo.",
+			ID:         "lesson-ai-math-1",
+			ModuleID:   "mod-ai-math",
+			Title:      "Gradiente, perdida y convergencia",
+			Summary:    "Aplica derivadas para optimizar funciones de costo.",
+			Theory:     "La derivada indica la direccion de mayor crecimiento. Gradient descent avanza en direccion opuesta para minimizar la funcion objetivo.",
 			ContentIDs: []string{"content-exam-gradient"},
 		},
 		{
-			ID:       "lesson-ai-models-1",
-			ModuleID: "mod-ai-models",
-			Title:    "Perceptron y frontera lineal",
-			Summary:  "Implementa clasificacion binaria con producto punto.",
-			Theory:   "Un perceptron separa clases linealmente con pesos y sesgo. Si z = w.x + b es positivo, se clasifica como clase 1.",
+			ID:         "lesson-ai-models-1",
+			ModuleID:   "mod-ai-models",
+			Title:      "Perceptron y frontera lineal",
+			Summary:    "Implementa clasificacion binaria con producto punto.",
+			Theory:     "Un perceptron separa clases linealmente con pesos y sesgo. Si z = w.x + b es positivo, se clasifica como clase 1.",
 			ContentIDs: []string{"content-project-perceptron", "content-lab-metrics-cpp"},
 		},
 		{
-			ID:       "lesson-gc-comp-1",
-			ModuleID: "mod-gc-comp-video",
-			Title:    "Video guiado: construccion de automata LR",
-			Summary:  "Sesion con instructor sobre conflicto shift/reduce y diseno de gramatica.",
-			Theory:   "Esta leccion guiada se apoya en video y laboratorio para resolver conflictos con precedencia y asociatividad.",
-			VideoURL: "https://videos.bajonivel.dev/compilers/lr-lab-01",
+			ID:         "lesson-gc-comp-1",
+			ModuleID:   "mod-gc-comp-video",
+			Title:      "Video guiado: construccion de automata LR",
+			Summary:    "Sesion con instructor sobre conflicto shift/reduce y diseno de gramatica.",
+			Theory:     "Esta leccion guiada se apoya en video y laboratorio para resolver conflictos con precedencia y asociatividad.",
+			VideoURL:   "https://videos.bajonivel.dev/compilers/lr-lab-01",
 			ContentIDs: []string{"content-guided-lab-lr"},
 		},
 		{
-			ID:       "lesson-gc-os-1",
-			ModuleID: "mod-gc-os-video",
-			Title:    "Video guiado: scheduler y latencia",
-			Summary:  "Analisis de latencia bajo carga y tuning de prioridades.",
-			Theory:   "El scheduler balancea fairness y throughput. Se observan metricas reales de latencia y starvation.",
-			VideoURL: "https://videos.bajonivel.dev/os/scheduler-lab-01",
+			ID:         "lesson-gc-os-1",
+			ModuleID:   "mod-gc-os-video",
+			Title:      "Video guiado: scheduler y latencia",
+			Summary:    "Analisis de latencia bajo carga y tuning de prioridades.",
+			Theory:     "El scheduler balancea fairness y throughput. Se observan metricas reales de latencia y starvation.",
+			VideoURL:   "https://videos.bajonivel.dev/os/scheduler-lab-01",
 			ContentIDs: []string{"content-guided-lab-scheduler"},
 		},
 	}
@@ -349,17 +491,26 @@ func (s *MemoryStore) seed() {
 	}
 
 	posts := []domain.CommunityPost{
-		{ID: "post-1", AuthorID: "u-instructor", Author: "Instructora Sistemas", Title: "Sesion abierta de dudas de LR", Body: "Hoy 7PM revisamos conflictos shift/reduce y preguntas de parcial.", CreatedAt: time.Now().Add(-6 * time.Hour)},
-		{ID: "post-2", AuthorID: "u-guided", Author: "Estudiante Guided", Title: "Fork/Exec: resumen de estudio", Body: "Comparto mapa mental de fork-exec-senales para preparacion del examen.", CreatedAt: time.Now().Add(-2 * time.Hour)},
+		{ID: "post-1", AuthorID: "u-instructor", Author: "Instructora Sistemas", Category: "compilers", Title: "Sesion abierta de dudas de LR", Body: "Hoy 7PM revisamos conflictos shift/reduce y preguntas de parcial.", CreatedAt: time.Now().Add(-6 * time.Hour)},
+		{ID: "post-2", AuthorID: "u-guided", Author: "Estudiante Guided", Category: "operating-systems", Title: "Fork/Exec: resumen de estudio", Body: "Comparto mapa mental de fork-exec-senales para preparacion del examen.", CreatedAt: time.Now().Add(-2 * time.Hour)},
 	}
 
 	for _, p := range posts {
 		s.posts[p.ID] = p
 	}
 
+	seedReplies := []domain.CommunityReply{
+		{ID: "reply-1", PostID: "post-1", AuthorID: "u-guided", Author: "Estudiante Guided", AuthorAvatarPreset: 3, Body: "Gracias por abrirla, justo tenía la misma duda para el parcial.", CreatedAt: time.Now().Add(-5 * time.Hour)},
+		{ID: "reply-2", PostID: "post-2", AuthorID: "u-instructor", Author: "Instructora Sistemas", AuthorAvatarPreset: 1, Body: "Buen resumen. Si quieres, puedo adjuntar una rúbrica rápida para estudiar IPC.", CreatedAt: time.Now().Add(-90 * time.Minute)},
+	}
+
+	for _, reply := range seedReplies {
+		s.replies[reply.PostID] = append(s.replies[reply.PostID], reply)
+	}
+
 	s.payments = []domain.PaymentEvent{
 		{ID: "pay-1", UserID: "u-guided", Plan: domain.PlanGuided, AmountCOP: 89000, Status: "paid", CreatedAt: time.Now().Add(-24 * time.Hour)},
-		{ID: "pay-2", UserID: "u-base", Plan: domain.PlanBase, AmountCOP: 40000, Status: "paid", CreatedAt: time.Now().Add(-48 * time.Hour)},
+		{ID: "pay-2", UserID: "u-base", Plan: domain.PlanBase, AmountCOP: 39000, Status: "paid", CreatedAt: time.Now().Add(-48 * time.Hour)},
 		{ID: "pay-3", UserID: "u-guided", Plan: domain.PlanGuided, AmountCOP: 89000, Status: "pending", CreatedAt: time.Now().Add(-1 * time.Hour)},
 	}
 }
@@ -373,10 +524,32 @@ func (s *MemoryStore) Authenticate(email, password string) (domain.User, bool) {
 		return domain.User{}, false
 	}
 	user := s.users[userID]
-	if user.Password != password {
+	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password)); err != nil {
+		// Legacy fallback for plain-text demo records (migrate transparently).
+		if user.Password != password {
+			return domain.User{}, false
+		}
+		if hashed, hashErr := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost); hashErr == nil {
+			user.Password = string(hashed)
+			s.users[userID] = user
+		}
+	}
+	if strings.TrimSpace(user.Password) == "" {
 		return domain.User{}, false
 	}
 	return user, true
+}
+
+func (s *MemoryStore) GetUserByEmail(email string) (domain.User, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	userID, ok := s.usersByEmail[strings.ToLower(strings.TrimSpace(email))]
+	if !ok {
+		return domain.User{}, false
+	}
+	user, ok := s.users[userID]
+	return user, ok
 }
 
 func (s *MemoryStore) GetUser(id string) (domain.User, bool) {
@@ -389,8 +562,78 @@ func (s *MemoryStore) GetUser(id string) (domain.User, bool) {
 func (s *MemoryStore) SaveUser(user domain.User) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if existing, ok := s.users[user.ID]; ok {
+		oldEmailKey := strings.ToLower(strings.TrimSpace(existing.Email))
+		if oldEmailKey != "" {
+			delete(s.usersByEmail, oldEmailKey)
+		}
+		oldUsernameKey := normalizeUsernameKey(existing.Username)
+		if oldUsernameKey != "" {
+			delete(s.usersByUsername, oldUsernameKey)
+		}
+	}
 	s.users[user.ID] = user
-	s.usersByEmail[strings.ToLower(user.Email)] = user.ID
+	emailKey := strings.ToLower(strings.TrimSpace(user.Email))
+	if emailKey != "" {
+		s.usersByEmail[emailKey] = user.ID
+	}
+	if key := normalizeUsernameKey(user.Username); key != "" {
+		s.usersByUsername[key] = user.ID
+	}
+}
+
+func (s *MemoryStore) GetUserByUsername(username string) (domain.User, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	userID, ok := s.usersByUsername[normalizeUsernameKey(username)]
+	if !ok {
+		return domain.User{}, false
+	}
+	user, ok := s.users[userID]
+	return user, ok
+}
+
+func (s *MemoryStore) SetUserPassword(userID, passwordHash string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	user, ok := s.users[userID]
+	if !ok {
+		return false
+	}
+	user.Password = strings.TrimSpace(passwordHash)
+	s.users[userID] = user
+	return true
+}
+
+func (s *MemoryStore) CreatePasswordResetToken(userID string, ttl time.Duration) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	token := uuid.NewString()
+	s.passwordResets[token] = passwordResetRecord{
+		UserID:    userID,
+		ExpiresAt: time.Now().Add(ttl),
+	}
+	return token
+}
+
+func (s *MemoryStore) ConsumePasswordResetToken(token string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	record, ok := s.passwordResets[strings.TrimSpace(token)]
+	if !ok {
+		return "", false
+	}
+	delete(s.passwordResets, strings.TrimSpace(token))
+
+	if time.Now().After(record.ExpiresAt) {
+		return "", false
+	}
+
+	return record.UserID, true
 }
 
 func (s *MemoryStore) ListUsers() []domain.User {
@@ -403,6 +646,15 @@ func (s *MemoryStore) ListUsers() []domain.User {
 	}
 	sort.Slice(users, func(i, j int) bool { return users[i].Name < users[j].Name })
 	return users
+}
+
+func (s *MemoryStore) ListShopItems() []domain.ShopItem {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	items := make([]domain.ShopItem, len(s.shopCatalog))
+	copy(items, s.shopCatalog)
+	return items
 }
 
 func (s *MemoryStore) ListLearningPaths() []domain.LearningPath {
@@ -535,6 +787,231 @@ func (s *MemoryStore) SaveProgress(progress domain.Progress) {
 	s.progress[progress.UserID] = progress
 }
 
+func courseProgressKey(userID, courseID string) string {
+	return strings.TrimSpace(userID) + "|" + strings.TrimSpace(courseID)
+}
+
+func (s *MemoryStore) GetCourseProgress(userID, courseID string) (domain.CourseProgress, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	item, ok := s.courseProgress[courseProgressKey(userID, courseID)]
+	return item, ok
+}
+
+func (s *MemoryStore) SaveCourseProgress(progress domain.CourseProgress) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if progress.ActivityScores == nil {
+		progress.ActivityScores = map[string]int{}
+	}
+	s.courseProgress[courseProgressKey(progress.UserID, progress.CourseID)] = progress
+}
+
+func (s *MemoryStore) ListCourseProgressByUser(userID string) []domain.CourseProgress {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	items := make([]domain.CourseProgress, 0)
+	for _, item := range s.courseProgress {
+		if item.UserID != userID {
+			continue
+		}
+		items = append(items, item)
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].UpdatedAt.After(items[j].UpdatedAt)
+	})
+
+	return items
+}
+
+func (s *MemoryStore) UpsertLiveParticipant(roomID string, participant domain.LiveParticipant) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.liveParticipants[roomID]; !ok {
+		s.liveParticipants[roomID] = map[string]domain.LiveParticipant{}
+	}
+
+	existing, ok := s.liveParticipants[roomID][participant.UserID]
+	if ok {
+		participant.JoinedAt = existing.JoinedAt
+		participant.MicOn = existing.MicOn
+		participant.CamOn = existing.CamOn
+		participant.ShareOn = existing.ShareOn
+		participant.VoiceRequested = existing.VoiceRequested
+	} else if participant.JoinedAt.IsZero() {
+		participant.JoinedAt = time.Now()
+		participant.MicOn = false
+		participant.CamOn = false
+		participant.VoiceRequested = false
+	}
+	if participant.LastSeenAt.IsZero() {
+		participant.LastSeenAt = time.Now()
+	}
+
+	s.liveParticipants[roomID][participant.UserID] = participant
+}
+
+func (s *MemoryStore) SetLiveParticipantMedia(roomID, userID string, micOn, camOn, shareOn bool) (domain.LiveParticipant, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	participants, ok := s.liveParticipants[roomID]
+	if !ok {
+		return domain.LiveParticipant{}, false
+	}
+
+	item, ok := participants[userID]
+	if !ok {
+		return domain.LiveParticipant{}, false
+	}
+
+	item.MicOn = micOn
+	item.CamOn = camOn
+	item.ShareOn = shareOn
+	item.LastSeenAt = time.Now()
+	participants[userID] = item
+
+	return item, true
+}
+
+func (s *MemoryStore) SetLiveParticipantVoiceRequest(roomID, userID string, voiceRequested bool) (domain.LiveParticipant, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	participants, ok := s.liveParticipants[roomID]
+	if !ok {
+		return domain.LiveParticipant{}, false
+	}
+
+	item, ok := participants[userID]
+	if !ok {
+		return domain.LiveParticipant{}, false
+	}
+
+	item.VoiceRequested = voiceRequested
+	item.LastSeenAt = time.Now()
+	participants[userID] = item
+
+	return item, true
+}
+
+func (s *MemoryStore) RemoveLiveParticipant(roomID, userID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	participants, ok := s.liveParticipants[roomID]
+	if !ok {
+		return
+	}
+
+	delete(participants, userID)
+	if len(participants) == 0 {
+		delete(s.liveParticipants, roomID)
+	}
+}
+
+func (s *MemoryStore) ListLiveParticipants(roomID string) []domain.LiveParticipant {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	participants := s.liveParticipants[roomID]
+	items := make([]domain.LiveParticipant, 0, len(participants))
+	for _, item := range participants {
+		items = append(items, item)
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name)
+	})
+
+	return items
+}
+
+func (s *MemoryStore) ListActiveLiveRooms() []domain.LiveRoomCatalogEntry {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rooms := make([]domain.LiveRoomCatalogEntry, 0, len(s.liveParticipants))
+	for roomID, participantsMap := range s.liveParticipants {
+		if len(participantsMap) == 0 {
+			continue
+		}
+
+		entry := domain.LiveRoomCatalogEntry{
+			RoomID:           roomID,
+			ParticipantCount: len(participantsMap),
+			Participants:     make([]domain.LiveRoomCatalogParticipant, 0, len(participantsMap)),
+		}
+
+		latestPresence := time.Time{}
+		for _, participant := range participantsMap {
+			entry.Participants = append(entry.Participants, domain.LiveRoomCatalogParticipant{
+				UserID:       participant.UserID,
+				Name:         participant.Name,
+				Username:     participant.Username,
+				AvatarPreset: participant.AvatarPreset,
+				Role:         participant.Role,
+				LastSeenAt:   participant.LastSeenAt,
+			})
+			if participant.LastSeenAt.After(latestPresence) {
+				latestPresence = participant.LastSeenAt
+			}
+		}
+
+		sort.Slice(entry.Participants, func(i, j int) bool {
+			return entry.Participants[i].LastSeenAt.After(entry.Participants[j].LastSeenAt)
+		})
+		if len(entry.Participants) > 6 {
+			entry.Participants = entry.Participants[:6]
+		}
+
+		entry.UpdatedAt = latestPresence
+		rooms = append(rooms, entry)
+	}
+
+	sort.Slice(rooms, func(i, j int) bool {
+		if rooms[i].ParticipantCount == rooms[j].ParticipantCount {
+			return rooms[i].UpdatedAt.After(rooms[j].UpdatedAt)
+		}
+		return rooms[i].ParticipantCount > rooms[j].ParticipantCount
+	})
+
+	return rooms
+}
+
+func (s *MemoryStore) AddLiveMessage(message domain.LiveMessage) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	items := append(s.liveMessages[message.RoomID], message)
+	if len(items) > 100 {
+		items = items[len(items)-100:]
+	}
+	s.liveMessages[message.RoomID] = items
+}
+
+func (s *MemoryStore) ListLiveMessages(roomID string, limit int) []domain.LiveMessage {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	items := s.liveMessages[roomID]
+	if limit <= 0 || limit >= len(items) {
+		result := make([]domain.LiveMessage, len(items))
+		copy(result, items)
+		return result
+	}
+
+	start := len(items) - limit
+	result := make([]domain.LiveMessage, limit)
+	copy(result, items[start:])
+	return result
+}
+
 func (s *MemoryStore) ListPosts(includeHidden bool) []domain.CommunityPost {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -550,13 +1027,170 @@ func (s *MemoryStore) ListPosts(includeHidden bool) []domain.CommunityPost {
 	return items
 }
 
-func (s *MemoryStore) AddPost(post domain.CommunityPost) {
+func (s *MemoryStore) AddPost(post domain.CommunityPost) domain.CommunityPost {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if post.ID == "" {
 		post.ID = "post-" + uuid.NewString()[:8]
 	}
 	s.posts[post.ID] = post
+	if err := s.persistPost(post); err != nil {
+		logPersistenceError("add_post", err)
+	}
+	return post
+}
+
+func (s *MemoryStore) GetPost(postID string) (domain.CommunityPost, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	post, ok := s.posts[postID]
+	return post, ok
+}
+
+func (s *MemoryStore) ListPostReplies(postID string) []domain.CommunityReply {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	items := make([]domain.CommunityReply, len(s.replies[postID]))
+	copy(items, s.replies[postID])
+	sort.Slice(items, func(i, j int) bool { return items[i].CreatedAt.Before(items[j].CreatedAt) })
+	return items
+}
+
+func (s *MemoryStore) GetReply(replyID string) (domain.CommunityReply, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for _, items := range s.replies {
+		for _, reply := range items {
+			if reply.ID == replyID {
+				return reply, true
+			}
+		}
+	}
+
+	return domain.CommunityReply{}, false
+}
+
+func (s *MemoryStore) AddPostReply(reply domain.CommunityReply) (domain.CommunityReply, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.posts[reply.PostID]; !ok {
+		return domain.CommunityReply{}, false
+	}
+
+	if reply.ID == "" {
+		reply.ID = "reply-" + uuid.NewString()[:8]
+	}
+	s.replies[reply.PostID] = append(s.replies[reply.PostID], reply)
+	if err := s.persistReply(reply); err != nil {
+		logPersistenceError("add_reply", err)
+	}
+	return reply, true
+}
+
+func (s *MemoryStore) UpdatePostReply(reply domain.CommunityReply) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for postID, items := range s.replies {
+		for idx, item := range items {
+			if item.ID != reply.ID {
+				continue
+			}
+			reply.PostID = postID
+			s.replies[postID][idx] = reply
+			if err := s.persistReply(reply); err != nil {
+				logPersistenceError("update_reply", err)
+			}
+			return true
+		}
+	}
+
+	return false
+}
+
+func (s *MemoryStore) AddPostReport(report domain.CommunityReport) (domain.CommunityReport, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.posts[report.PostID]; !ok {
+		return domain.CommunityReport{}, false
+	}
+
+	if strings.TrimSpace(report.ReplyID) != "" {
+		replies := s.replies[report.PostID]
+		foundReply := false
+		for _, reply := range replies {
+			if reply.ID == report.ReplyID {
+				foundReply = true
+				break
+			}
+		}
+		if !foundReply {
+			return domain.CommunityReport{}, false
+		}
+	}
+
+	if report.ID == "" {
+		report.ID = "report-" + uuid.NewString()[:8]
+	}
+	if strings.TrimSpace(report.Status) == "" {
+		report.Status = "open"
+	}
+	s.reports = append([]domain.CommunityReport{report}, s.reports...)
+	if err := s.persistReport(report); err != nil {
+		logPersistenceError("add_report", err)
+	}
+	return report, true
+}
+
+func (s *MemoryStore) ListPostReports(status string) []domain.CommunityReport {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	filter := strings.ToLower(strings.TrimSpace(status))
+	items := make([]domain.CommunityReport, 0, len(s.reports))
+	for _, item := range s.reports {
+		if filter != "" && strings.ToLower(strings.TrimSpace(item.Status)) != filter {
+			continue
+		}
+		items = append(items, item)
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].CreatedAt.After(items[j].CreatedAt) })
+	return items
+}
+
+func (s *MemoryStore) GetPostReport(reportID string) (domain.CommunityReport, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	for _, item := range s.reports {
+		if item.ID == reportID {
+			return item, true
+		}
+	}
+
+	return domain.CommunityReport{}, false
+}
+
+func (s *MemoryStore) UpdatePostReport(report domain.CommunityReport) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	for idx, item := range s.reports {
+		if item.ID != report.ID {
+			continue
+		}
+		s.reports[idx] = report
+		if err := s.persistReport(report); err != nil {
+			logPersistenceError("update_report", err)
+		}
+		return true
+	}
+
+	return false
 }
 
 func (s *MemoryStore) HidePost(postID string) bool {
@@ -568,6 +1202,9 @@ func (s *MemoryStore) HidePost(postID string) bool {
 	}
 	post.Hidden = true
 	s.posts[postID] = post
+	if err := s.persistPost(post); err != nil {
+		logPersistenceError("hide_post", err)
+	}
 	return true
 }
 
@@ -581,6 +1218,9 @@ func (s *MemoryStore) AddAuditLog(log domain.AuditLog) {
 		log.CreatedAt = time.Now()
 	}
 	s.auditLogs = append([]domain.AuditLog{log}, s.auditLogs...)
+	if err := s.persistAuditLog(log); err != nil {
+		logPersistenceError("add_audit", err)
+	}
 }
 
 func (s *MemoryStore) ListAuditLogs() []domain.AuditLog {
@@ -653,12 +1293,125 @@ func (s *MemoryStore) CountMetrics() map[string]int {
 	}
 
 	return map[string]int{
-		"users":         len(s.users),
-		"learningPaths": len(s.learningPaths),
-		"guidedCourses": len(s.guidedCourses),
-		"modules":       len(s.modules),
-		"lessons":       len(s.lessons),
-		"contentItems":  len(s.contents),
-		"communityPosts": activePosts,
+		"users":            len(s.users),
+		"learningPaths":    len(s.learningPaths),
+		"guidedCourses":    len(s.guidedCourses),
+		"modules":          len(s.modules),
+		"lessons":          len(s.lessons),
+		"contentItems":     len(s.contents),
+		"communityPosts":   activePosts,
+		"communityReplies": len(s.replies),
+		"communityReports": len(s.reports),
 	}
+}
+
+func normalizeUsernameKey(username string) string {
+	return strings.ToLower(strings.TrimSpace(username))
+}
+
+func (s *MemoryStore) CreateProposal(item domain.ContentProposal) domain.ContentProposal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if strings.TrimSpace(item.ID) == "" {
+		item.ID = "proposal-" + uuid.NewString()[:8]
+	}
+	if item.CreatedAt.IsZero() {
+		item.CreatedAt = time.Now()
+	}
+	if item.UpdatedAt.IsZero() {
+		item.UpdatedAt = item.CreatedAt
+	}
+	if strings.TrimSpace(string(item.Status)) == "" {
+		item.Status = domain.ProposalStatusPending
+	}
+
+	s.proposals[item.ID] = item
+	return item
+}
+
+func (s *MemoryStore) GetProposal(id string) (domain.ContentProposal, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	item, ok := s.proposals[strings.TrimSpace(id)]
+	return item, ok
+}
+
+func (s *MemoryStore) UpdateProposal(item domain.ContentProposal) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, ok := s.proposals[item.ID]; !ok {
+		return false
+	}
+	if item.UpdatedAt.IsZero() {
+		item.UpdatedAt = time.Now()
+	}
+	s.proposals[item.ID] = item
+	return true
+}
+
+func (s *MemoryStore) ListProposals(status string) []domain.ContentProposal {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	filter := strings.ToLower(strings.TrimSpace(status))
+	items := make([]domain.ContentProposal, 0, len(s.proposals))
+	for _, item := range s.proposals {
+		if filter != "" && filter != "all" && strings.ToLower(string(item.Status)) != filter {
+			continue
+		}
+		items = append(items, item)
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].UpdatedAt.Equal(items[j].UpdatedAt) {
+			return items[i].CreatedAt.After(items[j].CreatedAt)
+		}
+		return items[i].UpdatedAt.After(items[j].UpdatedAt)
+	})
+
+	return items
+}
+
+func (s *MemoryStore) ListProposalsByAuthor(authorID, status string) []domain.ContentProposal {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	filter := strings.ToLower(strings.TrimSpace(status))
+	authorID = strings.TrimSpace(authorID)
+	items := make([]domain.ContentProposal, 0, len(s.proposals))
+	for _, item := range s.proposals {
+		if item.AuthorID != authorID {
+			continue
+		}
+		if filter != "" && filter != "all" && strings.ToLower(string(item.Status)) != filter {
+			continue
+		}
+		items = append(items, item)
+	}
+
+	sort.Slice(items, func(i, j int) bool {
+		if items[i].UpdatedAt.Equal(items[j].UpdatedAt) {
+			return items[i].CreatedAt.After(items[j].CreatedAt)
+		}
+		return items[i].UpdatedAt.After(items[j].UpdatedAt)
+	})
+
+	return items
+}
+
+func (s *MemoryStore) GetAuthRateLimitConfig() domain.AuthRateLimitConfig {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	return s.authRateLimit
+}
+
+func (s *MemoryStore) SetAuthRateLimitConfig(cfg domain.AuthRateLimitConfig) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.authRateLimit = cfg
 }

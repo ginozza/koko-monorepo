@@ -1,3 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -55,10 +57,34 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'Manrope', 'Segoe UI', sans-serif;
+    background-image:
+      radial-gradient(700px 420px at 18% -12%, hsl(var(--primary) / 0.2), transparent 65%),
+      radial-gradient(560px 340px at 82% 8%, hsl(var(--secondary) / 0.14), transparent 68%),
+      linear-gradient(180deg, hsl(220 20% 8%) 0%, hsl(221 22% 7%) 100%);
+    background-attachment: fixed;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Space Grotesk', 'Manrope', sans-serif;
+    letter-spacing: -0.02em;
   }
 
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+}
+
+@layer components {
+  .bn-page {
+    @apply min-h-screen text-foreground;
+  }
+
+  .bn-container {
+    @apply mx-auto w-full max-w-7xl px-4 md:px-8;
+  }
+
+  .bn-hero-block {
+    @apply relative overflow-hidden rounded-3xl border border-border/40 bg-gradient-to-br from-primary/20 via-background/40 to-secondary/20 p-6 md:p-8;
   }
 }

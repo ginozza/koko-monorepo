@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 120" fill="none">
+  <g opacity="0.9" fill="#FFFFFF">
+    <path d="M24 16h52c12 0 20 8 20 20v52c0 12-8 20-20 20H24c-12 0-20-8-20-20V36c0-12 8-20 20-20zm4 20v48h44V36H28z"/>
+    <path d="M40 44h20c8 0 12 4 12 11v10c0 7-4 11-12 11H40V44zm12 12v8h6c1 0 2-1 2-2v-4c0-1-1-2-2-2h-6z"/>
+    <path d="M112 30h16l18 38 18-38h16v60h-14V54l-14 30h-12l-14-30v36h-14V30z"/>
+    <path d="M190 30h14v60h-14V30z"/>
+    <path d="M216 30h14l28 37V30h14v60h-13l-29-38v38h-14V30z"/>
+    <path d="M284 30h14v60h-14V30z"/>
+    <path d="M308 30h16l13 41 13-41h16l-21 60h-16l-21-60z"/>
+    <path d="M371 30h46v12h-32v12h28v12h-28v12h33v12h-47V30z"/>
+    <path d="M425 30h28c14 0 24 9 24 22 0 10-5 17-13 20l16 18h-17l-14-16h-10v16h-14V30zm14 12v20h13c6 0 10-4 10-10 0-6-4-10-10-10h-13z"/>
+    <path d="M488 30h14v60h-14V30z"/>
+    <path d="M514 30h42v12h-14v48h-14V42h-14V30z"/>
+  </g>
+  <text x="112" y="108" fill="#FFFFFF" opacity="0.9" font-family="Manrope, Segoe UI, sans-serif" font-size="14" font-weight="600" letter-spacing="1">
+    UNIVERSIDAD DEL MAGDALENA
+  </text>
+</svg>

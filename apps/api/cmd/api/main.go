@@ -14,10 +14,13 @@ func main() {
 	port := envOrDefault("PORT", "8080")
 	jwtSecret := envOrDefault("JWT_SECRET", "dev-secret-change-me")
 	executorURL := envOrDefault("EXECUTOR_URL", "http://localhost:8081")
+	databaseURL := envOrDefault("DATABASE_URL", "")
+	googleClientID := envOrDefault("GOOGLE_CLIENT_ID", "")
+	allowedOrigin := envOrDefault("ALLOWED_ORIGIN", "http://localhost:3000")
 
-	store := repository.NewMemoryStore()
-	service := usecase.NewPlatformService(store, jwtSecret, executorURL)
-	handler := httpdelivery.NewHandler(service)
+	store := repository.NewMemoryStoreWithPersistence(databaseURL)
+	service := usecase.NewPlatformService(store, jwtSecret, executorURL, googleClientID)
+	handler := httpdelivery.NewHandler(service, allowedOrigin)
 
 	server := &http.Server{
 		Addr:    ":" + port,

@@ -1,0 +1,303 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  Cpu,
+  Gem,
+  ScanFace,
+  ShoppingBag,
+  Sparkles,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import ProfileAvatar from "@/components/profile/ProfileAvatar";
+import PlatformHeader from "@/components/layout/PlatformHeader";
+import { CosmeticKind, getCosmeticLabel, getCosmeticVisual } from "@/lib/cosmetics";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+
+type SessionUser = {
+  id: string;
+  username: string;
+  avatarPreset?: number;
+};
+
+type ShopItem = {
+  id: string;
+  kind: "icon" | "frame" | "badge";
+  name: string;
+  description: string;
+  xpPrice: number;
+  rarity: "base" | "common" | "rare" | "epic";
+  preview: string;
+};
+
+type ShopState = {
+  xp: number;
+  items: ShopItem[];
+  unlockedItems: string[];
+  equipped: {
+    icon: string;
+    frame: string;
+    badge: string;
+    badges: string[];
+  };
+};
+
+const rarityTone: Record<ShopItem["rarity"], string> = {
+  base: "from-slate-200/20 via-slate-200/5 to-background/30",
+  common: "from-cyan-300/25 via-cyan-100/10 to-background/30",
+  rare: "from-violet-300/25 via-violet-100/10 to-background/30",
+  epic: "from-amber-300/30 via-amber-100/15 to-background/30",
+};
+
+const CosmeticToken = ({ kind, itemID, size = "md" }: { kind: CosmeticKind; itemID?: string; size?: "sm" | "md" | "lg" }) => {
+  const visual = getCosmeticVisual(kind, itemID);
+  const Icon = visual.icon;
+  const sizeClass = size === "sm" ? "h-8 w-8" : size === "lg" ? "h-14 w-14" : "h-10 w-10";
+  const iconSize = size === "sm" ? "h-4 w-4" : size === "lg" ? "h-7 w-7" : "h-5 w-5";
+
+  return (
+    <span className={`inline-flex items-center justify-center rounded-2xl border ${visual.ringClass} ${visual.surfaceClass} ${sizeClass}`}>
+      <Icon className={`${iconSize} ${visual.iconClass}`} />
+    </span>
+  );
+};
+
+const Shop = () => {
+  const navigate = useNavigate();
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [state, setState] = useState<ShopState | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [actionByItem, setActionByItem] = useState<Record<string, boolean>>({});
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const meResponse = await fetch(`${API_URL}/auth/me`, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!meResponse.ok) {
+          navigate("/login", { replace: true });
+          return;
+        }
+
+        const mePayload = (await meResponse.json()) as SessionUser;
+        setUser(mePayload);
+
+        const shopResponse = await fetch(`${API_URL}/shop/me`, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (shopResponse.ok) {
+          const shopPayload = (await shopResponse.json()) as ShopState;
+          setState(shopPayload);
+        }
+      } catch {
+        navigate("/login", { replace: true });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadData();
+  }, [navigate]);
+
+  const grouped = useMemo(() => {
+    const items = state?.items || [];
+    return {
+      icon: items.filter((item) => item.kind === "icon"),
+      frame: items.filter((item) => item.kind === "frame"),
+      badge: items.filter((item) => item.kind === "badge"),
+    };
+  }, [state?.items]);
+
+  const hasUnlocked = (itemID: string) => Boolean(state?.unlockedItems.includes(itemID));
+
+  const onUnlock = async (itemID: string) => {
+    setError("");
+    setActionByItem((current) => ({ ...current, [itemID]: true }));
+
+    try {
+      const response = await fetch(`${API_URL}/shop/unlock`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ itemId: itemID }),
+      });
+
+      if (!response.ok) {
+        const failure = (await response.json().catch(() => ({ error: "No fue posible desbloquear." }))) as {
+          error?: string;
+        };
+        setError(failure.error || "No fue posible desbloquear.");
+        return;
+      }
+
+      const payload = (await response.json()) as ShopState;
+      setState(payload);
+    } finally {
+      setActionByItem((current) => ({ ...current, [itemID]: false }));
+    }
+  };
+
+  return (
+    <div className="bn-page">
+      <PlatformHeader user={user} />
+
+      <main className="bn-container py-8 md:py-10">
+        <section className="bn-hero-block mb-8 grid gap-7 lg:grid-cols-[1.4fr_1fr]">
+          <div>
+            <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+              <ShoppingBag className="h-3.5 w-3.5" /> Tienda XP
+            </p>
+            <h1 className="text-3xl font-bold leading-tight md:text-5xl">Desbloquea estilo para tu perfil</h1>
+            <p className="mt-3 max-w-xl text-sm text-muted-foreground md:text-base">
+              Convierte XP en marcos, badges e íconos para personalizar tu presencia en rankings, comunidad y perfil.
+            </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Button asChild>
+                <Link to="/rankings">Ver rankings</Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link to="/profile">Ir al perfil</Link>
+              </Button>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-border/35 bg-background/45 p-5">
+            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Balance actual</p>
+            <p className="mt-2 text-4xl font-bold text-primary">{state?.xp || 0} XP</p>
+            <p className="mt-3 text-xs text-muted-foreground">Completa laboratorios y proyectos para comprar cosméticos premium.</p>
+            <div className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">
+              <Gem className="h-3.5 w-3.5 text-primary" />
+              <span>{state?.unlockedItems.length || 0} ítems desbloqueados</span>
+            </div>
+          </div>
+        </section>
+
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Cargando tienda...</p>
+        ) : (
+          <>
+            <section className="mb-8 grid gap-4 lg:grid-cols-[1.25fr_2fr]">
+              <div className="rounded-2xl border border-border/35 bg-background/35 p-5">
+                <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Preview de perfil</p>
+                <div className="mt-4 flex items-center gap-3">
+                  <ProfileAvatar
+                    avatarPreset={user?.avatarPreset}
+                    iconItemID={state?.equipped.icon}
+                    frameItemID={state?.equipped.frame}
+                    thickFrame
+                    className="h-16 w-16"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">@{user?.username || "estudiante"}</p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {(state?.equipped.badges || []).length > 0
+                        ? state?.equipped.badges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
+                        : <p className="text-xs text-muted-foreground">{getCosmeticLabel("badge", undefined)}</p>}
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">{getCosmeticLabel("frame", state?.equipped.frame)}</p>
+                    <p className="text-xs text-muted-foreground">{getCosmeticLabel("icon", state?.equipped.icon)}</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border/35 bg-background/35 p-5">
+                <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Cómo funciona</p>
+                <ol className="mt-4 grid gap-3 text-sm text-muted-foreground md:grid-cols-3">
+                  <li className="inline-flex items-center gap-2"><Cpu className="h-4 w-4 text-primary" />Gana XP en cursos</li>
+                  <li className="inline-flex items-center gap-2"><ScanFace className="h-4 w-4 text-primary" />Desbloquea cosméticos</li>
+                  <li className="inline-flex items-center gap-2"><Sparkles className="h-4 w-4 text-primary" />Equipa tu estilo</li>
+                </ol>
+              </div>
+            </section>
+
+            {error ? <p className="mb-4 text-sm text-destructive">{error}</p> : null}
+
+            <section className="space-y-8">
+              {(["icon", "frame", "badge"] as const).map((kind) => (
+                <div key={kind}>
+                  <h2 className="mb-3 text-xl font-bold capitalize text-foreground">{kind === "badge" ? "Badges" : `${kind}s`}</h2>
+                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                    {grouped[kind].map((item) => {
+                      const unlocked = hasUnlocked(item.id);
+                      const visual = getCosmeticVisual(item.kind, item.id);
+                      const missingXP = Math.max(0, item.xpPrice - (state?.xp || 0));
+
+                      return (
+                        <article
+                          key={item.id}
+                          className={`rounded-2xl border border-border/30 bg-gradient-to-br ${rarityTone[item.rarity]} p-4`}
+                        >
+                          <div className="mb-3 flex items-start justify-between gap-3">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-background/65 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                              <visual.icon className={`h-4 w-4 ${visual.iconClass}`} /> {item.rarity}
+                            </span>
+                            <p className="text-xs text-muted-foreground">{item.kind}</p>
+                          </div>
+
+                          <div className="mb-3 flex justify-center">
+                            {item.kind === "icon" ? (
+                              <ProfileAvatar avatarPreset={user?.avatarPreset} iconItemID={item.id} className="h-14 w-14" />
+                            ) : item.kind === "frame" ? (
+                              <ProfileAvatar
+                                avatarPreset={user?.avatarPreset}
+                                iconItemID={state?.equipped.icon}
+                                frameItemID={item.id}
+                                thickFrame
+                                className="h-14 w-14"
+                              />
+                            ) : (
+                              <CosmeticToken kind={item.kind} itemID={item.id} size="lg" />
+                            )}
+                          </div>
+
+                          <h3 className="text-base font-semibold text-foreground">{item.name}</h3>
+                          <p className="mt-1 text-xs text-muted-foreground">{item.description}</p>
+
+                          <div className="mt-4 flex items-center justify-between">
+                            <p className="text-sm font-semibold text-primary">{item.xpPrice} XP</p>
+                            {unlocked ? (
+                              item.kind === "badge" ? (
+                                <span className="text-xs text-muted-foreground">Activa en perfil</span>
+                              ) : (
+                                <Button asChild size="sm" variant="outline">
+                                  <Link to="/profile">Seleccionar en perfil</Link>
+                                </Button>
+                              )
+                            ) : (
+                              <div className="text-right">
+                                <Button
+                                  size="sm"
+                                  disabled={Boolean(actionByItem[item.id])}
+                                  onClick={() => void onUnlock(item.id)}
+                                >
+                                  {actionByItem[item.id] ? "Comprando..." : "Desbloquear"}
+                                </Button>
+                                {missingXP > 0 ? (
+                                  <p className="mt-1 text-[11px] text-muted-foreground">Te faltan {missingXP} XP</p>
+                                ) : null}
+                              </div>
+                            )}
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+};
+
+export default Shop;

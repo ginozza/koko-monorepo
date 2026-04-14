@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Terminal } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const LandingHeader = () => {
   return (
@@ -11,9 +12,14 @@ const LandingHeader = () => {
             BAJO<span className="text-primary">NIVEL</span>
           </span>
         </div>
-        <Button variant="outline" size="sm" className="border-primary/30 text-foreground hover:bg-primary/10 hover:text-primary">
-          Iniciar sesión
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button asChild variant="outline" size="sm" className="border-primary/30 text-foreground hover:bg-primary/10 hover:text-primary">
+            <Link to="/login">Iniciar sesión</Link>
+          </Button>
+          <Button asChild size="sm" className="bg-primary text-primary-foreground hover:bg-primary/90">
+            <Link to="/register">Crear cuenta</Link>
+          </Button>
+        </div>
       </div>
     </header>
   );

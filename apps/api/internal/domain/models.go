@@ -27,18 +27,68 @@ const (
 )
 
 type User struct {
-	ID                   string         `json:"id"`
-	Name                 string         `json:"name"`
-	Email                string         `json:"email"`
-	Password             string         `json:"-"`
-	Role                 Role           `json:"role"`
-	Plan                 Plan           `json:"plan"`
-	GlobalXP             int            `json:"globalXp"`
-	DomainXP             map[string]int `json:"-"`
-	Level                int            `json:"level"`
-	Streak               int            `json:"streak"`
-	Achievements         []string       `json:"achievements"`
-	MentoringSessionsUsed int           `json:"mentoringSessionsUsed"`
+	ID                    string         `json:"id"`
+	Name                  string         `json:"name"`
+	Username              string         `json:"username"`
+	University            string         `json:"university"`
+	Bio                   string         `json:"bio"`
+	Links                 []string       `json:"links"`
+	Email                 string         `json:"email"`
+	AvatarPreset          int            `json:"avatarPreset"`
+	Password              string         `json:"-"`
+	Role                  Role           `json:"role"`
+	Plan                  Plan           `json:"plan"`
+	GlobalXP              int            `json:"globalXp"`
+	DomainXP              map[string]int `json:"-"`
+	Level                 int            `json:"level"`
+	Streak                int            `json:"streak"`
+	Achievements          []string       `json:"achievements"`
+	UnlockedItems         []string       `json:"unlockedItems"`
+	EquippedFrame         string         `json:"equippedFrame"`
+	EquippedBadge         string         `json:"equippedBadge"`
+	EquippedBadges        []string       `json:"equippedBadges"`
+	EquippedIcon          string         `json:"equippedIcon"`
+	MentoringSessionsUsed int            `json:"mentoringSessionsUsed"`
+}
+
+type PublicProfile struct {
+	ID           string   `json:"id"`
+	Name         string   `json:"name"`
+	Username     string   `json:"username"`
+	University   string   `json:"university"`
+	Bio          string   `json:"bio"`
+	Links        []string `json:"links"`
+	AvatarPreset int      `json:"avatarPreset"`
+	Level        int      `json:"level"`
+	Streak       int      `json:"streak"`
+	GlobalXP     int      `json:"globalXp"`
+	Achievements []string `json:"achievements"`
+	Badge        string   `json:"badge"`
+	Badges       []string `json:"badges"`
+	Frame        string   `json:"frame"`
+	Icon         string   `json:"icon"`
+}
+
+type ShopItem struct {
+	ID          string `json:"id"`
+	Kind        string `json:"kind"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	XPPrice     int    `json:"xpPrice"`
+	Rarity      string `json:"rarity"`
+	Preview     string `json:"preview"`
+}
+
+type RankingEntry struct {
+	Rank         int    `json:"rank"`
+	UserID       string `json:"userId"`
+	Name         string `json:"name"`
+	Username     string `json:"username"`
+	AvatarPreset int    `json:"avatarPreset"`
+	Level        int    `json:"level"`
+	Streak       int    `json:"streak"`
+	GlobalXP     int    `json:"globalXp"`
+	Badge        string `json:"badge"`
 }
 
 type LearningPath struct {
@@ -96,20 +146,99 @@ type ContentItem struct {
 }
 
 type Progress struct {
-	UserID              string         `json:"userId"`
-	CompletedLessons    map[string]bool `json:"completedLessons"`
-	CompletedContent    map[string]int `json:"completedContent"`
-	LastCompletionDate  string         `json:"lastCompletionDate"`
+	UserID             string          `json:"userId"`
+	CompletedLessons   map[string]bool `json:"completedLessons"`
+	CompletedContent   map[string]int  `json:"completedContent"`
+	LastCompletionDate string          `json:"lastCompletionDate"`
+}
+
+type CourseProgress struct {
+	UserID         string         `json:"userId"`
+	CourseID       string         `json:"courseId"`
+	ClassIndex     int            `json:"classIndex"`
+	PageIndex      int            `json:"pageIndex"`
+	ViewMode       string         `json:"viewMode"`
+	ActivityScores map[string]int `json:"activityScores"`
+	Completed      bool           `json:"completed"`
+	UpdatedAt      time.Time      `json:"updatedAt"`
+}
+
+type LiveParticipant struct {
+	UserID         string    `json:"userId"`
+	Name           string    `json:"name"`
+	Username       string    `json:"username"`
+	AvatarPreset   int       `json:"avatarPreset"`
+	Role           Role      `json:"role"`
+	MicOn          bool      `json:"micOn"`
+	CamOn          bool      `json:"camOn"`
+	ShareOn        bool      `json:"shareOn"`
+	VoiceRequested bool      `json:"voiceRequested"`
+	JoinedAt       time.Time `json:"joinedAt"`
+	LastSeenAt     time.Time `json:"lastSeenAt"`
+}
+
+type LiveMessage struct {
+	ID         string    `json:"id"`
+	RoomID     string    `json:"roomId"`
+	AuthorID   string    `json:"authorId"`
+	AuthorName string    `json:"authorName"`
+	Body       string    `json:"body"`
+	CreatedAt  time.Time `json:"createdAt"`
+}
+
+type LiveRoomCatalogParticipant struct {
+	UserID       string    `json:"userId"`
+	Name         string    `json:"name"`
+	Username     string    `json:"username"`
+	AvatarPreset int       `json:"avatarPreset"`
+	Role         Role      `json:"role"`
+	LastSeenAt   time.Time `json:"lastSeenAt"`
+}
+
+type LiveRoomCatalogEntry struct {
+	RoomID           string                       `json:"roomId"`
+	Title            string                       `json:"title"`
+	Topic            string                       `json:"topic"`
+	ParticipantCount int                          `json:"participantCount"`
+	Participants     []LiveRoomCatalogParticipant `json:"participants"`
+	UpdatedAt        time.Time                    `json:"updatedAt"`
 }
 
 type CommunityPost struct {
 	ID        string    `json:"id"`
 	AuthorID  string    `json:"authorId"`
 	Author    string    `json:"author"`
+	Category  string    `json:"category"`
 	Title     string    `json:"title"`
 	Body      string    `json:"body"`
 	Hidden    bool      `json:"hidden"`
 	CreatedAt time.Time `json:"createdAt"`
+}
+
+type CommunityReply struct {
+	ID                 string     `json:"id"`
+	PostID             string     `json:"postId"`
+	AuthorID           string     `json:"authorId"`
+	Author             string     `json:"author"`
+	AuthorAvatarPreset int        `json:"authorAvatarPreset"`
+	Body               string     `json:"body"`
+	VerifiedByMonitor  bool       `json:"verifiedByMonitor"`
+	VerifiedBy         string     `json:"verifiedBy,omitempty"`
+	VerifiedAt         *time.Time `json:"verifiedAt,omitempty"`
+	CreatedAt          time.Time  `json:"createdAt"`
+}
+
+type CommunityReport struct {
+	ID         string     `json:"id"`
+	PostID     string     `json:"postId"`
+	ReplyID    string     `json:"replyId,omitempty"`
+	ReporterID string     `json:"reporterId"`
+	Reporter   string     `json:"reporter"`
+	Reason     string     `json:"reason"`
+	Status     string     `json:"status"`
+	ReviewedBy string     `json:"reviewedBy,omitempty"`
+	ReviewedAt *time.Time `json:"reviewedAt,omitempty"`
+	CreatedAt  time.Time  `json:"createdAt"`
 }
 
 type AuditLog struct {
@@ -132,11 +261,57 @@ type PaymentEvent struct {
 }
 
 type XPConfig struct {
-	Exercise int                `json:"exercise"`
-	Exam     int                `json:"exam"`
-	Project  int                `json:"project"`
-	Lab      int                `json:"lab"`
+	Exercise         int                `json:"exercise"`
+	Exam             int                `json:"exam"`
+	Project          int                `json:"project"`
+	Lab              int                `json:"lab"`
 	DomainMultiplier map[string]float64 `json:"domainMultiplier"`
+}
+
+type ProposalStatus string
+
+const (
+	ProposalStatusPending  ProposalStatus = "pending"
+	ProposalStatusApproved ProposalStatus = "approved"
+	ProposalStatusRejected ProposalStatus = "rejected"
+)
+
+type ProposalTarget string
+
+const (
+	ProposalTargetLearningPath ProposalTarget = "learning_path"
+	ProposalTargetGuidedCourse ProposalTarget = "guided_course"
+	ProposalTargetModule       ProposalTarget = "module"
+	ProposalTargetLesson       ProposalTarget = "lesson"
+	ProposalTargetContent      ProposalTarget = "content"
+	ProposalTargetXPConfig     ProposalTarget = "xp_config"
+)
+
+type ContentProposal struct {
+	ID           string         `json:"id"`
+	AuthorID     string         `json:"authorId"`
+	AuthorName   string         `json:"authorName"`
+	AuthorRole   Role           `json:"authorRole"`
+	Target       ProposalTarget `json:"target"`
+	Title        string         `json:"title"`
+	Summary      string         `json:"summary"`
+	Status       ProposalStatus `json:"status"`
+	ReviewNote   string         `json:"reviewNote,omitempty"`
+	ReviewedBy   string         `json:"reviewedBy,omitempty"`
+	ReviewedAt   *time.Time     `json:"reviewedAt,omitempty"`
+	CreatedAt    time.Time      `json:"createdAt"`
+	UpdatedAt    time.Time      `json:"updatedAt"`
+	LearningPath *LearningPath  `json:"learningPath,omitempty"`
+	GuidedCourse *GuidedCourse  `json:"guidedCourse,omitempty"`
+	Module       *Module        `json:"module,omitempty"`
+	Lesson       *Lesson        `json:"lesson,omitempty"`
+	Content      *ContentItem   `json:"content,omitempty"`
+	XPConfig     *XPConfig      `json:"xpConfig,omitempty"`
+}
+
+type AuthRateLimitConfig struct {
+	WindowSeconds int `json:"windowSeconds"`
+	MaxEvents     int `json:"maxEvents"`
 }
 
 type SubmissionResult struct {

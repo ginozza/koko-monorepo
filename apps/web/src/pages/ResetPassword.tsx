@@ -1,0 +1,133 @@
+import { useMemo, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Terminal } from "lucide-react";
+import { STRONG_PASSWORD_HINT, validateStrongPassword } from "@/lib/password";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+
+const ResetPassword = () => {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  const token = useMemo(() => searchParams.get("token") || "", [searchParams]);
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError("");
+
+    if (!token) {
+      setError("Token de recuperación inválido.");
+      return;
+    }
+
+    const passwordError = validateStrongPassword(password);
+    if (passwordError) {
+      setError(passwordError);
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      setError("Las contraseñas no coinciden.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const response = await fetch(`${API_URL}/auth/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ token, newPassword: password }),
+      });
+
+      if (!response.ok) {
+        setError("El enlace de recuperación expiró o es inválido.");
+        return;
+      }
+
+      navigate("/login", { replace: true });
+    } catch {
+      setError("No fue posible contactar el servidor de autenticación.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="h-screen overflow-hidden bg-background text-foreground">
+      <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
+        <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
+          <Link to="/" className="flex items-center gap-2">
+            <Terminal className="h-6 w-6 text-primary" />
+            <span className="text-lg font-bold tracking-tight text-foreground">
+              BAJO<span className="text-primary">NIVEL</span>
+            </span>
+          </Link>
+        </div>
+      </header>
+
+      <main className="container mx-auto flex h-[calc(100vh-4rem)] items-center justify-center px-4 py-4 md:px-8">
+        <div className="w-full max-w-md rounded-xl border border-border/60 bg-card/40 p-6 shadow-xl shadow-primary/5">
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold text-foreground">Nueva contraseña</h1>
+            <p className="mt-1 text-sm text-muted-foreground">{STRONG_PASSWORD_HINT}</p>
+          </div>
+
+          <form className="space-y-4" onSubmit={onSubmit} noValidate>
+            <div className="space-y-2">
+              <Label htmlFor="password">Contraseña</Label>
+              <Input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                className="h-11"
+                required
+                minLength={12}
+                maxLength={128}
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="confirmPassword">Confirmar contraseña</Label>
+              <Input
+                id="confirmPassword"
+                name="confirmPassword"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                className="h-11"
+                required
+                minLength={12}
+                maxLength={128}
+              />
+            </div>
+
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+
+            <Button type="submit" className="h-11 w-full" disabled={loading}>
+              {loading ? "Actualizando..." : "Actualizar contraseña"}
+            </Button>
+          </form>
+
+          <div className="mt-6 text-center text-sm text-muted-foreground">
+            Volver a <Link to="/login" className="text-primary underline underline-offset-2">Iniciar sesión</Link>
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default ResetPassword;

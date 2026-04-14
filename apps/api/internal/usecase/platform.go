@@ -3,24 +3,89 @@ package usecase
 import (
 	"bytes"
 	"context"
+	crand "crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"net/http"
+	"net/mail"
+	"net/url"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/bcrypt"
 
 	"bajonivel/api/internal/domain"
 	"bajonivel/api/internal/repository"
 )
 
+const avatarPresetCount = 10
+
+const (
+	courseReadOnlyXP          = 1
+	courseMultipleChoiceXP    = 2
+	courseVideoXP             = 4
+	courseCodeExerciseXP      = 8
+	courseLabExerciseXP       = 16
+	courseExamExerciseXP      = 24
+	liveAttendance25MinXP     = 40
+	verifiedMonitorCommentXP  = 10
+	communitySpeakThreadXP    = 2
+	communitySpeakThreadMaxXP = 40
+	liveAttendanceMinDuration = 25 * time.Minute
+)
+
+const (
+	defaultIconItemID        = "icon-default-terminal"
+	legacyMonitorFrameItemID = "frame-monitor-dragon-scales"
+	monitorBadgeItemID       = "badge-mentor-sigil"
+	defaultBaseAvatarPreset  = 2
+)
+
+var shopIconAvatarPresetMap = map[int]bool{
+	0: true,
+	6: true,
+	7: true,
+	8: true,
+}
+
+var baseAvatarPresetPool = []int{1, 2, 3, 4, 5, 9}
+
+const mockLiveRoomID = "mock-so-live-room"
+
+var liveRoomMetadata = map[string]struct {
+	Title string
+	Topic string
+}{
+	"so-live-mentoria": {
+		Title: "Monitoria SO - Scheduler y concurrencia",
+		Topic: "Round Robin, fairness y laboratorios de sistema",
+	},
+	"compilers-live-mentoria": {
+		Title: "Monitoria Compiladores - Parsing",
+		Topic: "LL/LR, tablas de parsing y errores sintacticos",
+	},
+	"ai-live-mentoria": {
+		Title: "Monitoria IA - Modelos base",
+		Topic: "Optimizacion, evaluacion y laboratorio guiado",
+	},
+	mockLiveRoomID: {
+		Title: "Monitoria Mock - Demo",
+		Topic: "Sala de prueba para validar flujo de catalogo",
+	},
+}
+
 type PlatformService struct {
-	repo        *repository.MemoryStore
-	jwtSecret   []byte
-	executorURL string
-	httpClient  *http.Client
+	repo           *repository.MemoryStore
+	jwtSecret      []byte
+	executorURL    string
+	googleClientID string
+	httpClient     *http.Client
 }
 
 type Claims struct {
@@ -62,12 +127,76 @@ type SubmissionReport struct {
 	TestCases []TestCaseResult        `json:"testCases"`
 }
 
-func NewPlatformService(repo *repository.MemoryStore, jwtSecret, executorURL string) *PlatformService {
+type CourseProgressUpsertRequest struct {
+	ClassIndex     int            `json:"classIndex"`
+	PageIndex      int            `json:"pageIndex"`
+	ViewMode       string         `json:"viewMode"`
+	ActivityScores map[string]int `json:"activityScores"`
+	Completed      bool           `json:"completed"`
+}
+
+type ProfileUpdateRequest struct {
+	Name         string   `json:"name"`
+	Username     string   `json:"username"`
+	Email        string   `json:"email"`
+	University   string   `json:"university"`
+	Bio          string   `json:"bio"`
+	Links        []string `json:"links"`
+	AvatarPreset int      `json:"avatarPreset"`
+}
+
+type LiveRoomSnapshot struct {
+	RoomID       string                   `json:"roomId"`
+	Participants []domain.LiveParticipant `json:"participants"`
+	Messages     []domain.LiveMessage     `json:"messages"`
+}
+
+type ClientErrorTelemetryRequest struct {
+	Message        string `json:"message"`
+	Stack          string `json:"stack"`
+	ComponentStack string `json:"componentStack"`
+	Route          string `json:"route"`
+	Source         string `json:"source"`
+	UserAgent      string `json:"userAgent"`
+	Href           string `json:"href"`
+	Timestamp      string `json:"timestamp"`
+}
+
+type AccessAttemptAuditRequest struct {
+	Target  string `json:"target"`
+	Outcome string `json:"outcome"`
+	Source  string `json:"source"`
+	Reason  string `json:"reason"`
+}
+
+type ProposalSubmissionRequest struct {
+	Target       string               `json:"target"`
+	Title        string               `json:"title"`
+	Summary      string               `json:"summary"`
+	LearningPath *domain.LearningPath `json:"learningPath"`
+	GuidedCourse *domain.GuidedCourse `json:"guidedCourse"`
+	Module       *domain.Module       `json:"module"`
+	Lesson       *domain.Lesson       `json:"lesson"`
+	Content      *domain.ContentItem  `json:"content"`
+	XPConfig     *domain.XPConfig     `json:"xpConfig"`
+}
+
+type googleTokenInfo struct {
+	Aud           string `json:"aud"`
+	Sub           string `json:"sub"`
+	Email         string `json:"email"`
+	EmailVerified string `json:"email_verified"`
+	Name          string `json:"name"`
+	Exp           string `json:"exp"`
+}
+
+func NewPlatformService(repo *repository.MemoryStore, jwtSecret, executorURL, googleClientID string) *PlatformService {
 	return &PlatformService{
-		repo:        repo,
-		jwtSecret:   []byte(jwtSecret),
-		executorURL: strings.TrimRight(executorURL, "/"),
-		httpClient:  &http.Client{Timeout: 20 * time.Second},
+		repo:           repo,
+		jwtSecret:      []byte(jwtSecret),
+		executorURL:    strings.TrimRight(executorURL, "/"),
+		googleClientID: strings.TrimSpace(googleClientID),
+		httpClient:     &http.Client{Timeout: 20 * time.Second},
 	}
 }
 
@@ -76,6 +205,185 @@ func (s *PlatformService) Login(email, password string) (string, domain.User, er
 	if !ok {
 		return "", domain.User{}, errors.New("invalid credentials")
 	}
+
+	user = s.ensureUsername(user)
+
+	signed, err := s.issueToken(user)
+	if err != nil {
+		return "", domain.User{}, err
+	}
+
+	return signed, sanitizeUser(user), nil
+}
+
+func (s *PlatformService) Register(username, email, password string) (string, domain.User, bool, error) {
+	if _, exists := s.repo.GetUserByEmail(email); exists {
+		return "", domain.User{}, false, errors.New("email already registered")
+	}
+
+	requestedUsername := normalizeUsername(strings.TrimSpace(username))
+	if requestedUsername != "" && !isUsernameFormatValid(requestedUsername) {
+		return "", domain.User{}, false, errors.New("invalid username")
+	}
+
+	resolvedUsername, err := s.resolveAvailableUsername(requestedUsername, email)
+	if err != nil {
+		return "", domain.User{}, false, err
+	}
+
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return "", domain.User{}, false, err
+	}
+
+	user := domain.User{
+		ID:             fmt.Sprintf("u-%d", time.Now().UnixNano()),
+		Name:           resolvedUsername,
+		Username:       resolvedUsername,
+		University:     "",
+		Bio:            "",
+		Links:          []string{},
+		Email:          email,
+		AvatarPreset:   randomAvatarPreset(),
+		Password:       string(hashed),
+		Role:           domain.RoleUser,
+		Plan:           domain.PlanBase,
+		GlobalXP:       0,
+		DomainXP:       map[string]int{},
+		Level:          1,
+		Streak:         0,
+		Achievements:   []string{"Cuenta creada"},
+		UnlockedItems:  []string{},
+		EquippedFrame:  "",
+		EquippedIcon:   "",
+		EquippedBadges: []string{},
+	}
+
+	s.repo.SaveUser(user)
+	s.audit(user.ID, "signup_password", "user", user.ID)
+
+	signed, err := s.issueToken(user)
+	if err != nil {
+		return "", domain.User{}, false, err
+	}
+
+	return signed, sanitizeUser(user), true, nil
+}
+
+func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, bool, error) {
+	if s.googleClientID == "" {
+		return "", domain.User{}, false, errors.New("google oauth not configured")
+	}
+
+	info, err := s.verifyGoogleIDToken(idToken)
+	if err != nil {
+		return "", domain.User{}, false, errors.New("invalid google token")
+	}
+
+	email := strings.ToLower(strings.TrimSpace(info.Email))
+	if email == "" || !isTruthy(info.EmailVerified) {
+		return "", domain.User{}, false, errors.New("unverified google identity")
+	}
+
+	user, ok := s.repo.GetUserByEmail(email)
+	created := false
+	if !ok {
+		resolvedUsername, resolveErr := s.resolveAvailableUsername("", email)
+		if resolveErr != nil {
+			return "", domain.User{}, false, resolveErr
+		}
+
+		name := strings.TrimSpace(info.Name)
+		if name == "" {
+			name = resolvedUsername
+		}
+
+		user = domain.User{
+			ID:             "u-google-" + strings.ReplaceAll(info.Sub, "-", ""),
+			Name:           name,
+			Username:       resolvedUsername,
+			University:     "",
+			Bio:            "",
+			Links:          []string{},
+			Email:          email,
+			AvatarPreset:   randomAvatarPreset(),
+			Role:           domain.RoleUser,
+			Plan:           domain.PlanBase,
+			GlobalXP:       0,
+			DomainXP:       map[string]int{},
+			Level:          1,
+			Streak:         0,
+			Achievements:   []string{"Cuenta OAuth activada"},
+			UnlockedItems:  []string{},
+			EquippedFrame:  "",
+			EquippedIcon:   "",
+			EquippedBadges: []string{},
+		}
+		if user.ID == "u-google-" {
+			user.ID = fmt.Sprintf("u-google-%d", time.Now().UnixNano())
+		}
+		s.repo.SaveUser(user)
+		s.audit(user.ID, "oauth_signup_google", "user", user.ID)
+		created = true
+	} else {
+		if strings.TrimSpace(user.Username) == "" {
+			resolvedUsername, resolveErr := s.resolveAvailableUsername("", email)
+			if resolveErr != nil {
+				return "", domain.User{}, false, resolveErr
+			}
+			user.Username = resolvedUsername
+			s.repo.SaveUser(user)
+		}
+		s.audit(user.ID, "oauth_login_google", "user", user.ID)
+	}
+
+	user = s.ensureUsername(user)
+
+	signed, err := s.issueToken(user)
+	if err != nil {
+		return "", domain.User{}, false, err
+	}
+
+	requiresBilling := created
+	return signed, sanitizeUser(user), requiresBilling, nil
+}
+
+func (s *PlatformService) RequestPasswordReset(email string) string {
+	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
+	if normalizedEmail == "" {
+		return ""
+	}
+
+	user, ok := s.repo.GetUserByEmail(normalizedEmail)
+	if !ok {
+		return ""
+	}
+
+	token := s.repo.CreatePasswordResetToken(user.ID, 30*time.Minute)
+	s.audit(user.ID, "password_reset_requested", "user", user.ID)
+	return token
+}
+
+func (s *PlatformService) ResetPassword(resetToken, newPassword string) error {
+	userID, ok := s.repo.ConsumePasswordResetToken(strings.TrimSpace(resetToken))
+	if !ok {
+		return errors.New("invalid or expired reset token")
+	}
+
+	hashed, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+
+	if updated := s.repo.SetUserPassword(userID, string(hashed)); !updated {
+		return errors.New("user not found")
+	}
+
+	s.audit(userID, "password_reset_completed", "user", userID)
+	return nil
+}
+
+func (s *PlatformService) issueToken(user domain.User) (string, error) {
 
 	now := time.Now()
 	claims := Claims{
@@ -89,12 +397,42 @@ func (s *PlatformService) Login(email, password string) (string, domain.User, er
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	signed, err := token.SignedString(s.jwtSecret)
+	return token.SignedString(s.jwtSecret)
+}
+
+func (s *PlatformService) verifyGoogleIDToken(idToken string) (googleTokenInfo, error) {
+	endpoint := "https://oauth2.googleapis.com/tokeninfo?id_token=" + url.QueryEscape(strings.TrimSpace(idToken))
+	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
-		return "", domain.User{}, err
+		return googleTokenInfo{}, err
 	}
 
-	return signed, sanitizeUser(user), nil
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return googleTokenInfo{}, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 300 {
+		return googleTokenInfo{}, fmt.Errorf("google tokeninfo validation failed: %s", resp.Status)
+	}
+
+	var info googleTokenInfo
+	if err := json.NewDecoder(resp.Body).Decode(&info); err != nil {
+		return googleTokenInfo{}, err
+	}
+
+	if strings.TrimSpace(info.Aud) != s.googleClientID {
+		return googleTokenInfo{}, errors.New("google audience mismatch")
+	}
+
+	if expUnix, err := strconv.ParseInt(strings.TrimSpace(info.Exp), 10, 64); err == nil {
+		if time.Now().After(time.Unix(expUnix, 0)) {
+			return googleTokenInfo{}, errors.New("google token expired")
+		}
+	}
+
+	return info, nil
 }
 
 func (s *PlatformService) ParseToken(tokenString string) (domain.User, error) {
@@ -115,6 +453,8 @@ func (s *PlatformService) ParseToken(tokenString string) (domain.User, error) {
 		return domain.User{}, errors.New("user not found")
 	}
 
+	user = s.ensureUsername(user)
+
 	return sanitizeUser(user), nil
 }
 
@@ -123,7 +463,143 @@ func (s *PlatformService) GetUserByID(userID string) (domain.User, bool) {
 	if !ok {
 		return domain.User{}, false
 	}
+	user = s.ensureUsername(user)
 	return sanitizeUser(user), true
+}
+
+func (s *PlatformService) UpdateProfile(userID string, req ProfileUpdateRequest) (domain.User, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return domain.User{}, errors.New("user not found")
+	}
+
+	username := normalizeUsername(strings.TrimSpace(req.Username))
+	if !isUsernameFormatValid(username) {
+		return domain.User{}, errors.New("invalid username")
+	}
+
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if email == "" {
+		return domain.User{}, errors.New("invalid email")
+	}
+	if _, err := mail.ParseAddress(email); err != nil {
+		return domain.User{}, errors.New("invalid email")
+	}
+
+	if currentOwner, exists := s.repo.GetUserByEmail(email); exists && currentOwner.ID != userID {
+		return domain.User{}, errors.New("email already in use")
+	}
+
+	if currentOwner, exists := s.repo.GetUserByUsername(username); exists && currentOwner.ID != userID {
+		return domain.User{}, errors.New("username already in use")
+	}
+
+	name := normalizeProfileName(req.Name)
+	if name == "" {
+		name = username
+	}
+
+	bio := normalizeProfileBio(req.Bio)
+	university := normalizeProfileUniversity(req.University)
+	links, linksErr := normalizeProfileLinks(req.Links)
+	if linksErr != nil {
+		return domain.User{}, linksErr
+	}
+
+	if req.AvatarPreset < 0 || req.AvatarPreset >= avatarPresetCount {
+		return domain.User{}, errors.New("invalid avatar preset")
+	}
+	if isShopIconAvatarPreset(req.AvatarPreset) {
+		return domain.User{}, errors.New("avatar preset locked: unlock in shop")
+	}
+
+	previousEmail := strings.TrimSpace(user.Email)
+	previousUsername := user.Username
+	user.Name = name
+	user.Username = username
+	user.Email = email
+	user.University = university
+	user.Bio = bio
+	user.Links = links
+	user.AvatarPreset = req.AvatarPreset
+	s.repo.SaveUser(user)
+
+	if !strings.EqualFold(previousEmail, email) {
+		s.audit(userID, "update_email", "user", userID)
+	}
+	if !strings.EqualFold(strings.TrimSpace(previousUsername), username) {
+		s.audit(userID, "update_username", "user", userID)
+	}
+	s.audit(userID, "update_profile", "user", userID)
+
+	return sanitizeUser(user), nil
+}
+
+func (s *PlatformService) GetPublicProfileByUsername(usernameRaw string) (domain.PublicProfile, bool) {
+	username := normalizeUsername(strings.TrimSpace(usernameRaw))
+	if username == "" {
+		return domain.PublicProfile{}, false
+	}
+
+	user, ok := s.repo.GetUserByUsername(username)
+	if !ok {
+		return domain.PublicProfile{}, false
+	}
+
+	return s.mapPublicProfile(user), true
+}
+
+func (s *PlatformService) GetPublicProfileByID(userID string) (domain.PublicProfile, bool) {
+	user, ok := s.repo.GetUser(strings.TrimSpace(userID))
+	if !ok {
+		return domain.PublicProfile{}, false
+	}
+
+	return s.mapPublicProfile(user), true
+}
+
+func (s *PlatformService) mapPublicProfile(user domain.User) domain.PublicProfile {
+	user = s.ensureUsername(user)
+	badges := equippedBadges(user)
+	return domain.PublicProfile{
+		ID:           user.ID,
+		Name:         user.Name,
+		Username:     user.Username,
+		University:   user.University,
+		Bio:          user.Bio,
+		Links:        append([]string{}, user.Links...),
+		AvatarPreset: user.AvatarPreset,
+		Level:        user.Level,
+		Streak:       user.Streak,
+		GlobalXP:     user.GlobalXP,
+		Achievements: append([]string{}, user.Achievements...),
+		Badge:        firstBadgeID(badges),
+		Badges:       badges,
+		Frame:        user.EquippedFrame,
+		Icon:         user.EquippedIcon,
+	}
+}
+
+func (s *PlatformService) UpdateMembership(userID, planRaw string) (domain.User, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return domain.User{}, errors.New("user not found")
+	}
+
+	plan := domain.Plan(strings.ToLower(strings.TrimSpace(planRaw)))
+	if plan != domain.PlanBase && plan != domain.PlanGuided {
+		return domain.User{}, errors.New("invalid plan")
+	}
+
+	if user.Plan == plan {
+		return sanitizeUser(user), nil
+	}
+
+	user.Plan = plan
+	s.repo.SaveUser(user)
+	s.audit(userID, "update_plan", "user", userID)
+
+	return sanitizeUser(user), nil
 }
 
 func (s *PlatformService) ListLearningPaths() []domain.LearningPath {
@@ -187,17 +663,636 @@ func (s *PlatformService) GetProgress(userID string) map[string]interface{} {
 	if !ok {
 		return map[string]interface{}{}
 	}
+	if user.DomainXP == nil {
+		user.DomainXP = map[string]int{}
+	}
 
 	return map[string]interface{}{
-		"userId":            userID,
-		"globalXp":          user.GlobalXP,
-		"level":             user.Level,
-		"streak":            user.Streak,
-		"achievements":      user.Achievements,
-		"completedLessons":  progress.CompletedLessons,
-		"completedContent":  progress.CompletedContent,
+		"userId":             userID,
+		"globalXp":           user.GlobalXP,
+		"domainXp":           user.DomainXP,
+		"level":              user.Level,
+		"streak":             user.Streak,
+		"achievements":       user.Achievements,
+		"completedLessons":   progress.CompletedLessons,
+		"completedContent":   progress.CompletedContent,
 		"lastCompletionDate": progress.LastCompletionDate,
 	}
+}
+
+func (s *PlatformService) ListRankings(limit int) []domain.RankingEntry {
+	users := s.repo.ListUsers()
+	normalized := make([]domain.User, 0, len(users))
+	for _, user := range users {
+		normalized = append(normalized, s.ensureUsername(user))
+	}
+
+	sort.Slice(normalized, func(i, j int) bool {
+		if normalized[i].GlobalXP == normalized[j].GlobalXP {
+			if normalized[i].Level == normalized[j].Level {
+				if normalized[i].Streak == normalized[j].Streak {
+					return strings.ToLower(normalized[i].Username) < strings.ToLower(normalized[j].Username)
+				}
+				return normalized[i].Streak > normalized[j].Streak
+			}
+			return normalized[i].Level > normalized[j].Level
+		}
+		return normalized[i].GlobalXP > normalized[j].GlobalXP
+	})
+
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > len(normalized) {
+		limit = len(normalized)
+	}
+
+	result := make([]domain.RankingEntry, 0, limit)
+	for idx := 0; idx < limit; idx++ {
+		item := normalized[idx]
+		result = append(result, domain.RankingEntry{
+			Rank:         idx + 1,
+			UserID:       item.ID,
+			Name:         item.Name,
+			Username:     item.Username,
+			AvatarPreset: item.AvatarPreset,
+			Level:        item.Level,
+			Streak:       item.Streak,
+			GlobalXP:     item.GlobalXP,
+			Badge:        firstBadgeID(equippedBadges(item)),
+		})
+	}
+
+	return result
+}
+
+func (s *PlatformService) ListShopItems() []domain.ShopItem {
+	return s.repo.ListShopItems()
+}
+
+func (s *PlatformService) GetShopState(userID string) (map[string]interface{}, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return map[string]interface{}{}, errors.New("user not found")
+	}
+
+	user = s.ensureUsername(user)
+	badges := equippedBadges(user)
+	return map[string]interface{}{
+		"xp":            user.GlobalXP,
+		"items":         s.repo.ListShopItems(),
+		"unlockedItems": append([]string{}, user.UnlockedItems...),
+		"equipped": map[string]interface{}{
+			"icon":   user.EquippedIcon,
+			"frame":  user.EquippedFrame,
+			"badge":  firstBadgeID(badges),
+			"badges": badges,
+		},
+	}, nil
+}
+
+func (s *PlatformService) UnlockShopItem(userID, itemID string) (map[string]interface{}, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return map[string]interface{}{}, errors.New("user not found")
+	}
+
+	user = s.ensureUsername(user)
+	itemID = strings.TrimSpace(itemID)
+	if itemID == "" {
+		return map[string]interface{}{}, errors.New("invalid item")
+	}
+
+	item, found := findShopItem(s.repo.ListShopItems(), itemID)
+	if !found {
+		return map[string]interface{}{}, errors.New("item not found")
+	}
+
+	if contains(user.UnlockedItems, item.ID) {
+		return s.GetShopState(userID)
+	}
+
+	if user.GlobalXP < item.XPPrice {
+		return map[string]interface{}{}, errors.New("xp insuficiente para desbloquear este item")
+	}
+
+	user.GlobalXP -= item.XPPrice
+	user.UnlockedItems = append(user.UnlockedItems, item.ID)
+	if item.Kind == "badge" {
+		user.EquippedBadges = appendUniqueStrings(user.EquippedBadges, item.ID)
+		if user.EquippedBadge == "" {
+			user.EquippedBadge = item.ID
+		}
+	}
+
+	s.repo.SaveUser(user)
+	s.audit(userID, "unlock_shop_item", "shop_item", item.ID)
+	return s.GetShopState(userID)
+}
+
+func (s *PlatformService) EquipShopItem(userID, itemID string) (map[string]interface{}, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return map[string]interface{}{}, errors.New("user not found")
+	}
+
+	user = s.ensureUsername(user)
+	itemID = strings.TrimSpace(itemID)
+	if itemID == "" {
+		return map[string]interface{}{}, errors.New("invalid item")
+	}
+
+	if itemID == "none-frame" {
+		user.EquippedFrame = ""
+		s.repo.SaveUser(user)
+		s.audit(userID, "equip_shop_item", "shop_item", itemID)
+		return s.GetShopState(userID)
+	}
+
+	if itemID == "none-icon" {
+		user.EquippedIcon = ""
+		s.repo.SaveUser(user)
+		s.audit(userID, "equip_shop_item", "shop_item", itemID)
+		return s.GetShopState(userID)
+	}
+
+	item, found := findShopItem(s.repo.ListShopItems(), itemID)
+	if !found {
+		return map[string]interface{}{}, errors.New("item not found")
+	}
+	if !contains(user.UnlockedItems, item.ID) {
+		return map[string]interface{}{}, errors.New("item is locked")
+	}
+
+	switch item.Kind {
+	case "icon":
+		user.EquippedIcon = item.ID
+	case "frame":
+		user.EquippedFrame = item.ID
+	case "badge":
+		user.EquippedBadges = appendUniqueStrings(user.EquippedBadges, item.ID)
+		if user.EquippedBadge == "" {
+			user.EquippedBadge = item.ID
+		}
+	default:
+		return map[string]interface{}{}, errors.New("invalid item kind")
+	}
+
+	s.repo.SaveUser(user)
+	s.audit(userID, "equip_shop_item", "shop_item", item.ID)
+	return s.GetShopState(userID)
+}
+
+func (s *PlatformService) GetCourseProgress(userID, courseID string) domain.CourseProgress {
+	courseID = strings.TrimSpace(courseID)
+	if courseID == "" {
+		return domain.CourseProgress{}
+	}
+
+	if item, ok := s.repo.GetCourseProgress(userID, courseID); ok {
+		if item.ActivityScores == nil {
+			item.ActivityScores = map[string]int{}
+		}
+		return item
+	}
+
+	return domain.CourseProgress{
+		UserID:         userID,
+		CourseID:       courseID,
+		ClassIndex:     0,
+		PageIndex:      0,
+		ViewMode:       "page",
+		ActivityScores: map[string]int{},
+		Completed:      false,
+		UpdatedAt:      time.Now(),
+	}
+}
+
+func (s *PlatformService) ListMyCourseProgress(userID string) []domain.CourseProgress {
+	return s.repo.ListCourseProgressByUser(userID)
+}
+
+func (s *PlatformService) SaveCourseProgress(userID, courseID string, req CourseProgressUpsertRequest) (domain.CourseProgress, error) {
+	if _, ok := s.repo.GetUser(userID); !ok {
+		return domain.CourseProgress{}, errors.New("user not found")
+	}
+
+	courseID = strings.TrimSpace(courseID)
+	if courseID == "" {
+		return domain.CourseProgress{}, errors.New("course id is required")
+	}
+
+	if req.ClassIndex < 0 || req.PageIndex < 0 {
+		return domain.CourseProgress{}, errors.New("invalid class or page index")
+	}
+
+	viewMode := strings.ToLower(strings.TrimSpace(req.ViewMode))
+	if viewMode == "" {
+		viewMode = "page"
+	}
+	if viewMode != "page" && viewMode != "exam" {
+		return domain.CourseProgress{}, errors.New("invalid view mode")
+	}
+
+	previousProgress, previousExists := s.repo.GetCourseProgress(userID, courseID)
+	previousActivityScores := map[string]int{}
+	if previousExists && previousProgress.ActivityScores != nil {
+		previousActivityScores = previousProgress.ActivityScores
+	}
+
+	item := domain.CourseProgress{
+		UserID:         userID,
+		CourseID:       courseID,
+		ClassIndex:     req.ClassIndex,
+		PageIndex:      req.PageIndex,
+		ViewMode:       viewMode,
+		ActivityScores: req.ActivityScores,
+		Completed:      req.Completed,
+		UpdatedAt:      time.Now(),
+	}
+	if item.ActivityScores == nil {
+		item.ActivityScores = map[string]int{}
+	}
+
+	s.repo.SaveCourseProgress(item)
+
+	completedActivities := 0
+	activityXPAwarded := 0
+	for activityID, score := range item.ActivityScores {
+		if score < 100 {
+			continue
+		}
+		if previousActivityScores[activityID] >= 100 {
+			continue
+		}
+		completedActivities++
+		activityXPAwarded += xpForCourseActivity(courseID, activityID)
+	}
+
+	readXPAwarded := 0
+	if activityXPAwarded == 0 && shouldAwardReadOnlyXP(previousExists, previousProgress, item) {
+		readXPAwarded = courseReadOnlyXP
+	}
+
+	totalAwarded := activityXPAwarded + readXPAwarded
+
+	if totalAwarded > 0 {
+		s.awardFlatXP(userID, totalAwarded, "award_course_activity_xp", "course_progress", courseID, map[string]string{
+			"completedActivities": strconv.Itoa(completedActivities),
+			"activityXpAwarded":   strconv.Itoa(activityXPAwarded),
+			"readXpAwarded":       strconv.Itoa(readXPAwarded),
+		})
+	}
+
+	s.audit(userID, "save_course_progress", "course_progress", courseID)
+	return item, nil
+}
+
+func (s *PlatformService) ListMyActivity(userID string, limit int) []domain.AuditLog {
+	if limit <= 0 {
+		limit = 12
+	}
+	if limit > 40 {
+		limit = 40
+	}
+
+	items := s.repo.ListAuditLogs()
+	result := make([]domain.AuditLog, 0, limit)
+	for _, item := range items {
+		if item.ActorID != userID {
+			continue
+		}
+		result = append(result, item)
+		if len(result) >= limit {
+			break
+		}
+	}
+
+	return result
+}
+
+func (s *PlatformService) UpsertLivePresence(roomID string, user domain.User) []domain.LiveParticipant {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return []domain.LiveParticipant{}
+	}
+
+	user = s.ensureUsername(user)
+
+	s.repo.UpsertLiveParticipant(roomID, domain.LiveParticipant{
+		UserID:       user.ID,
+		Name:         userDisplayName(user),
+		Username:     user.Username,
+		AvatarPreset: user.AvatarPreset,
+		Role:         user.Role,
+		LastSeenAt:   time.Now(),
+	})
+
+	participants := s.repo.ListLiveParticipants(roomID)
+	if user.Role == domain.RoleUser {
+		currentMic := false
+		for _, item := range participants {
+			if item.UserID == user.ID {
+				currentMic = item.MicOn
+				break
+			}
+		}
+		if _, ok := s.repo.SetLiveParticipantMedia(roomID, user.ID, currentMic, false, false); ok {
+			participants = s.repo.ListLiveParticipants(roomID)
+		}
+	}
+
+	return participants
+}
+
+func (s *PlatformService) UpdateLiveMediaState(roomID string, user domain.User, micOn, camOn, shareOn bool) []domain.LiveParticipant {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return []domain.LiveParticipant{}
+	}
+
+	user = s.ensureUsername(user)
+	micOn, camOn, shareOn = clampLiveMediaByRole(user.Role, micOn, camOn, shareOn)
+	if _, ok := s.repo.SetLiveParticipantMedia(roomID, user.ID, micOn, camOn, shareOn); !ok {
+		s.repo.UpsertLiveParticipant(roomID, domain.LiveParticipant{
+			UserID:         user.ID,
+			Name:           userDisplayName(user),
+			Username:       user.Username,
+			AvatarPreset:   user.AvatarPreset,
+			Role:           user.Role,
+			MicOn:          micOn,
+			CamOn:          camOn,
+			ShareOn:        shareOn,
+			VoiceRequested: false,
+			LastSeenAt:     time.Now(),
+		})
+	}
+
+	s.audit(user.ID, "update_live_media", "live_room", roomID)
+	return s.repo.ListLiveParticipants(roomID)
+}
+
+func (s *PlatformService) UpdateLiveVoiceRequest(roomID string, user domain.User, voiceRequested bool) []domain.LiveParticipant {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return []domain.LiveParticipant{}
+	}
+
+	user = s.ensureUsername(user)
+	voiceRequested = clampVoiceRequestByRole(user.Role, voiceRequested)
+	if _, ok := s.repo.SetLiveParticipantVoiceRequest(roomID, user.ID, voiceRequested); !ok {
+		s.repo.UpsertLiveParticipant(roomID, domain.LiveParticipant{
+			UserID:         user.ID,
+			Name:           userDisplayName(user),
+			Username:       user.Username,
+			AvatarPreset:   user.AvatarPreset,
+			Role:           user.Role,
+			MicOn:          false,
+			CamOn:          false,
+			ShareOn:        false,
+			VoiceRequested: voiceRequested,
+			LastSeenAt:     time.Now(),
+		})
+	}
+
+	s.audit(user.ID, "update_live_voice_request", "live_room", roomID)
+	return s.repo.ListLiveParticipants(roomID)
+}
+
+func clampLiveMediaByRole(role domain.Role, micOn, camOn, shareOn bool) (bool, bool, bool) {
+	if role == domain.RoleUser {
+		return micOn, false, false
+	}
+
+	return micOn, camOn, shareOn
+}
+
+func clampVoiceRequestByRole(role domain.Role, voiceRequested bool) bool {
+	if role == domain.RoleUser {
+		return voiceRequested
+	}
+
+	return false
+}
+
+func (s *PlatformService) RemoveLivePresence(roomID, userID string) []domain.LiveParticipant {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return []domain.LiveParticipant{}
+	}
+
+	now := time.Now()
+	participants := s.repo.ListLiveParticipants(roomID)
+	for _, participant := range participants {
+		if participant.UserID != userID {
+			continue
+		}
+		if participant.Role != domain.RoleUser || participant.JoinedAt.IsZero() {
+			break
+		}
+
+		duration := now.Sub(participant.JoinedAt)
+		if duration < liveAttendanceMinDuration {
+			break
+		}
+
+		if s.hasLiveAttendanceAwardToday(userID, roomID, now) {
+			break
+		}
+
+		s.awardFlatXP(userID, liveAttendance25MinXP, "live_attendance_25m_xp", "live_room", roomID, map[string]string{
+			"durationMinutes": strconv.Itoa(int(duration.Minutes())),
+			"date":            now.Format("2006-01-02"),
+		})
+		break
+	}
+
+	s.repo.RemoveLiveParticipant(roomID, userID)
+	return s.repo.ListLiveParticipants(roomID)
+}
+
+func (s *PlatformService) GetLiveRoomSnapshot(roomID string) LiveRoomSnapshot {
+	roomID = strings.TrimSpace(roomID)
+	return LiveRoomSnapshot{
+		RoomID:       roomID,
+		Participants: s.repo.ListLiveParticipants(roomID),
+		Messages:     s.repo.ListLiveMessages(roomID, 40),
+	}
+}
+
+func (s *PlatformService) ListActiveLiveRooms() []domain.LiveRoomCatalogEntry {
+	rooms := s.repo.ListActiveLiveRooms()
+	if len(rooms) == 0 {
+		roomMeta := liveRoomMetadata[mockLiveRoomID]
+		return []domain.LiveRoomCatalogEntry{
+			{
+				RoomID:           mockLiveRoomID,
+				Title:            roomMeta.Title,
+				Topic:            roomMeta.Topic,
+				ParticipantCount: 0,
+				Participants:     []domain.LiveRoomCatalogParticipant{},
+				UpdatedAt:        time.Now(),
+			},
+		}
+	}
+
+	for idx := range rooms {
+		roomID := strings.TrimSpace(rooms[idx].RoomID)
+		if roomMeta, ok := liveRoomMetadata[roomID]; ok {
+			rooms[idx].Title = roomMeta.Title
+			rooms[idx].Topic = roomMeta.Topic
+			continue
+		}
+		rooms[idx].Title = defaultLiveRoomTitle(roomID)
+		rooms[idx].Topic = "Sesion tecnica en vivo"
+	}
+	return rooms
+}
+
+func (s *PlatformService) AddLiveMessage(roomID string, user domain.User, body string) (domain.LiveMessage, error) {
+	roomID = strings.TrimSpace(roomID)
+	body = strings.TrimSpace(body)
+
+	if roomID == "" {
+		return domain.LiveMessage{}, errors.New("room id is required")
+	}
+	if body == "" || len(body) > 400 {
+		return domain.LiveMessage{}, errors.New("invalid message body")
+	}
+
+	item := domain.LiveMessage{
+		ID:         fmt.Sprintf("live-%d", time.Now().UnixNano()),
+		RoomID:     roomID,
+		AuthorID:   user.ID,
+		AuthorName: userDisplayName(user),
+		Body:       body,
+		CreatedAt:  time.Now(),
+	}
+
+	s.repo.AddLiveMessage(item)
+	s.repo.UpsertLiveParticipant(roomID, domain.LiveParticipant{
+		UserID:       user.ID,
+		Name:         userDisplayName(user),
+		Username:     user.Username,
+		AvatarPreset: user.AvatarPreset,
+		Role:         user.Role,
+		LastSeenAt:   time.Now(),
+	})
+	s.audit(user.ID, "live_message", "live_room", roomID)
+	return item, nil
+}
+
+func (s *PlatformService) RecordClientError(userID string, req ClientErrorTelemetryRequest) error {
+	message := strings.TrimSpace(req.Message)
+	if message == "" {
+		return errors.New("error message is required")
+	}
+	if len(message) > 2000 {
+		return errors.New("error message is too long")
+	}
+	if len(req.Stack) > 20000 || len(req.ComponentStack) > 8000 {
+		return errors.New("stack payload is too long")
+	}
+
+	route := normalizeClientErrorRoute(req.Route)
+	source := strings.ToLower(strings.TrimSpace(req.Source))
+	if source == "" {
+		source = "web"
+	}
+
+	timestamp := time.Now()
+	if parsed, err := time.Parse(time.RFC3339, strings.TrimSpace(req.Timestamp)); err == nil {
+		timestamp = parsed
+	}
+
+	meta := map[string]string{
+		"source":      trimForAudit(source, 40),
+		"message":     trimForAudit(message, 180),
+		"fingerprint": telemetryFingerprint(route, message, req.Stack, req.ComponentStack),
+	}
+	if userAgent := strings.TrimSpace(req.UserAgent); userAgent != "" {
+		meta["userAgent"] = trimForAudit(userAgent, 120)
+	}
+	if href := strings.TrimSpace(req.Href); href != "" {
+		meta["href"] = trimForAudit(href, 180)
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{
+		ActorID:   userID,
+		Action:    "client_error",
+		Entity:    "frontend",
+		EntityID:  route,
+		Meta:      meta,
+		CreatedAt: timestamp,
+	})
+
+	return nil
+}
+
+func (s *PlatformService) RecordAccessAttempt(userID string, req AccessAttemptAuditRequest) error {
+	target := strings.TrimSpace(req.Target)
+	if target == "" {
+		return errors.New("target is required")
+	}
+
+	outcome := strings.ToLower(strings.TrimSpace(req.Outcome))
+	if outcome == "" {
+		outcome = "denied"
+	}
+
+	source := strings.ToLower(strings.TrimSpace(req.Source))
+	if source == "" {
+		source = "web"
+	}
+
+	reason := strings.TrimSpace(req.Reason)
+
+	meta := map[string]string{
+		"outcome": trimForAudit(outcome, 30),
+		"source":  trimForAudit(source, 40),
+	}
+	if reason != "" {
+		meta["reason"] = trimForAudit(reason, 120)
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{
+		ActorID:   userID,
+		Action:    "access_attempt",
+		Entity:    "access_control",
+		EntityID:  trimForAudit(target, 140),
+		Meta:      meta,
+		CreatedAt: time.Now(),
+	})
+
+	return nil
+}
+
+func (s *PlatformService) RecordMonitorLoginAttempt(actorID, outcome, reason string) {
+	actor := strings.TrimSpace(actorID)
+	if actor == "" {
+		actor = "anonymous"
+	}
+
+	outcome = strings.ToLower(strings.TrimSpace(outcome))
+	if outcome == "" {
+		outcome = "unknown"
+	}
+
+	meta := map[string]string{
+		"outcome": trimForAudit(outcome, 30),
+	}
+	if strings.TrimSpace(reason) != "" {
+		meta["reason"] = trimForAudit(reason, 120)
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{
+		ActorID:   trimForAudit(actor, 80),
+		Action:    "monitor_login_attempt",
+		Entity:    "auth_monitor_login",
+		EntityID:  trimForAudit(outcome, 30),
+		Meta:      meta,
+		CreatedAt: time.Now(),
+	})
 }
 
 func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteRequest) (SubmissionReport, error) {
@@ -278,9 +1373,6 @@ func (s *PlatformService) applyProgress(userID string, content domain.ContentIte
 
 	xpConfig := s.repo.GetXPConfig()
 	baseXP := xpForContentType(content.Type, xpConfig)
-	if content.XPReward > 0 {
-		baseXP = content.XPReward
-	}
 
 	domainKey := s.repo.ResolvePathDomainByContent(content.ID)
 	multiplier := xpConfig.DomainMultiplier[domainKey]
@@ -338,23 +1430,336 @@ func (s *PlatformService) ListPosts(includeHidden bool) []domain.CommunityPost {
 	return s.repo.ListPosts(includeHidden)
 }
 
-func (s *PlatformService) CreatePost(userID, title, body string) (domain.CommunityPost, error) {
+func (s *PlatformService) GetPost(postID string) (domain.CommunityPost, bool) {
+	post, ok := s.repo.GetPost(strings.TrimSpace(postID))
+	if !ok || post.Hidden {
+		return domain.CommunityPost{}, false
+	}
+	return post, true
+}
+
+func (s *PlatformService) CreatePost(userID, title, body, category string) (domain.CommunityPost, error) {
 	user, ok := s.repo.GetUser(userID)
 	if !ok {
 		return domain.CommunityPost{}, errors.New("user not found")
 	}
 
+	title = strings.TrimSpace(title)
+	body = strings.TrimSpace(body)
+	normalizedCategory, err := normalizeCommunityCategory(category)
+	if err != nil {
+		return domain.CommunityPost{}, err
+	}
+	if len(title) < 4 || len(body) < 8 {
+		return domain.CommunityPost{}, errors.New("invalid post content")
+	}
+
 	post := domain.CommunityPost{
 		AuthorID:  userID,
 		Author:    user.Name,
+		Category:  normalizedCategory,
 		Title:     title,
 		Body:      body,
 		CreatedAt: time.Now(),
 	}
-	s.repo.AddPost(post)
+	post = s.repo.AddPost(post)
 
 	s.repo.AddAuditLog(domain.AuditLog{ActorID: userID, Action: "create_post", Entity: "community_post", CreatedAt: time.Now()})
+	if user.Role == domain.RoleUser {
+		s.awardFlatXP(userID, communitySpeakThreadXP, "community_speak_thread_xp", "community_post", post.ID, nil)
+	}
 	return post, nil
+}
+
+func (s *PlatformService) ListPostReplies(postID string) []domain.CommunityReply {
+	return s.repo.ListPostReplies(strings.TrimSpace(postID))
+}
+
+func (s *PlatformService) CreatePostReply(userID, postID, body string) (domain.CommunityReply, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return domain.CommunityReply{}, errors.New("user not found")
+	}
+
+	postID = strings.TrimSpace(postID)
+	body = strings.TrimSpace(body)
+	if postID == "" || len(body) < 2 {
+		return domain.CommunityReply{}, errors.New("invalid reply content")
+	}
+
+	if _, ok := s.repo.GetPost(postID); !ok {
+		return domain.CommunityReply{}, errors.New("post not found")
+	}
+
+	reply := domain.CommunityReply{
+		PostID:             postID,
+		AuthorID:           userID,
+		Author:             user.Name,
+		AuthorAvatarPreset: user.AvatarPreset,
+		Body:               body,
+		CreatedAt:          time.Now(),
+	}
+
+	stored, ok := s.repo.AddPostReply(reply)
+	if !ok {
+		return domain.CommunityReply{}, errors.New("post not found")
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{ActorID: userID, Action: "create_reply", Entity: "community_reply", EntityID: stored.ID, CreatedAt: time.Now()})
+	if user.Role == domain.RoleUser {
+		s.awardFlatXP(userID, communitySpeakThreadXP, "community_speak_thread_xp", "community_reply", stored.ID, map[string]string{"postId": postID})
+	}
+
+	return stored, nil
+}
+
+func (s *PlatformService) VerifyReply(moderatorID, replyID string) (domain.CommunityReply, error) {
+	moderator, ok := s.repo.GetUser(moderatorID)
+	if !ok {
+		return domain.CommunityReply{}, errors.New("user not found")
+	}
+	if moderator.Role != domain.RoleAdmin && moderator.Role != domain.RoleInstructor {
+		return domain.CommunityReply{}, errors.New("insufficient role")
+	}
+
+	replyID = strings.TrimSpace(replyID)
+	if replyID == "" {
+		return domain.CommunityReply{}, errors.New("reply not found")
+	}
+
+	reply, ok := s.repo.GetReply(replyID)
+	if !ok {
+		return domain.CommunityReply{}, errors.New("reply not found")
+	}
+	if reply.AuthorID == moderatorID {
+		return domain.CommunityReply{}, errors.New("cannot verify own reply")
+	}
+	if reply.VerifiedByMonitor {
+		return domain.CommunityReply{}, errors.New("reply already verified")
+	}
+
+	now := time.Now()
+	reply.VerifiedByMonitor = true
+	reply.VerifiedBy = moderatorID
+	reply.VerifiedAt = &now
+	if !s.repo.UpdatePostReply(reply) {
+		return domain.CommunityReply{}, errors.New("reply not found")
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{
+		ActorID:  moderatorID,
+		Action:   "verify_reply",
+		Entity:   "community_reply",
+		EntityID: reply.ID,
+		Meta: map[string]string{
+			"postId":   reply.PostID,
+			"authorId": reply.AuthorID,
+		},
+		CreatedAt: now,
+	})
+
+	if reply.AuthorID != "" {
+		if author, authorExists := s.repo.GetUser(reply.AuthorID); authorExists && author.Role == domain.RoleUser {
+			if !s.hasAuditAction(reply.AuthorID, "verified_monitor_comment_xp", "community_reply", reply.ID) {
+				s.awardFlatXP(reply.AuthorID, verifiedMonitorCommentXP, "verified_monitor_comment_xp", "community_reply", reply.ID, map[string]string{
+					"postId":    reply.PostID,
+					"monitorId": moderatorID,
+				})
+			}
+		}
+	}
+
+	return reply, nil
+}
+
+func (s *PlatformService) ReportPost(userID, postID, reason string) (domain.CommunityReport, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return domain.CommunityReport{}, errors.New("user not found")
+	}
+
+	postID = strings.TrimSpace(postID)
+	reason = strings.TrimSpace(reason)
+	if postID == "" {
+		return domain.CommunityReport{}, errors.New("post not found")
+	}
+	if reason == "" {
+		reason = "Requiere revisión académica"
+	}
+	if len(reason) < 6 || len(reason) > 240 {
+		return domain.CommunityReport{}, errors.New("invalid report reason")
+	}
+
+	post, ok := s.repo.GetPost(postID)
+	if !ok {
+		return domain.CommunityReport{}, errors.New("post not found")
+	}
+	if post.AuthorID == userID {
+		return domain.CommunityReport{}, errors.New("cannot report own post")
+	}
+
+	openReports := s.repo.ListPostReports("open")
+	for _, item := range openReports {
+		if item.PostID == postID && item.ReporterID == userID {
+			return domain.CommunityReport{}, errors.New("post already reported")
+		}
+	}
+
+	report := domain.CommunityReport{
+		PostID:     postID,
+		ReporterID: userID,
+		Reporter:   user.Name,
+		Reason:     reason,
+		Status:     "open",
+		CreatedAt:  time.Now(),
+	}
+
+	stored, ok := s.repo.AddPostReport(report)
+	if !ok {
+		return domain.CommunityReport{}, errors.New("post not found")
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{ActorID: userID, Action: "report_post", Entity: "community_report", EntityID: stored.ID, CreatedAt: time.Now()})
+	return stored, nil
+}
+
+func (s *PlatformService) ReportReply(userID, replyID, reason string) (domain.CommunityReport, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return domain.CommunityReport{}, errors.New("user not found")
+	}
+
+	replyID = strings.TrimSpace(replyID)
+	reason = strings.TrimSpace(reason)
+	if replyID == "" {
+		return domain.CommunityReport{}, errors.New("reply not found")
+	}
+	if reason == "" {
+		reason = "Requiere revisión académica"
+	}
+	if len(reason) < 6 || len(reason) > 240 {
+		return domain.CommunityReport{}, errors.New("invalid report reason")
+	}
+
+	reply, ok := s.repo.GetReply(replyID)
+	if !ok {
+		return domain.CommunityReport{}, errors.New("reply not found")
+	}
+
+	if reply.AuthorID == userID {
+		return domain.CommunityReport{}, errors.New("cannot report own reply")
+	}
+
+	if _, ok := s.repo.GetPost(reply.PostID); !ok {
+		return domain.CommunityReport{}, errors.New("post not found")
+	}
+
+	openReports := s.repo.ListPostReports("open")
+	for _, item := range openReports {
+		if item.ReplyID == replyID && item.ReporterID == userID {
+			return domain.CommunityReport{}, errors.New("reply already reported")
+		}
+	}
+
+	report := domain.CommunityReport{
+		PostID:     reply.PostID,
+		ReplyID:    reply.ID,
+		ReporterID: userID,
+		Reporter:   user.Name,
+		Reason:     reason,
+		Status:     "open",
+		CreatedAt:  time.Now(),
+	}
+
+	stored, ok := s.repo.AddPostReport(report)
+	if !ok {
+		return domain.CommunityReport{}, errors.New("reply not found")
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{ActorID: userID, Action: "report_reply", Entity: "community_report", EntityID: stored.ID, CreatedAt: time.Now()})
+	return stored, nil
+}
+
+func (s *PlatformService) ListOpenPostReports() []domain.CommunityReport {
+	return s.repo.ListPostReports("open")
+}
+
+func (s *PlatformService) ReviewPostReport(actorID, reportID, decision string) (domain.CommunityReport, error) {
+	if _, ok := s.repo.GetUser(actorID); !ok {
+		return domain.CommunityReport{}, errors.New("user not found")
+	}
+
+	reportID = strings.TrimSpace(reportID)
+	if reportID == "" {
+		return domain.CommunityReport{}, errors.New("report not found")
+	}
+
+	report, ok := s.repo.GetPostReport(reportID)
+	if !ok {
+		return domain.CommunityReport{}, errors.New("report not found")
+	}
+	if strings.ToLower(strings.TrimSpace(report.Status)) != "open" {
+		return domain.CommunityReport{}, errors.New("report already processed")
+	}
+
+	normalizedDecision := strings.ToLower(strings.TrimSpace(decision))
+	if normalizedDecision != "resolved" && normalizedDecision != "dismissed" {
+		return domain.CommunityReport{}, errors.New("invalid review decision")
+	}
+
+	now := time.Now()
+	report.Status = normalizedDecision
+	report.ReviewedBy = actorID
+	report.ReviewedAt = &now
+
+	if ok := s.repo.UpdatePostReport(report); !ok {
+		return domain.CommunityReport{}, errors.New("report not found")
+	}
+
+	auditAction := "resolve_post_report"
+	if normalizedDecision == "dismissed" {
+		auditAction = "dismiss_post_report"
+	}
+	s.repo.AddAuditLog(domain.AuditLog{ActorID: actorID, Action: auditAction, Entity: "community_report", EntityID: report.ID, CreatedAt: now})
+	return report, nil
+}
+
+func (s *PlatformService) ListReportHistory(status string, days int) ([]domain.CommunityReport, error) {
+	normalizedStatus := strings.ToLower(strings.TrimSpace(status))
+	statusFilter := ""
+	if normalizedStatus == "" || normalizedStatus == "all" {
+		statusFilter = ""
+	} else if normalizedStatus == "resolved" || normalizedStatus == "dismissed" {
+		statusFilter = normalizedStatus
+	} else {
+		return nil, errors.New("invalid report status filter")
+	}
+
+	if days <= 0 || days > 365 {
+		return nil, errors.New("invalid report history window")
+	}
+
+	items := s.repo.ListPostReports(statusFilter)
+	cutoff := time.Now().Add(-time.Duration(days) * 24 * time.Hour)
+	result := make([]domain.CommunityReport, 0, len(items))
+	for _, item := range items {
+		reference := reportReferenceTime(item)
+		if reference.Before(cutoff) {
+			continue
+		}
+		result = append(result, item)
+	}
+
+	sort.Slice(result, func(i, j int) bool {
+		iRef := reportReferenceTime(result[i])
+		jRef := reportReferenceTime(result[j])
+		if iRef.Equal(jRef) {
+			return result[i].CreatedAt.After(result[j].CreatedAt)
+		}
+		return iRef.After(jRef)
+	})
+
+	return result, nil
 }
 
 func (s *PlatformService) ListUsers() []domain.User {
@@ -364,6 +1769,131 @@ func (s *PlatformService) ListUsers() []domain.User {
 		result = append(result, sanitizeUser(user))
 	}
 	return result
+}
+
+func (s *PlatformService) SubmitProposal(authorID string, req ProposalSubmissionRequest) (domain.ContentProposal, error) {
+	user, ok := s.repo.GetUser(authorID)
+	if !ok {
+		return domain.ContentProposal{}, errors.New("user not found")
+	}
+
+	target := domain.ProposalTarget(strings.ToLower(strings.TrimSpace(req.Target)))
+	if !isSupportedProposalTarget(target) {
+		return domain.ContentProposal{}, errors.New("invalid proposal target")
+	}
+
+	title := strings.TrimSpace(req.Title)
+	if len(title) < 6 || len(title) > 120 {
+		return domain.ContentProposal{}, errors.New("invalid proposal title")
+	}
+
+	summary := strings.TrimSpace(req.Summary)
+	if len(summary) < 12 || len(summary) > 800 {
+		return domain.ContentProposal{}, errors.New("invalid proposal summary")
+	}
+
+	proposal := domain.ContentProposal{
+		AuthorID:   user.ID,
+		AuthorName: userDisplayName(user),
+		AuthorRole: user.Role,
+		Target:     target,
+		Title:      title,
+		Summary:    summary,
+		Status:     domain.ProposalStatusPending,
+		CreatedAt:  time.Now(),
+		UpdatedAt:  time.Now(),
+	}
+
+	if err := attachProposalPayload(&proposal, req); err != nil {
+		return domain.ContentProposal{}, err
+	}
+
+	stored := s.repo.CreateProposal(proposal)
+	s.audit(authorID, "submit_content_proposal", "content_proposal", stored.ID)
+	return stored, nil
+}
+
+func (s *PlatformService) ListMyProposals(authorID, status string) []domain.ContentProposal {
+	return s.repo.ListProposalsByAuthor(authorID, status)
+}
+
+func (s *PlatformService) ListProposals(status string) []domain.ContentProposal {
+	return s.repo.ListProposals(status)
+}
+
+func (s *PlatformService) ReviewProposal(actorID, proposalID, decision, note string) (domain.ContentProposal, error) {
+	if _, ok := s.repo.GetUser(actorID); !ok {
+		return domain.ContentProposal{}, errors.New("user not found")
+	}
+
+	proposalID = strings.TrimSpace(proposalID)
+	if proposalID == "" {
+		return domain.ContentProposal{}, errors.New("proposal not found")
+	}
+
+	proposal, ok := s.repo.GetProposal(proposalID)
+	if !ok {
+		return domain.ContentProposal{}, errors.New("proposal not found")
+	}
+	if proposal.Status != domain.ProposalStatusPending {
+		return domain.ContentProposal{}, errors.New("proposal already reviewed")
+	}
+
+	reviewDecision := strings.ToLower(strings.TrimSpace(decision))
+	if reviewDecision != string(domain.ProposalStatusApproved) && reviewDecision != string(domain.ProposalStatusRejected) {
+		return domain.ContentProposal{}, errors.New("invalid proposal decision")
+	}
+
+	if reviewDecision == string(domain.ProposalStatusApproved) {
+		if err := s.applyApprovedProposal(proposal); err != nil {
+			return domain.ContentProposal{}, err
+		}
+	}
+
+	now := time.Now()
+	proposal.Status = domain.ProposalStatus(reviewDecision)
+	proposal.ReviewedBy = actorID
+	proposal.ReviewedAt = &now
+	proposal.ReviewNote = strings.TrimSpace(note)
+	proposal.UpdatedAt = now
+
+	if ok := s.repo.UpdateProposal(proposal); !ok {
+		return domain.ContentProposal{}, errors.New("proposal not found")
+	}
+
+	action := "reject_content_proposal"
+	if proposal.Status == domain.ProposalStatusApproved {
+		action = "approve_content_proposal"
+	}
+	s.audit(actorID, action, "content_proposal", proposal.ID)
+	return proposal, nil
+}
+
+func (s *PlatformService) GetAuthRateLimitConfig() domain.AuthRateLimitConfig {
+	cfg := s.repo.GetAuthRateLimitConfig()
+	if cfg.WindowSeconds <= 0 {
+		cfg.WindowSeconds = 300
+	}
+	if cfg.MaxEvents <= 0 {
+		cfg.MaxEvents = 20
+	}
+	return cfg
+}
+
+func (s *PlatformService) UpdateAuthRateLimitConfig(actorID string, cfg domain.AuthRateLimitConfig) (domain.AuthRateLimitConfig, error) {
+	if _, ok := s.repo.GetUser(actorID); !ok {
+		return domain.AuthRateLimitConfig{}, errors.New("user not found")
+	}
+	if cfg.WindowSeconds < 30 || cfg.WindowSeconds > 3600 {
+		return domain.AuthRateLimitConfig{}, errors.New("invalid rate limit window")
+	}
+	if cfg.MaxEvents < 3 || cfg.MaxEvents > 500 {
+		return domain.AuthRateLimitConfig{}, errors.New("invalid rate limit max events")
+	}
+
+	s.repo.SetAuthRateLimitConfig(cfg)
+	s.audit(actorID, "update_auth_rate_limit", "rate_limit", "auth")
+	return cfg, nil
 }
 
 func (s *PlatformService) UpsertLearningPath(actorID string, item domain.LearningPath) {
@@ -435,13 +1965,111 @@ func (s *PlatformService) GetMetrics() map[string]interface{} {
 	}
 
 	return map[string]interface{}{
-		"counts":         base,
+		"counts":          base,
 		"averageGlobalXp": avgXP,
 		"plans": map[string]int{
 			"base":   basePlan,
 			"guided": guidedPlan,
 		},
 	}
+}
+
+func isSupportedProposalTarget(target domain.ProposalTarget) bool {
+	switch target {
+	case domain.ProposalTargetLearningPath,
+		domain.ProposalTargetGuidedCourse,
+		domain.ProposalTargetModule,
+		domain.ProposalTargetLesson,
+		domain.ProposalTargetContent,
+		domain.ProposalTargetXPConfig:
+		return true
+	default:
+		return false
+	}
+}
+
+func attachProposalPayload(proposal *domain.ContentProposal, req ProposalSubmissionRequest) error {
+	switch proposal.Target {
+	case domain.ProposalTargetLearningPath:
+		if req.LearningPath == nil {
+			return errors.New("missing learning path payload")
+		}
+		payload := *req.LearningPath
+		proposal.LearningPath = &payload
+	case domain.ProposalTargetGuidedCourse:
+		if req.GuidedCourse == nil {
+			return errors.New("missing guided course payload")
+		}
+		payload := *req.GuidedCourse
+		proposal.GuidedCourse = &payload
+	case domain.ProposalTargetModule:
+		if req.Module == nil {
+			return errors.New("missing module payload")
+		}
+		payload := *req.Module
+		proposal.Module = &payload
+	case domain.ProposalTargetLesson:
+		if req.Lesson == nil {
+			return errors.New("missing lesson payload")
+		}
+		payload := *req.Lesson
+		proposal.Lesson = &payload
+	case domain.ProposalTargetContent:
+		if req.Content == nil {
+			return errors.New("missing content payload")
+		}
+		payload := *req.Content
+		proposal.Content = &payload
+	case domain.ProposalTargetXPConfig:
+		if req.XPConfig == nil {
+			return errors.New("missing xp config payload")
+		}
+		payload := *req.XPConfig
+		proposal.XPConfig = &payload
+	default:
+		return errors.New("invalid proposal target")
+	}
+
+	return nil
+}
+
+func (s *PlatformService) applyApprovedProposal(proposal domain.ContentProposal) error {
+	switch proposal.Target {
+	case domain.ProposalTargetLearningPath:
+		if proposal.LearningPath == nil {
+			return errors.New("proposal payload missing learning path")
+		}
+		s.repo.UpsertLearningPath(*proposal.LearningPath)
+	case domain.ProposalTargetGuidedCourse:
+		if proposal.GuidedCourse == nil {
+			return errors.New("proposal payload missing guided course")
+		}
+		s.repo.UpsertGuidedCourse(*proposal.GuidedCourse)
+	case domain.ProposalTargetModule:
+		if proposal.Module == nil {
+			return errors.New("proposal payload missing module")
+		}
+		s.repo.UpsertModule(*proposal.Module)
+	case domain.ProposalTargetLesson:
+		if proposal.Lesson == nil {
+			return errors.New("proposal payload missing lesson")
+		}
+		s.repo.UpsertLesson(*proposal.Lesson)
+	case domain.ProposalTargetContent:
+		if proposal.Content == nil {
+			return errors.New("proposal payload missing content")
+		}
+		s.repo.UpsertContent(*proposal.Content)
+	case domain.ProposalTargetXPConfig:
+		if proposal.XPConfig == nil {
+			return errors.New("proposal payload missing xp config")
+		}
+		s.repo.SetXPConfig(*proposal.XPConfig)
+	default:
+		return errors.New("invalid proposal target")
+	}
+
+	return nil
 }
 
 func (s *PlatformService) execute(language, code, stdin string) (string, error) {
@@ -517,6 +2145,212 @@ func (s *PlatformService) execute(language, code, stdin string) (string, error) 
 	}
 }
 
+func normalizeClientErrorRoute(route string) string {
+	route = strings.TrimSpace(route)
+	if route == "" {
+		return "unknown"
+	}
+	return trimForAudit(route, 120)
+}
+
+func trimForAudit(value string, maxLen int) string {
+	if maxLen <= 0 {
+		return ""
+	}
+	value = strings.TrimSpace(value)
+	if len(value) <= maxLen {
+		return value
+	}
+	return value[:maxLen]
+}
+
+func telemetryFingerprint(parts ...string) string {
+	hasher := fnv.New64a()
+	for _, part := range parts {
+		_, _ = hasher.Write([]byte(strings.TrimSpace(part)))
+		_, _ = hasher.Write([]byte("|"))
+	}
+	return fmt.Sprintf("%x", hasher.Sum64())
+}
+
+func xpForCourseActivity(_ string, activityID string) int {
+	id := strings.ToLower(strings.TrimSpace(activityID))
+
+	switch {
+	case strings.Contains(id, "exam"):
+		return courseExamExerciseXP
+	case strings.Contains(id, "lab"):
+		return courseLabExerciseXP
+	case strings.Contains(id, "video"):
+		return courseVideoXP
+	case strings.Contains(id, "mcq"):
+		return courseMultipleChoiceXP
+	case strings.Contains(id, "code"):
+		return courseCodeExerciseXP
+	default:
+		return courseReadOnlyXP
+	}
+}
+
+func courseProgressOrdinal(item domain.CourseProgress) int {
+	base := item.ClassIndex*1000 + item.PageIndex*10
+	if strings.EqualFold(strings.TrimSpace(item.ViewMode), "exam") {
+		return base + 9
+	}
+	return base
+}
+
+func shouldAwardReadOnlyXP(previousExists bool, previous domain.CourseProgress, current domain.CourseProgress) bool {
+	if !strings.EqualFold(strings.TrimSpace(current.ViewMode), "page") {
+		return false
+	}
+	if !previousExists {
+		return true
+	}
+	return courseProgressOrdinal(current) > courseProgressOrdinal(previous)
+}
+
+func cloneAuditMeta(meta map[string]string) map[string]string {
+	if len(meta) == 0 {
+		return map[string]string{}
+	}
+	result := make(map[string]string, len(meta))
+	for key, value := range meta {
+		result[key] = value
+	}
+	return result
+}
+
+func (s *PlatformService) awardFlatXP(userID string, xp int, action, entity, entityID string, meta map[string]string) int {
+	if xp <= 0 {
+		return 0
+	}
+	now := time.Now()
+	if dailyCap, hasCap := dailyXPCapByAction(action); hasCap {
+		alreadyAwarded := s.awardedXPForActionToday(userID, action, now)
+		if alreadyAwarded >= dailyCap {
+			return 0
+		}
+		remaining := dailyCap - alreadyAwarded
+		if xp > remaining {
+			xp = remaining
+		}
+	}
+	if xp <= 0 {
+		return 0
+	}
+
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return 0
+	}
+
+	if user.DomainXP == nil {
+		user.DomainXP = map[string]int{}
+	}
+
+	user.GlobalXP += xp
+	newLevel := user.GlobalXP/300 + 1
+	if newLevel > user.Level {
+		user.Level = newLevel
+		label := fmt.Sprintf("Nivel %d desbloqueado", newLevel)
+		if !contains(user.Achievements, label) {
+			user.Achievements = append(user.Achievements, label)
+		}
+	}
+
+	s.repo.SaveUser(user)
+
+	auditMeta := cloneAuditMeta(meta)
+	auditMeta["xpAwarded"] = strconv.Itoa(xp)
+	s.repo.AddAuditLog(domain.AuditLog{
+		ActorID:   userID,
+		Action:    action,
+		Entity:    entity,
+		EntityID:  entityID,
+		Meta:      auditMeta,
+		CreatedAt: now,
+	})
+
+	return xp
+}
+
+func dailyXPCapByAction(action string) (int, bool) {
+	switch action {
+	case "community_speak_thread_xp":
+		return communitySpeakThreadMaxXP, true
+	default:
+		return 0, false
+	}
+}
+
+func (s *PlatformService) awardedXPForActionToday(userID, action string, now time.Time) int {
+	items := s.repo.ListAuditLogs()
+	ny, nm, nd := now.Date()
+	total := 0
+
+	for _, item := range items {
+		if item.ActorID != userID {
+			continue
+		}
+		if item.Action != action {
+			continue
+		}
+		y, m, d := item.CreatedAt.Date()
+		if y != ny || m != nm || d != nd {
+			continue
+		}
+		awarded, err := strconv.Atoi(strings.TrimSpace(item.Meta["xpAwarded"]))
+		if err != nil || awarded <= 0 {
+			continue
+		}
+		total += awarded
+	}
+
+	return total
+}
+
+func (s *PlatformService) hasAuditAction(actorID, action, entity, entityID string) bool {
+	items := s.repo.ListAuditLogs()
+	for _, item := range items {
+		if item.ActorID != actorID {
+			continue
+		}
+		if item.Action != action {
+			continue
+		}
+		if item.Entity != entity {
+			continue
+		}
+		if item.EntityID != entityID {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+func (s *PlatformService) hasLiveAttendanceAwardToday(userID, roomID string, now time.Time) bool {
+	items := s.repo.ListAuditLogs()
+	for _, item := range items {
+		if item.ActorID != userID {
+			continue
+		}
+		if item.Action != "live_attendance_25m_xp" {
+			continue
+		}
+		if item.Entity != "live_room" || item.EntityID != roomID {
+			continue
+		}
+		y, m, d := item.CreatedAt.Date()
+		ny, nm, nd := now.Date()
+		if y == ny && m == nm && d == nd {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *PlatformService) audit(actorID, action, entity, entityID string) {
 	s.repo.AddAuditLog(domain.AuditLog{
 		ActorID:   actorID,
@@ -530,6 +2364,270 @@ func (s *PlatformService) audit(actorID, action, entity, entityID string) {
 func sanitizeUser(user domain.User) domain.User {
 	user.Password = ""
 	return user
+}
+
+func normalizeUsername(value string) string {
+	normalized := strings.ToLower(strings.TrimSpace(value))
+	if len(normalized) > 40 {
+		normalized = normalized[:40]
+	}
+	return normalized
+}
+
+func isUsernameFormatValid(value string) bool {
+	if len(value) < 3 || len(value) > 40 {
+		return false
+	}
+
+	for _, r := range value {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			continue
+		}
+		switch r {
+		case '.', '-', '_':
+			continue
+		default:
+			return false
+		}
+	}
+
+	return true
+}
+
+func userDisplayName(user domain.User) string {
+	if strings.TrimSpace(user.Username) != "" {
+		return "@" + user.Username
+	}
+	if strings.TrimSpace(user.Name) != "" {
+		return user.Name
+	}
+	return "estudiante"
+}
+
+func (s *PlatformService) ensureUsername(user domain.User) domain.User {
+	changed := false
+	user, cosmeticsChanged := ensureProfileCosmetics(user)
+	if cosmeticsChanged {
+		changed = true
+	}
+
+	if strings.TrimSpace(user.Username) != "" {
+		if user.Links == nil {
+			user.Links = []string{}
+			changed = true
+		}
+		if changed {
+			s.repo.SaveUser(user)
+		}
+		return user
+	}
+
+	resolvedUsername, err := s.resolveAvailableUsername("", user.Email)
+	if err != nil {
+		resolvedUsername = fmt.Sprintf("nodo%04d", randomInt(10000))
+	}
+
+	user.Username = resolvedUsername
+	if strings.TrimSpace(user.Name) == "" || strings.EqualFold(strings.TrimSpace(user.Name), "estudiante") {
+		user.Name = resolvedUsername
+	}
+	if user.Links == nil {
+		user.Links = []string{}
+	}
+	changed = true
+	if changed {
+		s.repo.SaveUser(user)
+	}
+	return user
+}
+
+func ensureProfileCosmetics(user domain.User) (domain.User, bool) {
+	changed := false
+	if user.UnlockedItems == nil {
+		user.UnlockedItems = []string{}
+		changed = true
+	}
+
+	if contains(user.UnlockedItems, legacyMonitorFrameItemID) {
+		user.UnlockedItems = removeString(user.UnlockedItems, legacyMonitorFrameItemID)
+		changed = true
+	}
+
+	if contains(user.UnlockedItems, defaultIconItemID) {
+		user.UnlockedItems = removeString(user.UnlockedItems, defaultIconItemID)
+		changed = true
+	}
+
+	if user.EquippedIcon == defaultIconItemID {
+		user.EquippedIcon = ""
+		changed = true
+	}
+
+	if user.EquippedIcon != "" && !contains(user.UnlockedItems, user.EquippedIcon) {
+		user.EquippedIcon = ""
+		changed = true
+	}
+
+	if user.EquippedFrame != "" && !contains(user.UnlockedItems, user.EquippedFrame) {
+		user.EquippedFrame = ""
+		changed = true
+	}
+
+	if user.EquippedFrame == legacyMonitorFrameItemID {
+		user.EquippedFrame = ""
+		changed = true
+	}
+
+	if isMonitorRole(user.Role) {
+		if !contains(user.UnlockedItems, monitorBadgeItemID) {
+			user.UnlockedItems = append(user.UnlockedItems, monitorBadgeItemID)
+			changed = true
+		}
+		if !contains(user.EquippedBadges, monitorBadgeItemID) {
+			user.EquippedBadges = append(user.EquippedBadges, monitorBadgeItemID)
+			changed = true
+		}
+	}
+
+	if user.EquippedBadge != "" {
+		user.EquippedBadges = appendUniqueStrings(user.EquippedBadges, user.EquippedBadge)
+		user.EquippedBadge = ""
+		changed = true
+	}
+
+	filteredBadges := filterUnlockedBadges(user.EquippedBadges, user.UnlockedItems)
+	if len(filteredBadges) != len(user.EquippedBadges) {
+		user.EquippedBadges = filteredBadges
+		changed = true
+	}
+
+	if user.EquippedBadge != "" && !contains(user.UnlockedItems, user.EquippedBadge) {
+		user.EquippedBadge = ""
+		changed = true
+	}
+
+	if user.EquippedIcon == "" && isShopIconAvatarPreset(user.AvatarPreset) {
+		user.AvatarPreset = defaultBaseAvatarPreset
+		changed = true
+	}
+
+	return user, changed
+}
+
+func isMonitorRole(role domain.Role) bool {
+	return role == domain.RoleInstructor
+}
+
+func findShopItem(items []domain.ShopItem, itemID string) (domain.ShopItem, bool) {
+	for _, item := range items {
+		if item.ID == itemID {
+			return item, true
+		}
+	}
+	return domain.ShopItem{}, false
+}
+
+func normalizeProfileName(value string) string {
+	cleaned := strings.TrimSpace(value)
+	if len(cleaned) > 60 {
+		cleaned = cleaned[:60]
+	}
+	return cleaned
+}
+
+func normalizeProfileBio(value string) string {
+	cleaned := strings.TrimSpace(value)
+	if len(cleaned) > 280 {
+		cleaned = cleaned[:280]
+	}
+	return cleaned
+}
+
+func normalizeProfileUniversity(value string) string {
+	cleaned := strings.TrimSpace(value)
+	if len(cleaned) > 120 {
+		cleaned = cleaned[:120]
+	}
+	return cleaned
+}
+
+func normalizeProfileLinks(raw []string) ([]string, error) {
+	if len(raw) == 0 {
+		return []string{}, nil
+	}
+
+	result := make([]string, 0, len(raw))
+	for _, item := range raw {
+		cleaned := strings.TrimSpace(item)
+		if cleaned == "" {
+			continue
+		}
+
+		parsed, err := url.ParseRequestURI(cleaned)
+		if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+			return nil, errors.New("invalid profile link")
+		}
+
+		result = append(result, cleaned)
+		if len(result) >= 5 {
+			break
+		}
+	}
+
+	return result, nil
+}
+
+func (s *PlatformService) resolveAvailableUsername(requested, email string) (string, error) {
+	candidates := make([]string, 0, 3)
+	requested = normalizeUsername(requested)
+	if requested != "" {
+		candidates = append(candidates, requested)
+	}
+
+	emailHandle := ""
+	if at := strings.Index(strings.TrimSpace(email), "@"); at > 0 {
+		emailHandle = normalizeUsername(email[:at])
+	}
+	if emailHandle != "" {
+		candidates = append(candidates, emailHandle)
+	}
+
+	for _, candidate := range candidates {
+		if !isUsernameFormatValid(candidate) {
+			continue
+		}
+		if owner, ok := s.repo.GetUserByUsername(candidate); ok && owner.ID != "" {
+			continue
+		}
+		return candidate, nil
+	}
+
+	for attempt := 0; attempt < 30; attempt++ {
+		candidate := randomFunnyUsername()
+		if owner, ok := s.repo.GetUserByUsername(candidate); ok && owner.ID != "" {
+			continue
+		}
+		return candidate, nil
+	}
+
+	return "", errors.New("could not resolve unique username")
+}
+
+func randomFunnyUsername() string {
+	prefixes := []string{"horno", "kernel", "pinguino", "stack", "daemon", "byte", "mutex", "fork", "cache", "nucleo", "automata", "compila", "syscall", "heap"}
+	suffixes := []string{"automatamago", "duendebinario", "ninjafork", "oraculocache", "monjeheap", "piratamutex", "nomadabyte", "mecanicodekernel", "elfopuntero", "magoscheduler", "zorrolambda", "sonambuloipc"}
+	return prefixes[randomInt(len(prefixes))] + suffixes[randomInt(len(suffixes))]
+}
+
+func randomInt(max int) int {
+	if max <= 1 {
+		return 0
+	}
+	b := make([]byte, 2)
+	if _, err := crand.Read(b); err != nil {
+		return int(time.Now().UnixNano() % int64(max))
+	}
+	return int(binary.BigEndian.Uint16(b)) % max
 }
 
 func xpForContentType(contentType domain.ContentType, cfg domain.XPConfig) int {
@@ -560,4 +2658,124 @@ func contains(items []string, target string) bool {
 		}
 	}
 	return false
+}
+
+func removeString(items []string, target string) []string {
+	if len(items) == 0 {
+		return []string{}
+	}
+	filtered := make([]string, 0, len(items))
+	for _, item := range items {
+		if item == target {
+			continue
+		}
+		filtered = append(filtered, item)
+	}
+	return filtered
+}
+
+func appendUniqueStrings(items []string, target string) []string {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return items
+	}
+	if contains(items, target) {
+		return items
+	}
+	return append(items, target)
+}
+
+func filterUnlockedBadges(badges []string, unlocked []string) []string {
+	if len(badges) == 0 {
+		return []string{}
+	}
+	filtered := make([]string, 0, len(badges))
+	for _, badgeID := range badges {
+		if contains(unlocked, badgeID) {
+			filtered = appendUniqueStrings(filtered, badgeID)
+		}
+	}
+	return filtered
+}
+
+func equippedBadges(user domain.User) []string {
+	badges := append([]string{}, user.EquippedBadges...)
+	if user.EquippedBadge != "" {
+		badges = appendUniqueStrings(badges, user.EquippedBadge)
+	}
+	return badges
+}
+
+func firstBadgeID(items []string) string {
+	if len(items) == 0 {
+		return ""
+	}
+	return items[0]
+}
+
+func normalizeCommunityCategory(raw string) (string, error) {
+	normalized := strings.ToLower(strings.TrimSpace(raw))
+	if normalized == "" {
+		return "general", nil
+	}
+
+	allowed := map[string]bool{
+		"general":           true,
+		"compilers":         true,
+		"operating-systems": true,
+		"ai":                true,
+	}
+
+	if !allowed[normalized] {
+		return "", errors.New("invalid category")
+	}
+
+	return normalized, nil
+}
+
+func isTruthy(value string) bool {
+	v := strings.ToLower(strings.TrimSpace(value))
+	return v == "true" || v == "1" || v == "yes"
+}
+
+func randomAvatarPreset() int {
+	if len(baseAvatarPresetPool) == 0 {
+		return defaultBaseAvatarPreset
+	}
+	return baseAvatarPresetPool[randomInt(len(baseAvatarPresetPool))]
+}
+
+func defaultLiveRoomTitle(roomID string) string {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return "Monitoria en vivo"
+	}
+
+	parts := strings.Split(roomID, "-")
+	cleaned := make([]string, 0, len(parts))
+	for _, item := range parts {
+		item = strings.TrimSpace(item)
+		if item == "" || strings.EqualFold(item, "live") || strings.EqualFold(item, "mentoria") {
+			continue
+		}
+		cleaned = append(cleaned, strings.ToUpper(item[:1])+item[1:])
+	}
+
+	if len(cleaned) == 0 {
+		return "Monitoria en vivo"
+	}
+
+	return "Monitoria " + strings.Join(cleaned, " ")
+}
+
+func isShopIconAvatarPreset(preset int) bool {
+	_, ok := shopIconAvatarPresetMap[preset]
+	return ok
+}
+
+func reportReferenceTime(item domain.CommunityReport) time.Time {
+	if item.ReviewedAt != nil {
+		return *item.ReviewedAt
+	}
+	return item.CreatedAt
 }

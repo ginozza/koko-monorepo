@@ -15,13 +15,22 @@ func (h *Handler) Router() http.Handler {
 	r.Use(middleware.RealIP)
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
-	r.Use(corsMiddleware)
+	r.Use(h.corsMiddleware)
+	r.Use(securityHeadersMiddleware)
 
 	r.Get("/health", h.Health)
 
 	r.Route("/auth", func(r chi.Router) {
-		r.Post("/login", h.Login)
+		r.With(h.LoginRateLimit).Post("/forgot-password", h.ForgotPassword)
+		r.With(h.LoginRateLimit).Post("/reset-password", h.ResetPassword)
+		r.With(h.LoginRateLimit).Post("/register", h.Register)
+		r.With(h.LoginRateLimit).Post("/login", h.Login)
+		r.With(h.MonitorLoginRateLimit).Post("/monitor/login", h.MonitorLogin)
+		r.With(h.LoginRateLimit).Post("/google", h.GoogleLogin)
+		r.With(h.RequireAuth).Post("/logout", h.Logout)
 		r.With(h.RequireAuth).Get("/me", h.Me)
+		r.With(h.RequireAuth).Patch("/profile", h.UpdateProfile)
+		r.With(h.RequireAuth).Patch("/membership", h.UpdateMembership)
 	})
 
 	r.Get("/learning-paths", h.ListLearningPaths)
@@ -35,15 +44,50 @@ func (h *Handler) Router() http.Handler {
 	r.Route("/community", func(r chi.Router) {
 		r.Get("/posts", h.ListPosts)
 		r.With(h.RequireAuth).Post("/posts", h.CreatePost)
+		r.Get("/posts/{id}", h.GetPost)
+		r.Get("/posts/{id}/replies", h.ListPostReplies)
+		r.With(h.RequireAuth).Post("/posts/{id}/replies", h.CreatePostReply)
+		r.With(h.RequireAuth).Post("/posts/{id}/report", h.ReportPost)
+		r.With(h.RequireAuth).Post("/replies/{id}/report", h.ReportReply)
+		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/replies/{id}/verify", h.VerifyReply)
 	})
 
 	r.With(h.RequireAuth).Route("/progress", func(r chi.Router) {
 		r.Get("/me", h.GetProgressMe)
+		r.Get("/rankings", h.GetRankings)
+		r.Get("/activity/me", h.ListMyActivity)
+		r.Get("/courses", h.ListMyCourseProgress)
+		r.Get("/courses/{courseID}", h.GetMyCourseProgress)
+		r.Put("/courses/{courseID}", h.SaveMyCourseProgress)
 	})
 
+	r.With(h.RequireAuth).Route("/shop", func(r chi.Router) {
+		r.Get("/items", h.ListShopItems)
+		r.Get("/me", h.GetShopMe)
+		r.Post("/unlock", h.UnlockShopItem)
+		r.Post("/equip", h.EquipShopItem)
+	})
+
+	r.With(h.RequireAuth).Get("/profiles/{username}", h.GetPublicProfile)
+	r.With(h.RequireAuth).Get("/profiles/id/{id}", h.GetPublicProfileByID)
+
 	r.With(h.RequireAuth).Post("/content/{id}/submit", h.SubmitContent)
+	r.With(h.RequireAuth).Get("/live/rooms", h.ListActiveLiveRooms)
+	r.With(h.RequireAuth).Post("/telemetry/client-errors", h.ReportClientError)
+	r.With(h.RequireAuth).Post("/telemetry/access-attempts", h.ReportAccessAttempt)
+
+	r.With(h.RequireAuth).Route("/live/rooms/{roomID}", func(r chi.Router) {
+		r.Get("/snapshot", h.GetLiveRoomSnapshot)
+		r.Post("/messages", h.PostLiveRoomMessage)
+		r.Get("/ws", h.LiveRoomWS)
+	})
 
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/reviews", h.InstructorQueue)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/reports/{id}/resolve", h.InstructorResolveReport)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/reports/{id}/dismiss", h.InstructorDismissReport)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/reports/history", h.InstructorReportHistory)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/proposals", h.InstructorSubmitProposal)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/proposals/mine", h.InstructorMyProposals)
 
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Route("/admin", func(r chi.Router) {
 		r.Post("/learning-paths", h.AdminUpsertLearningPath)
@@ -57,6 +101,11 @@ func (h *Handler) Router() http.Handler {
 		r.Get("/metrics", h.AdminMetrics)
 		r.Post("/moderation/posts/{id}/hide", h.AdminModerateHidePost)
 		r.Get("/audit-logs", h.AdminAuditLogs)
+		r.Get("/proposals", h.AdminListProposals)
+		r.Post("/proposals/{id}/approve", h.AdminApproveProposal)
+		r.Post("/proposals/{id}/reject", h.AdminRejectProposal)
+		r.Get("/rate-limit/auth", h.AdminGetAuthRateLimit)
+		r.Patch("/rate-limit/auth", h.AdminUpdateAuthRateLimit)
 	})
 
 	return r

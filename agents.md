@@ -45,3 +45,28 @@ Build and maintain an academically rigorous technical learning platform for Comp
 - Provide real seeded content for at least two learning paths.
 - Include executable test cases for coding activities.
 - Keep APIs explicit, typed, and documented in shared contracts.
+
+## Current Auth and Access State (Apr 2026)
+- Authentication supports:
+  - Email + password registration (`/auth/register`)
+  - Email + password login (`/auth/login`)
+  - Google OAuth login/registration via ID token (`/auth/google`)
+  - Forgot-password request (`/auth/forgot-password`)
+  - Password reset (`/auth/reset-password`)
+- Registration and password reset enforce strong passwords:
+  - Minimum 12 characters
+  - Must include uppercase, lowercase, digit, and symbol
+- Session handling uses secure HTTP-only cookies with role and plan in JWT claims.
+- Login and registration currently redirect to `/dashboard` for validation of auth flows.
+- `/dashboard` is a temporary minimal page to confirm successful authenticated access.
+- Billing flow is intentionally temporary:
+  - New registrations can be sent to `/billing`
+  - Billing currently only allows plan selection (Base/Guiado)
+  - No checkout UI is shown yet
+- Payment gateway integration is pending and should prioritize Colombia-compatible providers (e.g., Wompi/PayU/ePayco/Mercado Pago) before final rollout.
+
+## Local OAuth Requirements
+- Google Cloud OAuth client must include exact Authorized JavaScript Origins for local development:
+  - `http://localhost:3000`
+  - `http://127.0.0.1:3000`
+  - Optional Vite dev origin: `http://localhost:5173`

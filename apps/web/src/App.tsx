@@ -1,12 +1,40 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Index from "./pages/Index.tsx";
+import Login from "./pages/Login.tsx";
+import Register from "./pages/Register.tsx";
+import ForgotPassword from "./pages/ForgotPassword.tsx";
+import ResetPassword from "./pages/ResetPassword.tsx";
+import Billing from "./pages/Billing.tsx";
+import Dashboard from "./pages/Dashboard.tsx";
+import Community from "./pages/Community.tsx";
+import CommunityPostPage from "./pages/CommunityPost.tsx";
+import Courses from "./pages/Courses.tsx";
+import CourseWorkspace from "./pages/CourseWorkspace.tsx";
+import LiveMentoring from "./pages/LiveMentoring.tsx";
+import LiveMentoringErrorBoundary from "@/components/live/LiveMentoringErrorBoundary";
+import Profile from "./pages/Profile.tsx";
+import PublicProfilePage from "./pages/PublicProfile.tsx";
+import Rankings from "./pages/Rankings.tsx";
+import Shop from "./pages/Shop.tsx";
+import AdminDashboard from "./pages/AdminDashboard.tsx";
+import MonitorLogin from "./pages/MonitorLogin.tsx";
+import MonitorDashboard from "./pages/MonitorDashboard.tsx";
 import NotFound from "./pages/NotFound.tsx";
+import { isBillingRequired } from "@/lib/billing";
+import RequireLearnerRole from "@/components/auth/RequireLearnerRole";
 
 const queryClient = new QueryClient();
+
+const RequireNoPendingBilling = ({ children }: { children: JSX.Element }) => {
+  if (isBillingRequired()) {
+    return <Navigate to="/billing" replace />;
+  }
+  return children;
+};
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
@@ -15,7 +43,125 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
-          <Route path="/" element={<Index />} />
+          <Route path="/" element={<RequireNoPendingBilling><Index /></RequireNoPendingBilling>} />
+          <Route
+            path="/dashboard"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/dashboard">
+                  <Dashboard />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/community"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/community">
+                  <Community />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/community/posts/:postID"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/community/posts/:postID">
+                  <CommunityPostPage />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/courses"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/courses">
+                  <Courses />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/courses/:courseID"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/courses/:courseID">
+                  <CourseWorkspace />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/rankings"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/rankings">
+                  <Rankings />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/shop"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/shop">
+                  <Shop />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/live/monitorias"
+            element={
+              <RequireNoPendingBilling>
+                <LiveMentoringErrorBoundary>
+                  <LiveMentoring />
+                </LiveMentoringErrorBoundary>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/profile">
+                  <Profile />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route path="/admin/dashboard" element={<RequireNoPendingBilling><AdminDashboard /></RequireNoPendingBilling>} />
+          <Route
+            path="/profiles/:username"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/profiles/:username">
+                  <PublicProfilePage />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/profiles/id/:userID"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/profiles/id/:userID">
+                  <PublicProfilePage />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route path="/login" element={<Login />} />
+          <Route path="/monitor/login" element={<MonitorLogin />} />
+          <Route path="/monitor/dashboard" element={<RequireNoPendingBilling><MonitorDashboard /></RequireNoPendingBilling>} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/billing" element={<Billing />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

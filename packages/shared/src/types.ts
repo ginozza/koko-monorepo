@@ -51,3 +51,42 @@ export interface ContentItem {
   testCases: TestCase[];
   xpReward: number;
 }
+
+export interface CourseProgress {
+  userId: string;
+  courseId: string;
+  classIndex: number;
+  pageIndex: number;
+  viewMode: "page" | "exam";
+  activityScores: Record<string, number>;
+  completed: boolean;
+  updatedAt: string;
+}
+
+export interface LiveParticipant {
+  userId: string;
+  name: string;
+  username: string;
+  avatarPreset: number;
+  role: Role;
+  micOn: boolean;
+  camOn: boolean;
+  shareOn: boolean;
+  joinedAt: string;
+  lastSeenAt: string;
+}
+
+export interface LiveMessage {
+  id: string;
+  roomId: string;
+  authorId: string;
+  authorName: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface LiveRoomSnapshot {
+  roomId: string;
+  participants: LiveParticipant[];
+  messages: LiveMessage[];
+}

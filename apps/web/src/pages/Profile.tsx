@@ -1,0 +1,724 @@
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Lock, Sparkles } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import RetroAvatar from "@/components/profile/RetroAvatar";
+import ProfileAvatar from "@/components/profile/ProfileAvatar";
+import SkillHexagon from "@/components/profile/SkillHexagon";
+import PlatformHeader from "@/components/layout/PlatformHeader";
+import { baseAvatarPresetIDs } from "@/lib/avatarGallery";
+import { clearBillingState, setSelectedBillingPlan } from "@/lib/billing";
+import { CosmeticKind, getCosmeticVisual } from "@/lib/cosmetics";
+import { courseCatalog } from "@/lib/courseCatalog";
+import { toast } from "@/hooks/use-toast";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+
+const usernameRegex = /^[a-z0-9._-]{3,40}$/;
+
+type SessionUser = {
+  id: string;
+  name: string;
+  username: string;
+  university?: string;
+  bio?: string;
+  links?: string[];
+  email: string;
+  plan: string;
+  avatarPreset?: number;
+  unlockedItems?: string[];
+  equippedFrame?: string;
+  equippedBadges?: string[];
+  equippedIcon?: string;
+};
+
+type ProgressMe = {
+  globalXp: number;
+  domainXp: Record<string, number>;
+  level: number;
+  streak: number;
+  achievements: string[];
+};
+
+type CourseProgress = {
+  courseId: string;
+  completed: boolean;
+  updatedAt: string;
+};
+
+type ShopState = {
+  xp: number;
+  items: Array<{
+    id: string;
+    kind: "icon" | "frame" | "badge";
+    name: string;
+  }>;
+  unlockedItems: string[];
+  equipped: {
+    icon: string;
+    frame: string;
+    badge: string;
+    badges: string[];
+  };
+};
+
+const CosmeticToken = ({ kind, itemID, size = "md" }: { kind: CosmeticKind; itemID?: string; size?: "sm" | "md" | "lg" }) => {
+  const visual = getCosmeticVisual(kind, itemID);
+  const Icon = visual.icon;
+  const sizeClass = size === "sm" ? "h-8 w-8" : size === "lg" ? "h-14 w-14" : "h-10 w-10";
+  const iconSize = size === "sm" ? "h-4 w-4" : size === "lg" ? "h-7 w-7" : "h-5 w-5";
+
+  return (
+    <span className={`inline-flex items-center justify-center rounded-2xl border ${visual.ringClass} ${visual.surfaceClass} ${sizeClass}`}>
+      <Icon className={`${iconSize} ${visual.iconClass}`} />
+    </span>
+  );
+};
+
+const Profile = () => {
+  const navigate = useNavigate();
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [updatingMembership, setUpdatingMembership] = useState(false);
+  const [equippingItemID, setEquippingItemID] = useState("");
+
+  const [user, setUser] = useState<SessionUser | null>(null);
+  const [progress, setProgress] = useState<ProgressMe | null>(null);
+  const [courses, setCourses] = useState<CourseProgress[]>([]);
+  const [shopState, setShopState] = useState<ShopState | null>(null);
+
+  const [nameDraft, setNameDraft] = useState("");
+  const [usernameDraft, setUsernameDraft] = useState("");
+  const [emailDraft, setEmailDraft] = useState("");
+  const [universityDraft, setUniversityDraft] = useState("");
+  const [bioDraft, setBioDraft] = useState("");
+  const [linksDraft, setLinksDraft] = useState<string[]>(["", "", ""]);
+  const [avatarPresetDraft, setAvatarPresetDraft] = useState(0);
+
+  useEffect(() => {
+    const loadProfile = async () => {
+      try {
+        const meResponse = await fetch(`${API_URL}/auth/me`, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!meResponse.ok) {
+          navigate("/login", { replace: true });
+          return;
+        }
+
+        const session = (await meResponse.json()) as SessionUser;
+        setUser(session);
+
+        setNameDraft(session.name || "");
+        setUsernameDraft(session.username || "");
+        setEmailDraft(session.email || "");
+        setUniversityDraft(session.university || "");
+        setBioDraft(session.bio || "");
+        setLinksDraft([(session.links || [])[0] || "", (session.links || [])[1] || "", (session.links || [])[2] || ""]);
+        setAvatarPresetDraft(session.avatarPreset || 0);
+
+        const [progressResponse, courseResponse, shopResponse] = await Promise.all([
+          fetch(`${API_URL}/progress/me`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/progress/courses`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/shop/me`, { method: "GET", credentials: "include" }),
+        ]);
+
+        if (progressResponse.ok) {
+          const progressPayload = (await progressResponse.json()) as ProgressMe;
+          setProgress(progressPayload);
+        }
+
+        if (courseResponse.ok) {
+          const coursePayload = (await courseResponse.json()) as CourseProgress[];
+          setCourses(coursePayload || []);
+        }
+
+        if (shopResponse.ok) {
+          const shopPayload = (await shopResponse.json()) as ShopState;
+          setShopState(shopPayload);
+        }
+      } catch {
+        navigate("/login", { replace: true });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadProfile();
+  }, [navigate]);
+
+  const enrolledCourses = useMemo(() => {
+    const byId = new Map(courseCatalog.map((item) => [item.id, item]));
+    return courses
+      .filter((item) => !item.completed)
+      .map((item) => ({
+        ...item,
+        title: byId.get(item.courseId)?.title || item.courseId,
+      }))
+      .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+  }, [courses]);
+
+  const unlockedByKind = useMemo(() => {
+    const items = shopState?.items || [];
+    const unlocked = new Set(shopState?.unlockedItems || []);
+    return {
+      icon: items.filter((item) => item.kind === "icon" && unlocked.has(item.id)),
+      frame: items.filter((item) => item.kind === "frame" && unlocked.has(item.id)),
+      badge: items.filter((item) => item.kind === "badge" && unlocked.has(item.id)),
+    };
+  }, [shopState]);
+
+  const equippedBadges = useMemo(() => shopState?.equipped.badges || [], [shopState?.equipped.badges]);
+
+  const skillPoints = useMemo(() => {
+    const domainXp = progress?.domainXp || {};
+    const compilers = Math.min(100, Math.round((domainXp.compilers || 0) / 5));
+    const os = Math.min(100, Math.round((domainXp["operating-systems"] || 0) / 5));
+    const ai = Math.min(100, Math.round((domainXp.ai || 0) / 5));
+    const consistency = Math.min(100, (progress?.streak || 0) * 8);
+    const depth = Math.min(100, (progress?.achievements?.length || 0) * 14);
+    const progression = Math.min(100, (progress?.level || 1) * 12);
+
+    return [
+      { label: "Compilers", value: compilers },
+      { label: "Sistemas", value: os },
+      { label: "IA", value: ai },
+      { label: "Racha", value: consistency },
+      { label: "Logros", value: depth },
+      { label: "Nivel", value: progression },
+    ];
+  }, [progress]);
+
+  const onChangeLink = (index: number, value: string) => {
+    setLinksDraft((current) => current.map((item, idx) => (idx === index ? value : item)));
+  };
+
+  const onSave = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const normalizedUsername = usernameDraft.trim().toLowerCase();
+    const normalizedEmail = emailDraft.trim().toLowerCase();
+
+    if (!usernameRegex.test(normalizedUsername)) {
+      toast({
+        title: "Username inválido",
+        description: "Usa entre 3 y 40 caracteres: a-z, 0-9, punto, guion o guion bajo.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+      toast({
+        title: "Correo inválido",
+        description: "Ingresa un correo válido para actualizar tu perfil.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const preparedLinks = linksDraft
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+
+    const invalidLink = preparedLinks.find((item) => {
+      try {
+        const parsed = new URL(item);
+        return parsed.protocol !== "http:" && parsed.protocol !== "https:";
+      } catch {
+        return true;
+      }
+    });
+
+    if (invalidLink) {
+      toast({
+        title: "Link inválido",
+        description: `Verifica la URL: ${invalidLink}`,
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const response = await fetch(`${API_URL}/auth/profile`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: nameDraft.trim(),
+          username: normalizedUsername,
+          email: normalizedEmail,
+          university: universityDraft.trim(),
+          bio: bioDraft.trim(),
+          links: preparedLinks,
+          avatarPreset: avatarPresetDraft,
+        }),
+      });
+
+      if (!response.ok) {
+        const failure = (await response.json().catch(() => ({ error: "No fue posible actualizar el perfil." }))) as {
+          error?: string;
+        };
+        toast({
+          title: "No se pudo guardar",
+          description: failure.error || "No fue posible actualizar el perfil.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const payload = (await response.json()) as SessionUser;
+      setUser(payload);
+      setNameDraft(payload.name || "");
+      setUsernameDraft(payload.username || normalizedUsername);
+      setEmailDraft(payload.email || normalizedEmail);
+      setUniversityDraft(payload.university || "");
+      setBioDraft(payload.bio || "");
+      setLinksDraft([(payload.links || [])[0] || "", (payload.links || [])[1] || "", (payload.links || [])[2] || ""]);
+      setAvatarPresetDraft(payload.avatarPreset || 0);
+
+      toast({
+        title: "Perfil actualizado",
+        description: "Los cambios se guardaron correctamente.",
+      });
+    } catch {
+      toast({
+        title: "No se pudo guardar",
+        description: "No fue posible conectar con el servidor.",
+        variant: "destructive",
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onLogout = async () => {
+    try {
+      await fetch(`${API_URL}/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+    } finally {
+      clearBillingState();
+      navigate("/login", { replace: true });
+    }
+  };
+
+  const onUpgradeMembership = () => {
+    setSelectedBillingPlan("guided");
+    navigate("/billing?plan=guided");
+  };
+
+  const onCancelMembership = async () => {
+    setUpdatingMembership(true);
+    try {
+      const response = await fetch(`${API_URL}/auth/membership`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ plan: "base" }),
+      });
+
+      if (!response.ok) {
+        const failure = (await response.json().catch(() => ({ error: "No fue posible actualizar la membresía." }))) as {
+          error?: string;
+        };
+        toast({
+          title: "No se pudo actualizar",
+          description: failure.error || "No fue posible actualizar la membresía.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const updatedUser = (await response.json()) as SessionUser;
+      setUser(updatedUser);
+      toast({
+        title: "Membresía actualizada",
+        description: "Tu plan ahora es Base.",
+      });
+    } catch {
+      toast({
+        title: "No se pudo actualizar",
+        description: "No fue posible conectar con el servidor.",
+        variant: "destructive",
+      });
+    } finally {
+      setUpdatingMembership(false);
+    }
+  };
+
+  const onEquipCosmetic = async (itemID: string) => {
+    if (!itemID) {
+      return;
+    }
+
+    setEquippingItemID(itemID);
+    try {
+      const response = await fetch(`${API_URL}/shop/equip`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ itemId: itemID }),
+      });
+
+      if (!response.ok) {
+        const failure = (await response.json().catch(() => ({ error: "No fue posible equipar este cosmético." }))) as {
+          error?: string;
+        };
+        toast({
+          title: "No se pudo equipar",
+          description: failure.error || "No fue posible equipar este cosmético.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const payload = (await response.json()) as ShopState;
+      setShopState(payload);
+    } catch {
+      toast({
+        title: "No se pudo equipar",
+        description: "No fue posible conectar con el servidor.",
+        variant: "destructive",
+      });
+    } finally {
+      setEquippingItemID("");
+    }
+  };
+
+  return (
+    <div className="bn-page">
+      <PlatformHeader user={user} />
+
+      <main className="bn-container py-8 md:py-10">
+        <section className="bn-hero-block mb-7 grid gap-8 lg:grid-cols-[1.3fr_1fr]">
+          <div>
+            <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+              <Sparkles className="h-3.5 w-3.5" /> Tu identidad
+            </p>
+            <h1 className="text-3xl font-bold md:text-5xl">Perfil</h1>
+            <p className="mt-2 text-sm text-muted-foreground md:text-base">
+              Ajusta tu identidad académica, visual y de membresía en un solo lugar.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-border/35 bg-background/35 p-5">
+            <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Resumen</p>
+            <div className="mt-4 flex items-center gap-3">
+              <ProfileAvatar
+                avatarPreset={avatarPresetDraft}
+                iconItemID={shopState?.equipped.icon}
+                frameItemID={shopState?.equipped.frame}
+                thickFrame
+                className="h-12 w-12"
+              />
+              <div>
+                <p className="text-sm font-semibold text-foreground">@{usernameDraft || "estudiante"}</p>
+                <p className="text-xs text-muted-foreground">{emailDraft || "correo pendiente"}</p>
+                <p className="text-xs text-muted-foreground">{universityDraft || "Universidad no especificada"}</p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {equippedBadges.length > 0
+                    ? equippedBadges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
+                    : <span className="text-[11px] text-muted-foreground">Sin badges</span>}
+                </div>
+              </div>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-xl bg-background/50 p-2">
+                <p className="text-muted-foreground">XP Global</p>
+                <p className="text-lg font-semibold text-foreground">{progress?.globalXp || 0}</p>
+              </div>
+              <div className="rounded-xl bg-background/50 p-2">
+                <p className="text-muted-foreground">Nivel</p>
+                <p className="text-lg font-semibold text-foreground">{progress?.level || 1}</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Cargando perfil...</p>
+        ) : (
+          <section className="grid gap-5 lg:grid-cols-12">
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-7">
+              <h2 className="mb-1 text-2xl font-bold text-foreground">Editar perfil</h2>
+              <p className="mb-4 text-sm text-muted-foreground">Administra foto, username, correo, descripción y links públicos.</p>
+
+              <form className="space-y-4" onSubmit={onSave}>
+                <div>
+                  <Label className="mb-2 block">Foto de perfil</Label>
+                  <div className="mb-3 flex flex-wrap gap-2">
+                    {baseAvatarPresetIDs.map((presetID) => {
+                      const selected = !shopState?.equipped.icon && avatarPresetDraft === presetID;
+                      return (
+                        <button
+                          key={`avatar-${presetID}`}
+                          type="button"
+                          onClick={() => {
+                            setAvatarPresetDraft(presetID);
+                            if (shopState?.equipped.icon) {
+                              void onEquipCosmetic("none-icon");
+                            }
+                          }}
+                          className={`rounded-xl border p-1.5 transition ${selected ? "border-primary bg-primary/10" : "border-border/40"}`}
+                          aria-label={`Seleccionar avatar ${presetID + 1}`}
+                        >
+                          <RetroAvatar avatarPreset={presetID} className="h-10 w-10" />
+                        </button>
+                      );
+                    })}
+                    {unlockedByKind.icon.map((item) => {
+                      const selected = shopState?.equipped.icon === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => void onEquipCosmetic(item.id)}
+                          disabled={equippingItemID === item.id}
+                          className={`rounded-xl border p-1.5 transition ${selected ? "border-primary bg-primary/10" : "border-border/40"}`}
+                          aria-label={`Seleccionar icono ${item.name}`}
+                        >
+                          <ProfileAvatar avatarPreset={avatarPresetDraft} iconItemID={item.id} thickFrame className="h-10 w-10" />
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="mb-1 text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Frame</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void onEquipCosmetic("none-frame")}
+                      disabled={equippingItemID === "none-frame"}
+                      className={`rounded-xl border p-1.5 transition ${!shopState?.equipped.frame ? "border-primary bg-primary/10" : "border-border/40"}`}
+                      aria-label="Quitar frame"
+                    >
+                      <span className="inline-flex h-10 w-10 items-center justify-center rounded-md border border-border/40 bg-background/70">
+                        <Lock className="h-4 w-4 text-muted-foreground" />
+                      </span>
+                    </button>
+                    {unlockedByKind.frame.map((item) => {
+                      const selected = shopState?.equipped.frame === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => void onEquipCosmetic(item.id)}
+                          disabled={equippingItemID === item.id}
+                          className={`rounded-xl border p-1.5 transition ${selected ? "border-primary bg-primary/10" : "border-border/40"}`}
+                          aria-label={`Seleccionar frame ${item.name}`}
+                        >
+                          <ProfileAvatar
+                            avatarPreset={avatarPresetDraft}
+                            iconItemID={shopState?.equipped.icon}
+                            frameItemID={item.id}
+                            thickFrame
+                            className="h-10 w-10"
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 md:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Nombre visible</Label>
+                    <Input id="name" value={nameDraft} onChange={(event) => setNameDraft(event.target.value)} maxLength={60} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="username">Username</Label>
+                    <Input
+                      id="username"
+                      value={usernameDraft}
+                      onChange={(event) => setUsernameDraft(event.target.value.toLowerCase())}
+                      maxLength={40}
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="email">Correo</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={emailDraft}
+                    onChange={(event) => setEmailDraft(event.target.value)}
+                    maxLength={120}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="university">Universidad (opcional)</Label>
+                  <Input
+                    id="university"
+                    value={universityDraft}
+                    onChange={(event) => setUniversityDraft(event.target.value)}
+                    maxLength={120}
+                    placeholder="Ej: Universidad Nacional de Colombia"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="bio">Descripción</Label>
+                  <Textarea id="bio" value={bioDraft} onChange={(event) => setBioDraft(event.target.value)} maxLength={280} className="min-h-[110px]" />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Links</Label>
+                  <div className="grid gap-2">
+                    {linksDraft.map((item, idx) => (
+                      <Input
+                        key={`link-${idx}`}
+                        value={item}
+                        onChange={(event) => onChangeLink(idx, event.target.value)}
+                        placeholder={`https://tu-link-${idx + 1}.com`}
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="destructive" onClick={() => void onLogout()}>
+                    Cerrar sesión
+                  </Button>
+                  <Button type="submit" disabled={saving}>{saving ? "Guardando..." : "Guardar"}</Button>
+                </div>
+              </form>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
+              <h2 className="mb-1 text-xl font-bold text-foreground">Membresía</h2>
+              <p className="text-sm text-muted-foreground">
+                {user?.plan === "guided"
+                  ? "Tu cuenta tiene acceso al Plan Guiado."
+                  : "Actualmente estás en Plan Base. Puedes mejorar cuando quieras."}
+              </p>
+
+              <div className="mt-4 rounded-xl bg-background/55 p-3 text-sm">
+                <p className="text-muted-foreground">Plan actual</p>
+                <p className="text-base font-semibold text-foreground">{user?.plan === "guided" ? "Plan Guiado" : "Plan Base"}</p>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button type="button" onClick={onUpgradeMembership} disabled={user?.plan === "guided"}>
+                  {user?.plan === "guided" ? "Plan guiado activo" : "Mejorar membresía"}
+                </Button>
+
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button type="button" variant="destructive" disabled={updatingMembership || user?.plan !== "guided"}>
+                      {updatingMembership ? "Actualizando..." : "Cancelar membresía"}
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>¿Cancelar membresía guiada?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Se cambiará tu plan a Base. Podrás volver a mejorar tu membresía cuando quieras.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Volver</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => void onCancelMembership()}>
+                        Confirmar cancelación
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+
+              <div className="mt-6 rounded-xl border border-border/30 bg-background/50 p-3">
+                <p className="mb-2 text-sm font-semibold text-foreground">Badges activas</p>
+                <p className="mb-2 text-xs text-muted-foreground">Las badges se equipan automáticamente al desbloquearse.</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {equippedBadges.length > 0
+                    ? equippedBadges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
+                    : <span className="text-xs text-muted-foreground">Sin badges desbloqueadas aún.</span>}
+                </div>
+                <Button asChild size="sm" variant="secondary" className="mt-3">
+                  <Link to="/shop">Abrir tienda XP</Link>
+                </Button>
+              </div>
+            </article>
+
+            <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 lg:col-span-12">
+              <article className="rounded-2xl bg-background/40 p-4">
+                <p className="text-xs text-muted-foreground">XP Global</p>
+                <p className="text-2xl font-semibold text-foreground">{progress?.globalXp || 0}</p>
+              </article>
+              <article className="rounded-2xl bg-background/40 p-4">
+                <p className="text-xs text-muted-foreground">Nivel</p>
+                <p className="text-2xl font-semibold text-foreground">{progress?.level || 1}</p>
+              </article>
+              <article className="rounded-2xl bg-background/40 p-4">
+                <p className="text-xs text-muted-foreground">Racha</p>
+                <p className="text-2xl font-semibold text-foreground">{progress?.streak || 0} días</p>
+              </article>
+              <article className="rounded-2xl bg-background/40 p-4">
+                <p className="text-xs text-muted-foreground">Logros</p>
+                <p className="text-2xl font-semibold text-foreground">{progress?.achievements?.length || 0}</p>
+              </article>
+            </section>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
+              <h2 className="mb-1 text-xl font-bold text-foreground">Árbol de habilidades</h2>
+              <p className="mb-4 text-sm text-muted-foreground">Hexágono de evolución técnica por dominio y consistencia.</p>
+              <SkillHexagon points={skillPoints} />
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
+              <h2 className="mb-1 text-xl font-bold text-foreground">Cursos inscritos actuales</h2>
+              <p className="mb-4 text-sm text-muted-foreground">Rutas activas con avance reciente.</p>
+              {enrolledCourses.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No tienes cursos activos en este momento.</p>
+              ) : (
+                <div className="space-y-2">
+                  {enrolledCourses.map((item) => (
+                    <article key={item.courseId} className="rounded-xl bg-background/50 p-3">
+                      <p className="text-sm font-medium text-foreground">{item.title}</p>
+                      <p className="text-xs text-muted-foreground">Último avance: {new Date(item.updatedAt).toLocaleString("es-CO")}</p>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </article>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+};
+
+export default Profile;

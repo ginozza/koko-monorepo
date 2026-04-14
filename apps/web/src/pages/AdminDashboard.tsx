@@ -1,0 +1,703 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  AlertTriangle,
+  ClipboardList,
+  Database,
+  FileClock,
+  GitPullRequest,
+  HandCoins,
+  ShieldAlert,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
+import PlatformHeader from "@/components/layout/PlatformHeader";
+import { Button } from "@/components/ui/button";
+
+const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+
+type SessionUser = {
+  id: string;
+  name: string;
+  username: string;
+  role: string;
+  plan: string;
+  avatarPreset?: number;
+};
+
+type MetricsPayload = {
+  counts: Record<string, number>;
+  averageGlobalXp: number;
+  plans: { base: number; guided: number };
+};
+
+type AdminUser = {
+  id: string;
+  name: string;
+  username: string;
+  email: string;
+  role: string;
+  plan: string;
+  globalXp: number;
+  level: number;
+  streak: number;
+};
+
+type PaymentEvent = {
+  id: string;
+  userId: string;
+  plan: string;
+  amountCop: number;
+  status: string;
+  createdAt: string;
+};
+
+type AuditLog = {
+  id: string;
+  actorId: string;
+  action: string;
+  entity: string;
+  entityId: string;
+  meta?: Record<string, string>;
+  createdAt: string;
+};
+
+type ReviewTicket = {
+  ticketId: string;
+  source: string;
+  topic: string;
+  postId?: string;
+  replyId?: string;
+  reporter?: string;
+  createdAt: string;
+  priority?: string;
+  needsAction?: boolean;
+};
+
+type ReportHistoryItem = {
+  id: string;
+  reason: string;
+  status: "open" | "resolved" | "dismissed";
+  createdAt: string;
+};
+
+type ProposalTarget = "learning_path" | "guided_course" | "module" | "lesson" | "content" | "xp_config";
+
+type ContentProposal = {
+  id: string;
+  authorId: string;
+  authorName: string;
+  target: ProposalTarget;
+  title: string;
+  summary: string;
+  status: "pending" | "approved" | "rejected";
+  reviewNote?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  updatedAt: string;
+};
+
+type AuthRateLimitConfig = {
+  windowSeconds: number;
+  maxEvents: number;
+};
+
+const formatDate = (value: string) => new Date(value).toLocaleString("es-CO");
+
+const formatCOP = (value: number) =>
+  new Intl.NumberFormat("es-CO", {
+    style: "currency",
+    currency: "COP",
+    maximumFractionDigits: 0,
+  }).format(value || 0);
+
+const statusTone = (status: string) => {
+  const normalized = (status || "").toLowerCase();
+  if (normalized === "paid" || normalized === "resolved") {
+    return "text-emerald-300";
+  }
+  if (normalized === "pending" || normalized === "open") {
+    return "text-amber-300";
+  }
+  if (normalized === "dismissed") {
+    return "text-slate-300";
+  }
+  return "text-muted-foreground";
+};
+
+const proposalTargetLabel: Record<ProposalTarget, string> = {
+  learning_path: "Ruta",
+  guided_course: "Curso guiado",
+  module: "Modulo",
+  lesson: "Leccion",
+  content: "Contenido",
+  xp_config: "XP config",
+};
+
+const AdminDashboard = () => {
+  const navigate = useNavigate();
+
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [user, setUser] = useState<SessionUser | null>(null);
+
+  const [metrics, setMetrics] = useState<MetricsPayload | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [payments, setPayments] = useState<PaymentEvent[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [reviewQueue, setReviewQueue] = useState<ReviewTicket[]>([]);
+  const [reportHistory, setReportHistory] = useState<ReportHistoryItem[]>([]);
+  const [proposals, setProposals] = useState<ContentProposal[]>([]);
+  const [authRateLimit, setAuthRateLimit] = useState<AuthRateLimitConfig>({
+    windowSeconds: 300,
+    maxEvents: 20,
+  });
+
+  const [incidentError, setIncidentError] = useState("");
+  const [ticketActionByID, setTicketActionByID] = useState<Record<string, boolean>>({});
+  const [proposalActionByID, setProposalActionByID] = useState<Record<string, boolean>>({});
+  const [proposalReviewNoteByID, setProposalReviewNoteByID] = useState<Record<string, string>>({});
+  const [proposalError, setProposalError] = useState("");
+  const [rateLimitSaving, setRateLimitSaving] = useState(false);
+  const [rateLimitFeedback, setRateLimitFeedback] = useState("");
+
+  const refreshAdminData = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const [
+        metricsResponse,
+        usersResponse,
+        paymentsResponse,
+        logsResponse,
+        queueResponse,
+        historyResponse,
+        proposalsResponse,
+        rateLimitResponse,
+      ] = await Promise.all([
+        fetch(`${API_URL}/admin/metrics`, { method: "GET", credentials: "include" }),
+        fetch(`${API_URL}/admin/users`, { method: "GET", credentials: "include" }),
+        fetch(`${API_URL}/admin/payments`, { method: "GET", credentials: "include" }),
+        fetch(`${API_URL}/admin/audit-logs`, { method: "GET", credentials: "include" }),
+        fetch(`${API_URL}/instructor/reviews?page=1&pageSize=8`, { method: "GET", credentials: "include" }),
+        fetch(`${API_URL}/instructor/reports/history?status=all&days=30&page=1&pageSize=8`, { method: "GET", credentials: "include" }),
+        fetch(`${API_URL}/admin/proposals?status=all`, { method: "GET", credentials: "include" }),
+        fetch(`${API_URL}/admin/rate-limit/auth`, { method: "GET", credentials: "include" }),
+      ]);
+
+      if (metricsResponse.ok) {
+        setMetrics((await metricsResponse.json()) as MetricsPayload);
+      }
+      if (usersResponse.ok) {
+        setUsers(((await usersResponse.json()) as AdminUser[]) || []);
+      }
+      if (paymentsResponse.ok) {
+        setPayments(((await paymentsResponse.json()) as PaymentEvent[]) || []);
+      }
+      if (logsResponse.ok) {
+        setAuditLogs(((await logsResponse.json()) as AuditLog[]) || []);
+      }
+      if (queueResponse.ok) {
+        setReviewQueue(((await queueResponse.json()) as ReviewTicket[]) || []);
+      }
+      if (historyResponse.ok) {
+        setReportHistory(((await historyResponse.json()) as ReportHistoryItem[]) || []);
+      }
+      if (proposalsResponse.ok) {
+        setProposals(((await proposalsResponse.json()) as ContentProposal[]) || []);
+      }
+      if (rateLimitResponse.ok) {
+        setAuthRateLimit((await rateLimitResponse.json()) as AuthRateLimitConfig);
+      }
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const loadSession = async () => {
+      try {
+        const response = await fetch(`${API_URL}/auth/me`, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          navigate("/login", { replace: true });
+          return;
+        }
+
+        const payload = (await response.json()) as SessionUser;
+        if (payload.role !== "admin") {
+          navigate("/dashboard", { replace: true });
+          return;
+        }
+
+        setUser(payload);
+        await refreshAdminData();
+      } catch {
+        navigate("/login", { replace: true });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void loadSession();
+  }, [navigate, refreshAdminData]);
+
+  const onReviewTicket = async (ticketID: string, decision: "resolve" | "dismiss") => {
+    setIncidentError("");
+    setTicketActionByID((current) => ({ ...current, [ticketID]: true }));
+    try {
+      const endpoint = decision === "resolve" ? "resolve" : "dismiss";
+      const response = await fetch(`${API_URL}/instructor/reports/${ticketID}/${endpoint}`, {
+        method: "POST",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        setIncidentError("No fue posible actualizar el reporte seleccionado.");
+        return;
+      }
+
+      await refreshAdminData();
+    } finally {
+      setTicketActionByID((current) => ({ ...current, [ticketID]: false }));
+    }
+  };
+
+  const onReviewProposal = async (proposalID: string, decision: "approve" | "reject") => {
+    setProposalError("");
+    setProposalActionByID((current) => ({ ...current, [proposalID]: true }));
+    try {
+      const response = await fetch(`${API_URL}/admin/proposals/${proposalID}/${decision}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: proposalReviewNoteByID[proposalID] || "" }),
+      });
+
+      if (!response.ok) {
+        setProposalError("No fue posible actualizar la propuesta seleccionada.");
+        return;
+      }
+
+      await refreshAdminData();
+    } finally {
+      setProposalActionByID((current) => ({ ...current, [proposalID]: false }));
+    }
+  };
+
+  const onSaveRateLimit = async () => {
+    setRateLimitFeedback("");
+    setRateLimitSaving(true);
+    try {
+      const response = await fetch(`${API_URL}/admin/rate-limit/auth`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          windowSeconds: Number(authRateLimit.windowSeconds),
+          maxEvents: Number(authRateLimit.maxEvents),
+        }),
+      });
+
+      if (!response.ok) {
+        setRateLimitFeedback("No fue posible guardar la configuracion de rate limiting.");
+        return;
+      }
+
+      const payload = (await response.json()) as AuthRateLimitConfig;
+      setAuthRateLimit(payload);
+      setRateLimitFeedback("Configuracion de rate limiting actualizada.");
+    } finally {
+      setRateLimitSaving(false);
+    }
+  };
+
+  const usersByID = useMemo(
+    () => users.reduce<Record<string, AdminUser>>((acc, item) => {
+      acc[item.id] = item;
+      return acc;
+    }, {}),
+    [users],
+  );
+
+  const reportTickets = useMemo(
+    () => reviewQueue.filter((item) => item.source === "community-report"),
+    [reviewQueue],
+  );
+
+  const pendingPayments = useMemo(
+    () => payments.filter((item) => item.status.toLowerCase() !== "paid").length,
+    [payments],
+  );
+
+  const recentClientErrors = useMemo(
+    () => auditLogs.filter((item) => item.action === "client_error").slice(0, 8),
+    [auditLogs],
+  );
+  const pendingProposals = useMemo(
+    () => proposals.filter((item) => item.status === "pending").length,
+    [proposals],
+  );
+
+  return (
+    <div className="bn-page">
+      <PlatformHeader user={user} />
+
+      <main className="bn-container py-8 md:py-10">
+        <section className="bn-hero-block mb-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+          <div>
+            <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+              <ShieldAlert className="h-3.5 w-3.5" /> Centro de operaciones
+            </p>
+            <h1 className="text-3xl font-bold leading-tight md:text-5xl">
+              Dashboard Admin
+            </h1>
+            <p className="mt-2 text-sm text-muted-foreground md:text-base">
+              Monitorea incidentes, auditoria, pagos y estado academico desde una sola vista operativa.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <Button asChild>
+                <Link to="/community">Moderar comunidad</Link>
+              </Button>
+              <Button asChild variant="secondary">
+                <Link to="/live/monitorias">Abrir monitorias</Link>
+              </Button>
+              <Button type="button" variant="outline" onClick={() => void refreshAdminData()} disabled={refreshing}>
+                {refreshing ? "Actualizando..." : "Refrescar datos"}
+              </Button>
+            </div>
+          </div>
+
+          <aside className="rounded-2xl border border-border/35 bg-background/40 p-5">
+            <p className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Admin activo</p>
+            <p className="mt-1 text-lg font-semibold text-foreground">@{user?.username || "admin"}</p>
+            <div className="mt-4 space-y-2 text-sm">
+              <p className="inline-flex items-center gap-2 text-primary">
+                <AlertTriangle className="h-4 w-4" /> {reportTickets.length} reportes abiertos
+              </p>
+              <p className="inline-flex items-center gap-2 text-foreground">
+                <HandCoins className="h-4 w-4 text-primary" /> {pendingPayments} pagos en seguimiento
+              </p>
+              <p className="inline-flex items-center gap-2 text-foreground">
+                <GitPullRequest className="h-4 w-4 text-primary" /> {pendingProposals} propuestas pendientes
+              </p>
+              <p className="inline-flex items-center gap-2 text-muted-foreground">
+                <FileClock className="h-4 w-4 text-primary" /> {recentClientErrors.length} errores cliente recientes
+              </p>
+            </div>
+          </aside>
+        </section>
+
+        {loading ? (
+          <p className="text-sm text-muted-foreground">Cargando panel admin...</p>
+        ) : (
+          <section className="grid gap-5 lg:grid-cols-12">
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
+              <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Usuarios</p>
+              <p className="mt-1 text-3xl font-bold text-foreground">{metrics?.counts?.users || users.length}</p>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
+              <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Reportes</p>
+              <p className="mt-1 text-3xl font-bold text-foreground">{reportTickets.length}</p>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
+              <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Pagos pendientes</p>
+              <p className="mt-1 text-3xl font-bold text-foreground">{pendingPayments}</p>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
+              <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Promedio XP</p>
+              <p className="mt-1 text-3xl font-bold text-foreground">{metrics?.averageGlobalXp || 0}</p>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-7">
+              <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
+                <ClipboardList className="h-5 w-5 text-primary" /> Incidentes y moderacion
+              </h2>
+              {incidentError ? <p className="mb-3 text-sm text-destructive">{incidentError}</p> : null}
+
+              <div className="overflow-x-auto rounded-xl border border-border/30">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-background/60 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2">Ticket</th>
+                      <th className="px-3 py-2">Tema</th>
+                      <th className="px-3 py-2">Origen</th>
+                      <th className="px-3 py-2">Fecha</th>
+                      <th className="px-3 py-2">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reportTickets.length === 0 ? (
+                      <tr>
+                        <td className="px-3 py-3 text-muted-foreground" colSpan={5}>Sin reportes abiertos.</td>
+                      </tr>
+                    ) : (
+                      reportTickets.map((ticket) => (
+                        <tr key={ticket.ticketId} className="border-t border-border/20">
+                          <td className="px-3 py-2 font-medium text-foreground">{ticket.ticketId}</td>
+                          <td className="px-3 py-2 text-foreground">{ticket.topic}</td>
+                          <td className="px-3 py-2 text-muted-foreground">{ticket.source}</td>
+                          <td className="px-3 py-2 text-muted-foreground">{formatDate(ticket.createdAt)}</td>
+                          <td className="px-3 py-2">
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                onClick={() => void onReviewTicket(ticket.ticketId, "resolve")}
+                                disabled={ticketActionByID[ticket.ticketId]}
+                              >
+                                Resolver
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => void onReviewTicket(ticket.ticketId, "dismiss")}
+                                disabled={ticketActionByID[ticket.ticketId]}
+                              >
+                                Descartar
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                {reportHistory.slice(0, 6).map((item) => (
+                  <div key={item.id} className="rounded-xl border border-border/20 bg-background/45 px-3 py-2">
+                    <p className="truncate text-sm text-foreground">{item.reason}</p>
+                    <p className={`text-xs ${statusTone(item.status)}`}>Estado: {item.status}</p>
+                  </div>
+                ))}
+              </div>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+              <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
+                <GitPullRequest className="h-5 w-5 text-primary" /> Propuestas monitor a admin
+              </h2>
+              {proposalError ? <p className="mb-3 text-sm text-destructive">{proposalError}</p> : null}
+
+              <div className="overflow-x-auto rounded-xl border border-border/30">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-background/60 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2">Titulo</th>
+                      <th className="px-3 py-2">Autor</th>
+                      <th className="px-3 py-2">Tipo</th>
+                      <th className="px-3 py-2">Estado</th>
+                      <th className="px-3 py-2">Nota admin</th>
+                      <th className="px-3 py-2">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {proposals.length === 0 ? (
+                      <tr>
+                        <td className="px-3 py-3 text-muted-foreground" colSpan={6}>Sin propuestas registradas.</td>
+                      </tr>
+                    ) : (
+                      proposals.slice(0, 10).map((item) => {
+                        const disabled = item.status !== "pending" || proposalActionByID[item.id];
+                        return (
+                          <tr key={item.id} className="border-t border-border/20 align-top">
+                            <td className="px-3 py-2">
+                              <p className="font-medium text-foreground">{item.title}</p>
+                              <p className="text-xs text-muted-foreground">{item.summary}</p>
+                            </td>
+                            <td className="px-3 py-2 text-foreground">{usersByID[item.authorId]?.username || item.authorName}</td>
+                            <td className="px-3 py-2 text-muted-foreground">{proposalTargetLabel[item.target]}</td>
+                            <td className={`px-3 py-2 ${statusTone(item.status)}`}>{item.status}</td>
+                            <td className="px-3 py-2">
+                              <textarea
+                                className="min-h-16 w-56 rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-xs text-foreground"
+                                placeholder="Nota de revision"
+                                value={proposalReviewNoteByID[item.id] || item.reviewNote || ""}
+                                onChange={(event) => setProposalReviewNoteByID((current) => ({
+                                  ...current,
+                                  [item.id]: event.target.value,
+                                }))}
+                                disabled={item.status !== "pending"}
+                              />
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  onClick={() => void onReviewProposal(item.id, "approve")}
+                                  disabled={disabled}
+                                >
+                                  Aprobar
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => void onReviewProposal(item.id, "reject")}
+                                  disabled={disabled}
+                                >
+                                  Rechazar
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
+              <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
+                <HandCoins className="h-5 w-5 text-primary" /> Pagos
+              </h2>
+              <div className="overflow-x-auto rounded-xl border border-border/30">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-background/60 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2">Usuario</th>
+                      <th className="px-3 py-2">Plan</th>
+                      <th className="px-3 py-2">Monto</th>
+                      <th className="px-3 py-2">Estado</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {payments.length === 0 ? (
+                      <tr>
+                        <td className="px-3 py-3 text-muted-foreground" colSpan={4}>Sin eventos de pago.</td>
+                      </tr>
+                    ) : (
+                      payments.map((payment) => (
+                        <tr key={payment.id} className="border-t border-border/20">
+                          <td className="px-3 py-2 text-foreground">{usersByID[payment.userId]?.username || payment.userId}</td>
+                          <td className="px-3 py-2 text-muted-foreground">{payment.plan}</td>
+                          <td className="px-3 py-2 text-foreground">{formatCOP(payment.amountCop)}</td>
+                          <td className={`px-3 py-2 ${statusTone(payment.status)}`}>{payment.status}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-8">
+              <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
+                <Database className="h-5 w-5 text-primary" /> Auditoria y logs
+              </h2>
+              <div className="overflow-x-auto rounded-xl border border-border/30">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-background/60 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2">Fecha</th>
+                      <th className="px-3 py-2">Actor</th>
+                      <th className="px-3 py-2">Accion</th>
+                      <th className="px-3 py-2">Entidad</th>
+                      <th className="px-3 py-2">ID</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {auditLogs.slice(0, 16).map((log) => (
+                      <tr key={log.id} className="border-t border-border/20">
+                        <td className="px-3 py-2 text-muted-foreground">{formatDate(log.createdAt)}</td>
+                        <td className="px-3 py-2 text-foreground">{usersByID[log.actorId]?.username || log.actorId}</td>
+                        <td className="px-3 py-2 text-foreground">{log.action}</td>
+                        <td className="px-3 py-2 text-muted-foreground">{log.entity}</td>
+                        <td className="px-3 py-2 text-muted-foreground">{log.entityId || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-4">
+              <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
+                <Users className="h-5 w-5 text-primary" /> Usuarios
+              </h2>
+              <div className="space-y-2">
+                {users.slice(0, 10).map((item) => (
+                  <div key={item.id} className="rounded-xl border border-border/20 bg-background/45 px-3 py-2">
+                    <p className="text-sm font-semibold text-foreground">@{item.username}</p>
+                    <p className="text-xs text-muted-foreground">{item.role} · {item.plan} · {item.globalXp} XP</p>
+                  </div>
+                ))}
+              </div>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+              <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
+                <SlidersHorizontal className="h-5 w-5 text-primary" /> Controles operativos
+              </h2>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="rounded-xl border border-border/20 bg-background/45 p-3">
+                  <p className="text-sm font-semibold text-foreground">Rate limiting</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Controla ventana y maximo de intentos para /auth/login, /auth/register y recuperacion.</p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <label className="text-xs text-muted-foreground" htmlFor="auth-window-seconds">Ventana (segundos)</label>
+                    <label className="text-xs text-muted-foreground" htmlFor="auth-max-events">Intentos maximos</label>
+                    <input
+                      id="auth-window-seconds"
+                      type="number"
+                      min={30}
+                      max={3600}
+                      className="rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-sm text-foreground"
+                      value={authRateLimit.windowSeconds}
+                      onChange={(event) => setAuthRateLimit((current) => ({
+                        ...current,
+                        windowSeconds: Number(event.target.value),
+                      }))}
+                    />
+                    <input
+                      id="auth-max-events"
+                      type="number"
+                      min={3}
+                      max={500}
+                      className="rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-sm text-foreground"
+                      value={authRateLimit.maxEvents}
+                      onChange={(event) => setAuthRateLimit((current) => ({
+                        ...current,
+                        maxEvents: Number(event.target.value),
+                      }))}
+                    />
+                  </div>
+                  <div className="mt-3 flex items-center gap-2">
+                    <Button type="button" size="sm" onClick={() => void onSaveRateLimit()} disabled={rateLimitSaving}>
+                      {rateLimitSaving ? "Guardando..." : "Guardar rate limit"}
+                    </Button>
+                    {rateLimitFeedback ? <p className="text-xs text-muted-foreground">{rateLimitFeedback}</p> : null}
+                  </div>
+                </div>
+                <div className="rounded-xl border border-border/20 bg-background/45 p-3">
+                  <p className="text-sm font-semibold text-foreground">Flujo de propuestas academicas</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Los cambios de monitorias se publican solo cuando admin aprueba en la tabla de propuestas.</p>
+                  <div className="mt-3 rounded-lg border border-border/25 bg-background/60 p-2.5 text-xs text-muted-foreground">
+                    Pendientes: <span className="font-semibold text-foreground">{pendingProposals}</span>
+                    {" · "}Aprobadas: <span className="font-semibold text-foreground">{proposals.filter((item) => item.status === "approved").length}</span>
+                    {" · "}Rechazadas: <span className="font-semibold text-foreground">{proposals.filter((item) => item.status === "rejected").length}</span>
+                  </div>
+                  <Button asChild size="sm" variant="outline" className="mt-3">
+                    <Link to="/courses">Revisar cursos actuales</Link>
+                  </Button>
+                </div>
+              </div>
+            </article>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+};
+
+export default AdminDashboard;

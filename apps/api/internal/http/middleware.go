@@ -2,8 +2,12 @@ package http
 
 import (
 	"context"
+	"net"
 	"net/http"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"bajonivel/api/internal/domain"
 	"bajonivel/api/internal/usecase"
@@ -13,22 +17,35 @@ type contextKey string
 
 const userContextKey contextKey = "requestUser"
 
+const (
+	authCookieName = "bn_session"
+)
+
+var authRateLimiter = struct {
+	mu      sync.Mutex
+	buckets map[string][]time.Time
+}{
+	buckets: map[string][]time.Time{},
+}
+
+var monitorAuthRateLimiter = struct {
+	mu      sync.Mutex
+	buckets map[string][]time.Time
+}{
+	buckets: map[string][]time.Time{},
+}
+
 func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		authHeader := r.Header.Get("Authorization")
-		if authHeader == "" {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing authorization header"})
-			return
-		}
-		parts := strings.SplitN(authHeader, " ", 2)
-		if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid authorization header"})
+		tokenValue, ok := extractAuthToken(r)
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			return
 		}
 
-		user, err := h.service.ParseToken(parts[1])
+		user, err := h.service.ParseToken(tokenValue)
 		if err != nil {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid token"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 			return
 		}
 
@@ -38,19 +55,96 @@ func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 }
 
 func (h *Handler) OptionalAuth(r *http.Request) (domain.User, bool) {
-	authHeader := r.Header.Get("Authorization")
-	if authHeader == "" {
+	tokenValue, ok := extractAuthToken(r)
+	if !ok {
 		return domain.User{}, false
 	}
-	parts := strings.SplitN(authHeader, " ", 2)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
-		return domain.User{}, false
-	}
-	user, err := h.service.ParseToken(parts[1])
+	user, err := h.service.ParseToken(tokenValue)
 	if err != nil {
 		return domain.User{}, false
 	}
 	return user, true
+}
+
+func (h *Handler) LoginRateLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		cfg := h.service.GetAuthRateLimitConfig()
+		window := time.Duration(cfg.WindowSeconds) * time.Second
+		maxEvents := cfg.MaxEvents
+		if window <= 0 {
+			window = 5 * time.Minute
+		}
+		if maxEvents <= 0 {
+			maxEvents = 20
+		}
+
+		key := clientIP(r) + "|" + r.URL.Path
+		now := time.Now()
+
+		authRateLimiter.mu.Lock()
+		entries := authRateLimiter.buckets[key]
+		filtered := entries[:0]
+		for _, ts := range entries {
+			if now.Sub(ts) <= window {
+				filtered = append(filtered, ts)
+			}
+		}
+		if len(filtered) >= maxEvents {
+			retryAfter := int(window.Seconds())
+			if len(filtered) > 0 {
+				remaining := window - now.Sub(filtered[0])
+				if remaining > 0 {
+					retryAfter = int(remaining.Seconds())
+				}
+			}
+			authRateLimiter.buckets[key] = filtered
+			authRateLimiter.mu.Unlock()
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many requests"})
+			return
+		}
+
+		authRateLimiter.buckets[key] = append(filtered, now)
+		authRateLimiter.mu.Unlock()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *Handler) MonitorLoginRateLimit(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		window := 10 * time.Minute
+		maxEvents := 8
+
+		key := clientIP(r) + "|monitor_login"
+		now := time.Now()
+
+		monitorAuthRateLimiter.mu.Lock()
+		entries := monitorAuthRateLimiter.buckets[key]
+		filtered := entries[:0]
+		for _, ts := range entries {
+			if now.Sub(ts) <= window {
+				filtered = append(filtered, ts)
+			}
+		}
+		if len(filtered) >= maxEvents {
+			retryAfter := int(window.Seconds())
+			if len(filtered) > 0 {
+				remaining := window - now.Sub(filtered[0])
+				if remaining > 0 {
+					retryAfter = int(remaining.Seconds())
+				}
+			}
+			monitorAuthRateLimiter.buckets[key] = filtered
+			monitorAuthRateLimiter.mu.Unlock()
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many requests"})
+			return
+		}
+
+		monitorAuthRateLimiter.buckets[key] = append(filtered, now)
+		monitorAuthRateLimiter.mu.Unlock()
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (h *Handler) RequireRoles(roles ...domain.Role) func(http.Handler) http.Handler {
@@ -67,6 +161,12 @@ func (h *Handler) RequireRoles(roles ...domain.Role) func(http.Handler) http.Han
 				return
 			}
 			if !allowed[user.Role] {
+				_ = h.service.RecordAccessAttempt(user.ID, usecase.AccessAttemptAuditRequest{
+					Target:  r.Method + " " + r.URL.Path,
+					Outcome: "denied",
+					Source:  "api_role_guard",
+					Reason:  "insufficient_role:" + string(user.Role),
+				})
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient role"})
 				return
 			}
@@ -80,17 +180,106 @@ func currentUser(r *http.Request) (domain.User, bool) {
 	return user, ok
 }
 
-func corsMiddleware(next http.Handler) http.Handler {
+func (h *Handler) corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
+		origin := r.Header.Get("Origin")
+		allowedOrigins := parseAllowedOrigins(h.allowedOrigin)
+
+		if origin == "" {
+			w.Header().Set("Access-Control-Allow-Origin", allowedOrigins[0])
+		} else if isAllowedOrigin(origin, allowedOrigins) {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+		}
+
+		w.Header().Set("Vary", "Origin")
 		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PATCH,PUT,DELETE,OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type,Authorization")
+		w.Header().Set("Access-Control-Expose-Headers", "X-Total-Count,X-Page,X-Page-Size")
+		w.Header().Set("Access-Control-Allow-Credentials", "true")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func parseAllowedOrigins(value string) []string {
+	raw := strings.Split(value, ",")
+	origins := make([]string, 0, len(raw))
+	for _, item := range raw {
+		trimmed := strings.TrimSpace(item)
+		if trimmed != "" {
+			origins = append(origins, trimmed)
+		}
+	}
+
+	if len(origins) == 0 {
+		return []string{
+			"http://localhost:3000",
+			"http://127.0.0.1:3000",
+			"http://localhost:5173",
+			"http://127.0.0.1:5173",
+		}
+	}
+
+	return origins
+}
+
+func isAllowedOrigin(origin string, allowedOrigins []string) bool {
+	for _, allowed := range allowedOrigins {
+		if strings.EqualFold(strings.TrimSpace(origin), strings.TrimSpace(allowed)) {
+			return true
+		}
+	}
+	return false
+}
+
+func securityHeadersMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func extractAuthToken(r *http.Request) (string, bool) {
+	authHeader := strings.TrimSpace(r.Header.Get("Authorization"))
+	if authHeader != "" {
+		parts := strings.SplitN(authHeader, " ", 2)
+		if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") && strings.TrimSpace(parts[1]) != "" {
+			return strings.TrimSpace(parts[1]), true
+		}
+	}
+
+	if cookie, err := r.Cookie(authCookieName); err == nil {
+		if token := strings.TrimSpace(cookie.Value); token != "" {
+			return token, true
+		}
+	}
+
+	return "", false
+}
+
+func clientIP(r *http.Request) string {
+	forwarded := strings.TrimSpace(r.Header.Get("X-Forwarded-For"))
+	if forwarded != "" {
+		parts := strings.Split(forwarded, ",")
+		if len(parts) > 0 {
+			return strings.TrimSpace(parts[0])
+		}
+	}
+	realIP := strings.TrimSpace(r.Header.Get("X-Real-IP"))
+	if realIP != "" {
+		return realIP
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
 }
 
 var _ = usecase.ExecuteRequest{}
