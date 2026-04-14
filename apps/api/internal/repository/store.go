@@ -91,7 +91,8 @@ func (s *MemoryStore) seed() {
 
 	seedUsers := []domain.User{
 		{ID: "u-admin", Name: "Admin BAJONIVEL", Username: "nucleocatedratico", University: "Universidad Nacional de Colombia", Bio: "Arquitecto de plataforma y control de calidad académica.", Links: []string{"https://bajonivel.dev"}, Email: "admin@bajonivel.dev", AvatarPreset: 0, Password: "admin123", Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1200, DomainXP: map[string]int{"compilers": 500, "operating-systems": 400, "ai": 300}, Level: 5, Streak: 21, Achievements: []string{"Arquitecto de Rutas", "Control del Kernel"}},
-		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, Email: "instructor@bajonivel.dev", AvatarPreset: 1, Password: "instructor123", Role: domain.RoleInstructor, Plan: domain.PlanGuided, GlobalXP: 980, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
+		{ID: "u-admin-juan", Name: "Juan Simancas", Username: "juansadmin", University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, Email: "REDACTED_EMAIL", AvatarPreset: 4, Password: "eJOIs;918U3W", Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1800, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
+		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, Email: "instructor@bajonivel.dev", AvatarPreset: 1, Password: "instructor123", Role: domain.RoleInstructor, Plan: domain.PlanGuided, MonitorCourseIDs: []string{"os-guided-video", "compilers-base-text"}, HoursTaught: 68, GlobalXP: 980, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
 		{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, Email: "user@bajonivel.dev", AvatarPreset: 2, Password: "user123", Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 210, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
 		{ID: "u-guided", Name: "Estudiante Guided", Username: "pinguinodinamico", University: "Universidad de los Andes", Bio: "Enfocado en laboratorios guiados con feedback de monitoría.", Links: []string{"https://huggingface.co"}, Email: "guided@bajonivel.dev", AvatarPreset: 3, Password: "guided123", Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 460, DomainXP: map[string]int{"compilers": 200, "operating-systems": 150, "ai": 110}, Level: 2, Streak: 9, Achievements: []string{"Ciclo de Estudio 7d"}},
 		{ID: "u-juan", Name: "Juan Simancas", Username: "juansimancas007", University: "Universidad de los Andes", Bio: "Perfil de pruebas para validar tienda, badges e iconos.", Links: []string{"https://github.com/juansimancas007"}, Email: "juansimancas007@bajonivel.dev", AvatarPreset: 4, Password: "juan123", Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 3500, DomainXP: map[string]int{"compilers": 900, "operating-systems": 800, "ai": 700}, Level: 12, Streak: 12, Achievements: []string{"Tester de Cosmeticos"}, EquippedIcon: ""},
@@ -516,8 +517,8 @@ func (s *MemoryStore) seed() {
 }
 
 func (s *MemoryStore) Authenticate(email, password string) (domain.User, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
+	s.mu.Lock()
+	defer s.mu.Unlock()
 
 	userID, ok := s.usersByEmail[strings.ToLower(email)]
 	if !ok {
@@ -532,6 +533,9 @@ func (s *MemoryStore) Authenticate(email, password string) (domain.User, bool) {
 		if hashed, hashErr := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost); hashErr == nil {
 			user.Password = string(hashed)
 			s.users[userID] = user
+			if err := s.persistUser(user); err != nil {
+				logPersistenceError("auth_rehash_password", err)
+			}
 		}
 	}
 	if strings.TrimSpace(user.Password) == "" {
@@ -580,6 +584,9 @@ func (s *MemoryStore) SaveUser(user domain.User) {
 	if key := normalizeUsernameKey(user.Username); key != "" {
 		s.usersByUsername[key] = user.ID
 	}
+	if err := s.persistUser(user); err != nil {
+		logPersistenceError("save_user", err)
+	}
 }
 
 func (s *MemoryStore) GetUserByUsername(username string) (domain.User, bool) {
@@ -604,6 +611,9 @@ func (s *MemoryStore) SetUserPassword(userID, passwordHash string) bool {
 	}
 	user.Password = strings.TrimSpace(passwordHash)
 	s.users[userID] = user
+	if err := s.persistUser(user); err != nil {
+		logPersistenceError("set_user_password", err)
+	}
 	return true
 }
 

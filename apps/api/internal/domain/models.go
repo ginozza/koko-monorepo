@@ -38,6 +38,8 @@ type User struct {
 	Password              string         `json:"-"`
 	Role                  Role           `json:"role"`
 	Plan                  Plan           `json:"plan"`
+	MonitorCourseIDs      []string       `json:"monitorCourseIds"`
+	HoursTaught           float64        `json:"hoursTaught"`
 	GlobalXP              int            `json:"globalXp"`
 	DomainXP              map[string]int `json:"-"`
 	Level                 int            `json:"level"`

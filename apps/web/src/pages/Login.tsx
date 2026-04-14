@@ -180,7 +180,7 @@ const Login = () => {
               BAJO<span className="text-primary">NIVEL</span>
             </span>
           </Link>
-          <Link to="/monitor/login" aria-label="Login monitor" className="text-xs font-semibold text-amber-400 transition-colors hover:text-amber-300">
+          <Link to="/monitor/login" aria-label="Monitores" className="text-xs font-semibold text-amber-400 transition-colors hover:text-amber-300">
             Monitores
           </Link>
         </div>

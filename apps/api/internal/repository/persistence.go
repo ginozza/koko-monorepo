@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"golang.org/x/crypto/bcrypt"
 
 	"bajonivel/api/internal/domain"
 )
@@ -47,6 +48,97 @@ func (s *MemoryStore) enablePersistence(databaseURL string) error {
 
 func ensurePersistenceSchema(db *sql.DB) error {
 	_, err := db.Exec(`
+CREATE TABLE IF NOT EXISTS users (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	username TEXT NOT NULL,
+	university TEXT NOT NULL DEFAULT '',
+	bio TEXT NOT NULL DEFAULT '',
+	links TEXT[] NOT NULL DEFAULT '{}'::text[],
+	email TEXT NOT NULL,
+	avatar_preset INT NOT NULL DEFAULT 0,
+	password_hash TEXT NOT NULL,
+	role TEXT NOT NULL,
+	plan TEXT NOT NULL,
+	monitor_course_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+	hours_taught DOUBLE PRECISION NOT NULL DEFAULT 0,
+	global_xp INT NOT NULL DEFAULT 0,
+	domain_xp JSONB NOT NULL DEFAULT '{}'::jsonb,
+	level INT NOT NULL DEFAULT 1,
+	streak INT NOT NULL DEFAULT 0,
+	achievements TEXT[] NOT NULL DEFAULT '{}'::text[],
+	unlocked_items TEXT[] NOT NULL DEFAULT '{}'::text[],
+	equipped_frame TEXT NOT NULL DEFAULT '',
+	equipped_badge TEXT NOT NULL DEFAULT '',
+	equipped_badges TEXT[] NOT NULL DEFAULT '{}'::text[],
+	equipped_icon TEXT NOT NULL DEFAULT '',
+	mentoring_sessions_used INT NOT NULL DEFAULT 0,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS name TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS username TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS university TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS links TEXT[] NOT NULL DEFAULT '{}'::text[];
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_preset INT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'base';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS monitor_course_ids TEXT[] NOT NULL DEFAULT '{}'::text[];
+ALTER TABLE users ADD COLUMN IF NOT EXISTS hours_taught DOUBLE PRECISION NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS global_xp INT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS domain_xp JSONB NOT NULL DEFAULT '{}'::jsonb;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS level INT NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS streak INT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS achievements TEXT[] NOT NULL DEFAULT '{}'::text[];
+ALTER TABLE users ADD COLUMN IF NOT EXISTS unlocked_items TEXT[] NOT NULL DEFAULT '{}'::text[];
+ALTER TABLE users ADD COLUMN IF NOT EXISTS equipped_frame TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS equipped_badge TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS equipped_badges TEXT[] NOT NULL DEFAULT '{}'::text[];
+ALTER TABLE users ADD COLUMN IF NOT EXISTS equipped_icon TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS mentoring_sessions_used INT NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+UPDATE users
+SET username = split_part(email, '@', 1)
+WHERE COALESCE(username, '') = '';
+
+UPDATE users
+SET name = username
+WHERE COALESCE(name, '') = '';
+
+UPDATE users
+SET plan = CASE
+	WHEN role IN ('admin', 'instructor') THEN 'guided'
+	ELSE 'base'
+END
+WHERE COALESCE(plan, '') = '';
+
+DO $$
+BEGIN
+	IF EXISTS (
+		SELECT 1
+		FROM pg_constraint
+		WHERE conrelid = 'users'::regclass
+		  AND conname = 'users_role_check'
+	) THEN
+		ALTER TABLE users DROP CONSTRAINT users_role_check;
+	END IF;
+
+	ALTER TABLE users
+	ADD CONSTRAINT users_role_check
+	CHECK (role = ANY (ARRAY['admin'::text, 'instructor'::text, 'user'::text, 'student'::text]));
+EXCEPTION
+	WHEN duplicate_object THEN NULL;
+END $$;
+
+CREATE INDEX IF NOT EXISTS idx_users_email_lower
+ON users(LOWER(email));
+
+CREATE INDEX IF NOT EXISTS idx_users_username_lower
+ON users(LOWER(username));
+
 CREATE TABLE IF NOT EXISTS community_posts (
 	id TEXT PRIMARY KEY,
 	author_id TEXT NOT NULL,
@@ -192,6 +284,140 @@ func (s *MemoryStore) hydrateOrSeedPersistence() error {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	var userCount int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&userCount); err != nil {
+		return err
+	}
+
+	if userCount == 0 {
+		if err := s.persistUsersSnapshotLocked(); err != nil {
+			return err
+		}
+	} else {
+		users := make(map[string]domain.User)
+		usersByEmail := make(map[string]string)
+		usersByUsername := make(map[string]string)
+		progress := make(map[string]domain.Progress)
+
+		userRows, err := s.db.Query(`
+SELECT
+	id,
+	name,
+	username,
+	university,
+	bio,
+	COALESCE(array_to_json(links), '[]'::json),
+	email,
+	avatar_preset,
+	password_hash,
+	role,
+	plan,
+	COALESCE(array_to_json(monitor_course_ids), '[]'::json),
+	hours_taught,
+	global_xp,
+	COALESCE(domain_xp, '{}'::jsonb),
+	level,
+	streak,
+	COALESCE(array_to_json(achievements), '[]'::json),
+	COALESCE(array_to_json(unlocked_items), '[]'::json),
+	COALESCE(equipped_frame, ''),
+	COALESCE(equipped_badge, ''),
+	COALESCE(array_to_json(equipped_badges), '[]'::json),
+	COALESCE(equipped_icon, ''),
+	mentoring_sessions_used
+FROM users
+`)
+		if err != nil {
+			return err
+		}
+		defer userRows.Close()
+
+		for userRows.Next() {
+			var item domain.User
+			var roleRaw string
+			var planRaw string
+			var rawLinks []byte
+			var rawMonitorCourseIDs []byte
+			var rawDomainXP []byte
+			var rawAchievements []byte
+			var rawUnlockedItems []byte
+			var rawEquippedBadges []byte
+			if err := userRows.Scan(
+				&item.ID,
+				&item.Name,
+				&item.Username,
+				&item.University,
+				&item.Bio,
+				&rawLinks,
+				&item.Email,
+				&item.AvatarPreset,
+				&item.Password,
+				&roleRaw,
+				&planRaw,
+				&rawMonitorCourseIDs,
+				&item.HoursTaught,
+				&item.GlobalXP,
+				&rawDomainXP,
+				&item.Level,
+				&item.Streak,
+				&rawAchievements,
+				&rawUnlockedItems,
+				&item.EquippedFrame,
+				&item.EquippedBadge,
+				&rawEquippedBadges,
+				&item.EquippedIcon,
+				&item.MentoringSessionsUsed,
+			); err != nil {
+				return err
+			}
+
+			item.Role = domain.Role(strings.TrimSpace(roleRaw))
+			if strings.EqualFold(strings.TrimSpace(roleRaw), "student") {
+				item.Role = domain.RoleUser
+			}
+			item.Plan = domain.Plan(strings.TrimSpace(planRaw))
+			item.Links = decodeJSONStringArray(rawLinks)
+			item.MonitorCourseIDs = decodeJSONStringArray(rawMonitorCourseIDs)
+			item.Achievements = decodeJSONStringArray(rawAchievements)
+			item.UnlockedItems = decodeJSONStringArray(rawUnlockedItems)
+			item.EquippedBadges = decodeJSONStringArray(rawEquippedBadges)
+			item.DomainXP = map[string]int{}
+			if len(rawDomainXP) > 0 {
+				if err := json.Unmarshal(rawDomainXP, &item.DomainXP); err != nil {
+					item.DomainXP = map[string]int{}
+				}
+			}
+
+			users[item.ID] = item
+			emailKey := strings.ToLower(strings.TrimSpace(item.Email))
+			if emailKey != "" {
+				usersByEmail[emailKey] = item.ID
+			}
+			usernameKey := normalizeUsernameKey(item.Username)
+			if usernameKey != "" {
+				usersByUsername[usernameKey] = item.ID
+			}
+			progress[item.ID] = domain.Progress{
+				UserID:             item.ID,
+				CompletedLessons:   map[string]bool{},
+				CompletedContent:   map[string]int{},
+				LastCompletionDate: "",
+			}
+		}
+		if err := userRows.Err(); err != nil {
+			return err
+		}
+
+		s.users = users
+		s.usersByEmail = usersByEmail
+		s.usersByUsername = usersByUsername
+		s.progress = progress
+
+		if err := s.ensureBootstrapUsersWithCredentialsLocked(); err != nil {
+			return err
+		}
+	}
 
 	var postCount int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM community_posts`).Scan(&postCount); err != nil {
@@ -365,6 +591,140 @@ func (s *MemoryStore) persistCommunitySnapshotLocked() error {
 	return nil
 }
 
+func (s *MemoryStore) persistUsersSnapshotLocked() error {
+	for _, user := range s.users {
+		if err := persistUserWithDB(s.db, user); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *MemoryStore) ensureBootstrapUsersWithCredentialsLocked() error {
+	bootstrap := []domain.User{
+		{ID: "u-admin", Name: "Admin BAJONIVEL", Username: "nucleocatedratico", Email: "admin@bajonivel.dev", Password: "admin123", Role: domain.RoleAdmin, Plan: domain.PlanGuided, AvatarPreset: 0, University: "Universidad Nacional de Colombia", Bio: "Arquitecto de plataforma y control de calidad académica.", Links: []string{"https://bajonivel.dev"}, DomainXP: map[string]int{"compilers": 500, "operating-systems": 400, "ai": 300}, GlobalXP: 1200, Level: 5, Streak: 21, Achievements: []string{"Arquitecto de Rutas", "Control del Kernel"}},
+		{ID: "u-admin-juan", Name: "Juan Simancas", Username: "juansadmin", Email: "REDACTED_EMAIL", Password: "eJOIs;918U3W", Role: domain.RoleAdmin, Plan: domain.PlanGuided, AvatarPreset: 4, University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, GlobalXP: 1800, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
+		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", Email: "instructor@bajonivel.dev", Password: "instructor123", Role: domain.RoleInstructor, Plan: domain.PlanGuided, AvatarPreset: 1, University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, MonitorCourseIDs: []string{"compilers-base-text", "os-guided-video"}, HoursTaught: 68, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, GlobalXP: 980, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
+		{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", Email: "user@bajonivel.dev", Password: "user123", Role: domain.RoleUser, Plan: domain.PlanBase, AvatarPreset: 2, University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, GlobalXP: 210, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
+	}
+
+	for _, item := range bootstrap {
+		targetID := item.ID
+		current, ok := s.users[targetID]
+		if !ok {
+			if existingID, exists := s.usersByEmail[strings.ToLower(strings.TrimSpace(item.Email))]; exists {
+				targetID = existingID
+				current = s.users[targetID]
+				ok = true
+			}
+		}
+
+		if !ok {
+			current = item
+			current.Password = ""
+			targetID = item.ID
+		}
+
+		changed := false
+		current.ID = targetID
+		if strings.TrimSpace(current.Name) == "" {
+			current.Name = item.Name
+			changed = true
+		}
+		if strings.TrimSpace(current.Username) == "" {
+			current.Username = item.Username
+			changed = true
+		}
+		if strings.TrimSpace(current.Email) == "" {
+			current.Email = item.Email
+			changed = true
+		}
+		if strings.TrimSpace(current.University) == "" {
+			current.University = item.University
+			changed = true
+		}
+		if strings.TrimSpace(current.Bio) == "" {
+			current.Bio = item.Bio
+			changed = true
+		}
+		if current.Links == nil {
+			current.Links = append([]string{}, item.Links...)
+			changed = true
+		}
+		if current.DomainXP == nil {
+			current.DomainXP = map[string]int{}
+			for key, value := range item.DomainXP {
+				current.DomainXP[key] = value
+			}
+			changed = true
+		}
+		if current.Achievements == nil {
+			current.Achievements = append([]string{}, item.Achievements...)
+			changed = true
+		}
+		if current.UnlockedItems == nil {
+			current.UnlockedItems = []string{}
+			changed = true
+		}
+		if current.EquippedBadges == nil {
+			current.EquippedBadges = []string{}
+			changed = true
+		}
+		if current.Role == "" || strings.EqualFold(string(current.Role), "student") {
+			current.Role = item.Role
+			changed = true
+		}
+		if current.Plan == "" {
+			current.Plan = item.Plan
+			changed = true
+		}
+		if current.Level <= 0 {
+			current.Level = item.Level
+			changed = true
+		}
+		if current.AvatarPreset <= 0 && item.AvatarPreset > 0 {
+			current.AvatarPreset = item.AvatarPreset
+			changed = true
+		}
+
+		if strings.TrimSpace(current.Password) == "" {
+			hashed, err := bcrypt.GenerateFromPassword([]byte(item.Password), bcrypt.DefaultCost)
+			if err != nil {
+				return err
+			}
+			current.Password = string(hashed)
+			changed = true
+		}
+
+		s.users[current.ID] = current
+		emailKey := strings.ToLower(strings.TrimSpace(current.Email))
+		if emailKey != "" {
+			s.usersByEmail[emailKey] = current.ID
+		}
+		usernameKey := normalizeUsernameKey(current.Username)
+		if usernameKey != "" {
+			s.usersByUsername[usernameKey] = current.ID
+		}
+		if _, exists := s.progress[current.ID]; !exists {
+			s.progress[current.ID] = domain.Progress{
+				UserID:             current.ID,
+				CompletedLessons:   map[string]bool{},
+				CompletedContent:   map[string]int{},
+				LastCompletionDate: "",
+			}
+			changed = true
+		}
+
+		if changed {
+			if err := persistUserWithDB(s.db, current); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
 func (s *MemoryStore) persistPost(post domain.CommunityPost) error {
 	db := s.db
 	if db == nil {
@@ -395,6 +755,14 @@ func (s *MemoryStore) persistAuditLog(item domain.AuditLog) error {
 		return nil
 	}
 	return persistAuditWithDB(db, item)
+}
+
+func (s *MemoryStore) persistUser(user domain.User) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	return persistUserWithDB(db, user)
 }
 
 func persistPostWithDB(db *sql.DB, post domain.CommunityPost) error {
@@ -486,6 +854,136 @@ ON CONFLICT (id) DO UPDATE SET
 	created_at = EXCLUDED.created_at
 `, item.ID, item.ActorID, item.Action, item.Entity, item.EntityID, string(metaJSON), item.CreatedAt)
 	return err
+}
+
+func persistUserWithDB(db *sql.DB, user domain.User) error {
+	domainXP := user.DomainXP
+	if domainXP == nil {
+		domainXP = map[string]int{}
+	}
+	domainXPJSON, err := json.Marshal(domainXP)
+	if err != nil {
+		domainXPJSON = []byte("{}")
+	}
+
+	links := user.Links
+	if links == nil {
+		links = []string{}
+	}
+	monitorCourseIDs := user.MonitorCourseIDs
+	if monitorCourseIDs == nil {
+		monitorCourseIDs = []string{}
+	}
+	achievements := user.Achievements
+	if achievements == nil {
+		achievements = []string{}
+	}
+	unlockedItems := user.UnlockedItems
+	if unlockedItems == nil {
+		unlockedItems = []string{}
+	}
+	equippedBadges := user.EquippedBadges
+	if equippedBadges == nil {
+		equippedBadges = []string{}
+	}
+
+	_, err = db.Exec(`
+INSERT INTO users (
+	id,
+	name,
+	username,
+	university,
+	bio,
+	links,
+	email,
+	avatar_preset,
+	password_hash,
+	role,
+	plan,
+	monitor_course_ids,
+	hours_taught,
+	global_xp,
+	domain_xp,
+	level,
+	streak,
+	achievements,
+	unlocked_items,
+	equipped_frame,
+	equipped_badge,
+	equipped_badges,
+	equipped_icon,
+	mentoring_sessions_used,
+	updated_at
+)
+VALUES (
+	$1, $2, $3, $4, $5, $6, $7, $8, $9,
+	$10, $11, $12, $13, $14, $15::jsonb, $16, $17,
+	$18, $19, $20, $21, $22, $23, $24, NOW()
+)
+ON CONFLICT (id) DO UPDATE SET
+	name = EXCLUDED.name,
+	username = EXCLUDED.username,
+	university = EXCLUDED.university,
+	bio = EXCLUDED.bio,
+	links = EXCLUDED.links,
+	email = EXCLUDED.email,
+	avatar_preset = EXCLUDED.avatar_preset,
+	password_hash = EXCLUDED.password_hash,
+	role = EXCLUDED.role,
+	plan = EXCLUDED.plan,
+	monitor_course_ids = EXCLUDED.monitor_course_ids,
+	hours_taught = EXCLUDED.hours_taught,
+	global_xp = EXCLUDED.global_xp,
+	domain_xp = EXCLUDED.domain_xp,
+	level = EXCLUDED.level,
+	streak = EXCLUDED.streak,
+	achievements = EXCLUDED.achievements,
+	unlocked_items = EXCLUDED.unlocked_items,
+	equipped_frame = EXCLUDED.equipped_frame,
+	equipped_badge = EXCLUDED.equipped_badge,
+	equipped_badges = EXCLUDED.equipped_badges,
+	equipped_icon = EXCLUDED.equipped_icon,
+	mentoring_sessions_used = EXCLUDED.mentoring_sessions_used,
+	updated_at = NOW()
+`,
+		user.ID,
+		user.Name,
+		user.Username,
+		user.University,
+		user.Bio,
+		links,
+		user.Email,
+		user.AvatarPreset,
+		user.Password,
+		string(user.Role),
+		string(user.Plan),
+		monitorCourseIDs,
+		user.HoursTaught,
+		user.GlobalXP,
+		string(domainXPJSON),
+		user.Level,
+		user.Streak,
+		achievements,
+		unlockedItems,
+		user.EquippedFrame,
+		user.EquippedBadge,
+		equippedBadges,
+		user.EquippedIcon,
+		user.MentoringSessionsUsed,
+	)
+	return err
+}
+
+func decodeJSONStringArray(raw []byte) []string {
+	if len(raw) == 0 {
+		return []string{}
+	}
+
+	items := make([]string, 0)
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return []string{}
+	}
+	return items
 }
 
 func logPersistenceError(operation string, err error) {

@@ -1110,6 +1110,76 @@ func (h *Handler) AdminListUsers(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.service.ListUsers())
 }
 
+func (h *Handler) AdminListMonitors(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.service.ListMonitorAccounts())
+}
+
+func (h *Handler) AdminCreateMonitor(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+
+	var req usecase.AdminCreateMonitorRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+
+	if err := validateStrongPassword(strings.TrimSpace(req.Password)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	item, err := h.service.CreateMonitorAccount(user.ID, req)
+	if err != nil {
+		errText := strings.ToLower(strings.TrimSpace(err.Error()))
+		switch {
+		case strings.Contains(errText, "already in use"):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, item)
+}
+
+func (h *Handler) AdminUpdateMonitor(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+
+	var req usecase.AdminUpdateMonitorRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+
+	if req.Password != nil {
+		if err := validateStrongPassword(strings.TrimSpace(*req.Password)); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+
+	item, err := h.service.UpdateMonitorAccount(user.ID, chi.URLParam(r, "id"), req)
+	if err != nil {
+		errText := strings.ToLower(strings.TrimSpace(err.Error()))
+		switch {
+		case strings.Contains(errText, "not found"):
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		case strings.Contains(errText, "already in use"):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *Handler) AdminMonitorMetrics(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.service.ListMonitorPerformance())
+}
+
 func (h *Handler) AdminListPayments(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.service.ListPaymentEvents())
 }

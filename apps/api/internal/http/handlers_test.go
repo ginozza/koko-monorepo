@@ -979,6 +979,92 @@ func TestInstructorProposalLifecycleAndAdminApproval(t *testing.T) {
 	}
 }
 
+func TestAdminMonitorManagementAndMetrics(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+
+	createPayload := []byte(`{
+		"name":"Monitor Compiladores",
+		"username":"monitor.comp",
+		"email":"monitor.comp@bajonivel.dev",
+		"password":"MonitorPass#123",
+		"university":"Universidad Nacional",
+		"plan":"guided",
+		"hoursTaught":14.5,
+		"courseIds":["compilers-base-text","os-guided-video"]
+	}`)
+
+	createResp := performRequest(fx.router, http.MethodPost, "/admin/monitors", adminAuth, createPayload)
+	if createResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating monitor account, got %d", createResp.Code)
+	}
+
+	var created domain.User
+	if err := json.NewDecoder(createResp.Body).Decode(&created); err != nil {
+		t.Fatalf("failed decoding create monitor response: %v", err)
+	}
+	if created.Role != domain.RoleInstructor {
+		t.Fatalf("expected instructor role, got %q", created.Role)
+	}
+	if len(created.MonitorCourseIDs) != 2 {
+		t.Fatalf("expected 2 assigned courses, got %+v", created.MonitorCourseIDs)
+	}
+
+	updateResp := performRequest(
+		fx.router,
+		http.MethodPatch,
+		"/admin/monitors/"+created.ID,
+		adminAuth,
+		[]byte(`{"hoursTaught":22,"courseIds":["compilers-base-text"],"plan":"base"}`),
+	)
+	if updateResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 updating monitor account, got %d", updateResp.Code)
+	}
+
+	var updated domain.User
+	if err := json.NewDecoder(updateResp.Body).Decode(&updated); err != nil {
+		t.Fatalf("failed decoding update monitor response: %v", err)
+	}
+	if updated.Plan != domain.PlanBase {
+		t.Fatalf("expected updated plan base, got %q", updated.Plan)
+	}
+	if updated.HoursTaught != 22 {
+		t.Fatalf("expected updated taught hours 22, got %.2f", updated.HoursTaught)
+	}
+	if len(updated.MonitorCourseIDs) != 1 || updated.MonitorCourseIDs[0] != "compilers-base-text" {
+		t.Fatalf("expected updated assigned courses, got %+v", updated.MonitorCourseIDs)
+	}
+
+	metricsResp := performRequest(fx.router, http.MethodGet, "/admin/monitors/metrics", adminAuth, nil)
+	if metricsResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 getting monitor metrics, got %d", metricsResp.Code)
+	}
+
+	var metrics []usecase.MonitorPerformance
+	if err := json.NewDecoder(metricsResp.Body).Decode(&metrics); err != nil {
+		t.Fatalf("failed decoding monitor metrics response: %v", err)
+	}
+
+	found := false
+	for _, item := range metrics {
+		if item.MonitorID != created.ID {
+			continue
+		}
+		if item.CourseCount != 1 {
+			t.Fatalf("expected course count 1 for updated monitor, got %d", item.CourseCount)
+		}
+		if item.HoursTaught < 22 {
+			t.Fatalf("expected taught hours >=22 after update, got %.2f", item.HoursTaught)
+		}
+		found = true
+		break
+	}
+
+	if !found {
+		t.Fatalf("expected created monitor in monitor metrics response")
+	}
+}
+
 func TestAdminUpdatesAuthRateLimitConfig(t *testing.T) {
 	fx := newTestFixture()
 	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")

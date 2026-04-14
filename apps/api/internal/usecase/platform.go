@@ -181,6 +181,47 @@ type ProposalSubmissionRequest struct {
 	XPConfig     *domain.XPConfig     `json:"xpConfig"`
 }
 
+type AdminCreateMonitorRequest struct {
+	Name         string   `json:"name"`
+	Username     string   `json:"username"`
+	Email        string   `json:"email"`
+	Password     string   `json:"password"`
+	University   string   `json:"university"`
+	Bio          string   `json:"bio"`
+	Links        []string `json:"links"`
+	AvatarPreset int      `json:"avatarPreset"`
+	Plan         string   `json:"plan"`
+	CourseIDs    []string `json:"courseIds"`
+	HoursTaught  float64  `json:"hoursTaught"`
+}
+
+type AdminUpdateMonitorRequest struct {
+	Name         *string   `json:"name"`
+	Username     *string   `json:"username"`
+	Email        *string   `json:"email"`
+	Password     *string   `json:"password"`
+	University   *string   `json:"university"`
+	Bio          *string   `json:"bio"`
+	Links        *[]string `json:"links"`
+	AvatarPreset *int      `json:"avatarPreset"`
+	Plan         *string   `json:"plan"`
+	CourseIDs    *[]string `json:"courseIds"`
+	HoursTaught  *float64  `json:"hoursTaught"`
+}
+
+type MonitorPerformance struct {
+	MonitorID                  string   `json:"monitorId"`
+	Name                       string   `json:"name"`
+	Username                   string   `json:"username"`
+	Email                      string   `json:"email"`
+	Plan                       string   `json:"plan"`
+	HoursTaught                float64  `json:"hoursTaught"`
+	CourseIDs                  []string `json:"courseIds"`
+	CourseCount                int      `json:"courseCount"`
+	StudentsInDesignedCourses  int      `json:"studentsInDesignedCourses"`
+	ActiveRoomParticipations   int      `json:"activeRoomParticipations"`
+}
+
 type googleTokenInfo struct {
 	Aud           string `json:"aud"`
 	Sub           string `json:"sub"`
@@ -1771,6 +1812,323 @@ func (s *PlatformService) ListUsers() []domain.User {
 	return result
 }
 
+func (s *PlatformService) ListMonitorAccounts() []domain.User {
+	users := s.repo.ListUsers()
+	result := make([]domain.User, 0)
+	for _, user := range users {
+		if user.Role != domain.RoleInstructor {
+			continue
+		}
+		user = s.ensureUsername(user)
+		result = append(result, sanitizeUser(user))
+	}
+
+	sort.Slice(result, func(i, j int) bool {
+		return strings.ToLower(strings.TrimSpace(result[i].Username)) < strings.ToLower(strings.TrimSpace(result[j].Username))
+	})
+
+	return result
+}
+
+func (s *PlatformService) CreateMonitorAccount(actorID string, req AdminCreateMonitorRequest) (domain.User, error) {
+	if _, ok := s.repo.GetUser(actorID); !ok {
+		return domain.User{}, errors.New("user not found")
+	}
+
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if email == "" {
+		return domain.User{}, errors.New("invalid email")
+	}
+	if _, err := mail.ParseAddress(email); err != nil {
+		return domain.User{}, errors.New("invalid email")
+	}
+	if _, exists := s.repo.GetUserByEmail(email); exists {
+		return domain.User{}, errors.New("email already in use")
+	}
+
+	requestedUsername := normalizeUsername(strings.TrimSpace(req.Username))
+	if requestedUsername != "" {
+		if !isUsernameFormatValid(requestedUsername) {
+			return domain.User{}, errors.New("invalid username")
+		}
+		if owner, exists := s.repo.GetUserByUsername(requestedUsername); exists && owner.ID != "" {
+			return domain.User{}, errors.New("username already in use")
+		}
+	}
+
+	username, err := s.resolveAvailableUsername(requestedUsername, email)
+	if err != nil {
+		return domain.User{}, err
+	}
+
+	plan := domain.PlanGuided
+	if raw := strings.ToLower(strings.TrimSpace(req.Plan)); raw != "" {
+		parsed := domain.Plan(raw)
+		if parsed != domain.PlanBase && parsed != domain.PlanGuided {
+			return domain.User{}, errors.New("invalid plan")
+		}
+		plan = parsed
+	}
+
+	links, linksErr := normalizeProfileLinks(req.Links)
+	if linksErr != nil {
+		return domain.User{}, linksErr
+	}
+
+	avatarPreset := req.AvatarPreset
+	if avatarPreset < 0 || avatarPreset >= avatarPresetCount || isShopIconAvatarPreset(avatarPreset) {
+		avatarPreset = defaultBaseAvatarPreset
+	}
+
+	if req.HoursTaught < 0 {
+		return domain.User{}, errors.New("invalid taught hours")
+	}
+
+	hashed, hashErr := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if hashErr != nil {
+		return domain.User{}, hashErr
+	}
+
+	name := normalizeProfileName(req.Name)
+	if name == "" {
+		name = username
+	}
+
+	monitor := domain.User{
+		ID:             fmt.Sprintf("u-%d", time.Now().UnixNano()),
+		Name:           name,
+		Username:       username,
+		University:     normalizeProfileUniversity(req.University),
+		Bio:            normalizeProfileBio(req.Bio),
+		Links:          links,
+		Email:          email,
+		AvatarPreset:   avatarPreset,
+		Password:       string(hashed),
+		Role:           domain.RoleInstructor,
+		Plan:           plan,
+		MonitorCourseIDs: normalizeMonitorCourseIDs(req.CourseIDs),
+		HoursTaught:      req.HoursTaught,
+		GlobalXP:       0,
+		DomainXP:       map[string]int{},
+		Level:          1,
+		Streak:         0,
+		Achievements:   []string{"Cuenta monitor creada"},
+		UnlockedItems:  []string{},
+		EquippedFrame:  "",
+		EquippedIcon:   "",
+		EquippedBadges: []string{},
+	}
+
+	s.repo.SaveUser(monitor)
+	s.audit(actorID, "create_monitor_account", "user", monitor.ID)
+
+	return sanitizeUser(monitor), nil
+}
+
+func (s *PlatformService) UpdateMonitorAccount(actorID, monitorID string, req AdminUpdateMonitorRequest) (domain.User, error) {
+	if _, ok := s.repo.GetUser(actorID); !ok {
+		return domain.User{}, errors.New("user not found")
+	}
+
+	monitorID = strings.TrimSpace(monitorID)
+	if monitorID == "" {
+		return domain.User{}, errors.New("monitor not found")
+	}
+
+	monitor, ok := s.repo.GetUser(monitorID)
+	if !ok {
+		return domain.User{}, errors.New("monitor not found")
+	}
+	if monitor.Role != domain.RoleInstructor {
+		return domain.User{}, errors.New("user is not a monitor")
+	}
+
+	if req.Username != nil {
+		username := normalizeUsername(strings.TrimSpace(*req.Username))
+		if !isUsernameFormatValid(username) {
+			return domain.User{}, errors.New("invalid username")
+		}
+		if owner, exists := s.repo.GetUserByUsername(username); exists && owner.ID != monitor.ID {
+			return domain.User{}, errors.New("username already in use")
+		}
+		monitor.Username = username
+		if strings.TrimSpace(monitor.Name) == "" {
+			monitor.Name = username
+		}
+	}
+
+	if req.Email != nil {
+		email := strings.ToLower(strings.TrimSpace(*req.Email))
+		if email == "" {
+			return domain.User{}, errors.New("invalid email")
+		}
+		if _, err := mail.ParseAddress(email); err != nil {
+			return domain.User{}, errors.New("invalid email")
+		}
+		if owner, exists := s.repo.GetUserByEmail(email); exists && owner.ID != monitor.ID {
+			return domain.User{}, errors.New("email already in use")
+		}
+		monitor.Email = email
+	}
+
+	if req.Password != nil {
+		password := strings.TrimSpace(*req.Password)
+		if password == "" {
+			return domain.User{}, errors.New("password cannot be empty")
+		}
+		hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		if err != nil {
+			return domain.User{}, err
+		}
+		monitor.Password = string(hashed)
+	}
+
+	if req.Name != nil {
+		name := normalizeProfileName(*req.Name)
+		if name == "" {
+			name = monitor.Username
+		}
+		monitor.Name = name
+	}
+
+	if req.University != nil {
+		monitor.University = normalizeProfileUniversity(*req.University)
+	}
+
+	if req.Bio != nil {
+		monitor.Bio = normalizeProfileBio(*req.Bio)
+	}
+
+	if req.Links != nil {
+		links, linksErr := normalizeProfileLinks(*req.Links)
+		if linksErr != nil {
+			return domain.User{}, linksErr
+		}
+		monitor.Links = links
+	}
+
+	if req.AvatarPreset != nil {
+		if *req.AvatarPreset < 0 || *req.AvatarPreset >= avatarPresetCount {
+			return domain.User{}, errors.New("invalid avatar preset")
+		}
+		if isShopIconAvatarPreset(*req.AvatarPreset) {
+			return domain.User{}, errors.New("avatar preset locked: unlock in shop")
+		}
+		monitor.AvatarPreset = *req.AvatarPreset
+	}
+
+	if req.Plan != nil {
+		plan := domain.Plan(strings.ToLower(strings.TrimSpace(*req.Plan)))
+		if plan != domain.PlanBase && plan != domain.PlanGuided {
+			return domain.User{}, errors.New("invalid plan")
+		}
+		monitor.Plan = plan
+	}
+
+	if req.CourseIDs != nil {
+		monitor.MonitorCourseIDs = normalizeMonitorCourseIDs(*req.CourseIDs)
+	}
+
+	if req.HoursTaught != nil {
+		if *req.HoursTaught < 0 {
+			return domain.User{}, errors.New("invalid taught hours")
+		}
+		monitor.HoursTaught = *req.HoursTaught
+	}
+
+	s.repo.SaveUser(monitor)
+	s.audit(actorID, "update_monitor_account", "user", monitor.ID)
+
+	return sanitizeUser(monitor), nil
+}
+
+func (s *PlatformService) ListMonitorPerformance() []MonitorPerformance {
+	monitors := s.ListMonitorAccounts()
+	if len(monitors) == 0 {
+		return []MonitorPerformance{}
+	}
+
+	learnerCourseSet := map[string]map[string]bool{}
+	for _, user := range s.repo.ListUsers() {
+		if user.Role != domain.RoleUser {
+			continue
+		}
+		courseSet := map[string]bool{}
+		for _, progress := range s.repo.ListCourseProgressByUser(user.ID) {
+			courseID := strings.TrimSpace(progress.CourseID)
+			if courseID == "" {
+				continue
+			}
+			courseSet[courseID] = true
+		}
+		learnerCourseSet[user.ID] = courseSet
+	}
+
+	now := time.Now()
+	activeHoursByMonitor := map[string]float64{}
+	activePresenceByMonitor := map[string]int{}
+	for _, room := range s.repo.ListActiveLiveRooms() {
+		for _, participant := range s.repo.ListLiveParticipants(room.RoomID) {
+			if participant.Role != domain.RoleInstructor {
+				continue
+			}
+			activePresenceByMonitor[participant.UserID]++
+			if participant.JoinedAt.IsZero() {
+				continue
+			}
+			duration := now.Sub(participant.JoinedAt)
+			if duration > 0 {
+				activeHoursByMonitor[participant.UserID] += duration.Hours()
+			}
+		}
+	}
+
+	result := make([]MonitorPerformance, 0, len(monitors))
+	for _, monitor := range monitors {
+		courseIDs := normalizeMonitorCourseIDs(monitor.MonitorCourseIDs)
+		courseSet := map[string]bool{}
+		for _, courseID := range courseIDs {
+			courseSet[courseID] = true
+		}
+
+		students := map[string]bool{}
+		for learnerID, learnerCourses := range learnerCourseSet {
+			for courseID := range courseSet {
+				if learnerCourses[courseID] {
+					students[learnerID] = true
+					break
+				}
+			}
+		}
+
+		hoursTaught := monitor.HoursTaught + activeHoursByMonitor[monitor.ID]
+		result = append(result, MonitorPerformance{
+			MonitorID:                 monitor.ID,
+			Name:                      monitor.Name,
+			Username:                  monitor.Username,
+			Email:                     monitor.Email,
+			Plan:                      string(monitor.Plan),
+			HoursTaught:               hoursTaught,
+			CourseIDs:                 courseIDs,
+			CourseCount:               len(courseIDs),
+			StudentsInDesignedCourses: len(students),
+			ActiveRoomParticipations:  activePresenceByMonitor[monitor.ID],
+		})
+	}
+
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].HoursTaught == result[j].HoursTaught {
+			if result[i].StudentsInDesignedCourses == result[j].StudentsInDesignedCourses {
+				return strings.ToLower(result[i].Username) < strings.ToLower(result[j].Username)
+			}
+			return result[i].StudentsInDesignedCourses > result[j].StudentsInDesignedCourses
+		}
+		return result[i].HoursTaught > result[j].HoursTaught
+	})
+
+	return result
+}
+
 func (s *PlatformService) SubmitProposal(authorID string, req ProposalSubmissionRequest) (domain.ContentProposal, error) {
 	user, ok := s.repo.GetUser(authorID)
 	if !ok {
@@ -1946,8 +2304,19 @@ func (s *PlatformService) GetMetrics() map[string]interface{} {
 	base := s.repo.CountMetrics()
 	users := s.repo.ListUsers()
 	totalXP := 0
+	adminCount := 0
+	monitorCount := 0
+	learnerCount := 0
 	for _, user := range users {
 		totalXP += user.GlobalXP
+		switch user.Role {
+		case domain.RoleAdmin:
+			adminCount++
+		case domain.RoleInstructor:
+			monitorCount++
+		default:
+			learnerCount++
+		}
 	}
 	avgXP := 0
 	if len(users) > 0 {
@@ -1967,6 +2336,11 @@ func (s *PlatformService) GetMetrics() map[string]interface{} {
 	return map[string]interface{}{
 		"counts":          base,
 		"averageGlobalXp": avgXP,
+		"roles": map[string]int{
+			"admin":    adminCount,
+			"monitor":  monitorCount,
+			"learner":  learnerCount,
+		},
 		"plans": map[string]int{
 			"base":   basePlan,
 			"guided": guidedPlan,
@@ -2575,6 +2949,32 @@ func normalizeProfileLinks(raw []string) ([]string, error) {
 	}
 
 	return result, nil
+}
+
+func normalizeMonitorCourseIDs(raw []string) []string {
+	if len(raw) == 0 {
+		return []string{}
+	}
+
+	result := make([]string, 0, len(raw))
+	seen := map[string]bool{}
+	for _, item := range raw {
+		courseID := strings.TrimSpace(item)
+		if courseID == "" {
+			continue
+		}
+		if seen[courseID] {
+			continue
+		}
+		seen[courseID] = true
+		result = append(result, courseID)
+		if len(result) >= 24 {
+			break
+		}
+	}
+
+	sort.Strings(result)
+	return result
 }
 
 func (s *PlatformService) resolveAvailableUsername(requested, email string) (string, error) {
