@@ -285,9 +285,23 @@ describe("AdminDashboard e2e", () => {
 
     await screen.findByText("Versionado del catalogo LMS");
 
+    fireEvent.change(screen.getByPlaceholderText("Razon operativa (ej. rollback por error en laboratorios de compiladores)"), {
+      target: { value: "Publicacion controlada para despliegue academico." },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Escribe PUBLICAR o ROLLBACK segun accion"), {
+      target: { value: "PUBLICAR" },
+    });
+
     fireEvent.click(screen.getByRole("button", { name: "Publicar v2" }));
     await waitFor(() => {
       expect(calledUrls.some((item) => item.includes("POST:http://localhost:8080/admin/content/catalog/publish"))).toBe(true);
+    });
+
+    fireEvent.change(screen.getByPlaceholderText("Razon operativa (ej. rollback por error en laboratorios de compiladores)"), {
+      target: { value: "Rollback por ajuste de secuencia en clases." },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Escribe PUBLICAR o ROLLBACK segun accion"), {
+      target: { value: "ROLLBACK" },
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Rollback a v1" }));

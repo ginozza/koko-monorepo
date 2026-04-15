@@ -1034,10 +1034,24 @@ func (s *PlatformService) ListMyActivity(userID string, limit int) []domain.Audi
 		limit = 40
 	}
 
+	allowed := map[string]struct{}{
+		"save_course_progress":     {},
+		"submit_content":           {},
+		"award_course_activity_xp": {},
+		"unlock_shop_item":         {},
+		"equip_shop_item":          {},
+		"community_speak_thread_xp": {},
+		"verified_monitor_comment_xp": {},
+		"live_attendance_25m_xp":   {},
+	}
+
 	items := s.repo.ListAuditLogs()
 	result := make([]domain.AuditLog, 0, limit)
 	for _, item := range items {
 		if item.ActorID != userID {
+			continue
+		}
+		if _, ok := allowed[item.Action]; !ok {
 			continue
 		}
 		result = append(result, item)
@@ -2431,21 +2445,54 @@ func (s *PlatformService) GetContentCatalogState() domain.ContentCatalogState {
 	return s.repo.GetContentCatalogState()
 }
 
-func (s *PlatformService) PublishContentCatalogVersion(actorID string, version int) error {
+func (s *PlatformService) PublishContentCatalogVersion(actorID string, expectedPublishedVersion, version int, reason string) error {
 	if version <= 0 {
 		return errors.New("invalid version")
+	}
+	reason = strings.TrimSpace(reason)
+	if len(reason) < 12 {
+		return errors.New("release reason must have at least 12 characters")
+	}
+
+	state := s.repo.GetContentCatalogState()
+	if expectedPublishedVersion != state.PublishedVersion {
+		return errors.New("stale release state, refresh before publishing")
+	}
+	if version == state.PublishedVersion {
+		return errors.New("version already published")
 	}
 	if ok := s.repo.SetPublishedContentCatalogVersion(version); !ok {
 		return errors.New("version not found")
 	}
-	s.audit(actorID, "publish_content_catalog_version", "lms_catalog", fmt.Sprintf("v%d", version))
+	s.auditWithMeta(actorID, "publish_content_catalog_version", "lms_catalog", fmt.Sprintf("v%d", version), map[string]string{
+		"previousPublishedVersion": strconv.Itoa(state.PublishedVersion),
+		"newPublishedVersion":      strconv.Itoa(version),
+		"latestVersion":            strconv.Itoa(state.LatestVersion),
+		"reason":                   reason,
+	})
 	return nil
 }
 
-func (s *PlatformService) RollbackContentCatalogVersion(actorID string, version int) error {
+func (s *PlatformService) RollbackContentCatalogVersion(actorID string, expectedPublishedVersion, version int, reason string) error {
 	if version <= 0 {
 		return errors.New("invalid version")
 	}
+	reason = strings.TrimSpace(reason)
+	if len(reason) < 12 {
+		return errors.New("rollback reason must have at least 12 characters")
+	}
+
+	state := s.repo.GetContentCatalogState()
+	if expectedPublishedVersion != state.PublishedVersion {
+		return errors.New("stale release state, refresh before rollback")
+	}
+	if state.PublishedVersion == 0 {
+		return errors.New("cannot rollback without a published version")
+	}
+	if version == state.PublishedVersion {
+		return errors.New("target version is already published")
+	}
+
 	item, ok := s.repo.GetContentCatalogVersion(version)
 	if !ok {
 		return errors.New("version not found")
@@ -2454,7 +2501,12 @@ func (s *PlatformService) RollbackContentCatalogVersion(actorID string, version 
 	if ok := s.repo.SetPublishedContentCatalogVersion(version); !ok {
 		return errors.New("version not found")
 	}
-	s.audit(actorID, "rollback_content_catalog_version", "lms_catalog", fmt.Sprintf("v%d", version))
+	s.auditWithMeta(actorID, "rollback_content_catalog_version", "lms_catalog", fmt.Sprintf("v%d", version), map[string]string{
+		"previousPublishedVersion": strconv.Itoa(state.PublishedVersion),
+		"newPublishedVersion":      strconv.Itoa(version),
+		"latestVersion":            strconv.Itoa(state.LatestVersion),
+		"reason":                   reason,
+	})
 	return nil
 }
 
@@ -3162,11 +3214,16 @@ func (s *PlatformService) hasLiveAttendanceAwardToday(userID, roomID string, now
 }
 
 func (s *PlatformService) audit(actorID, action, entity, entityID string) {
+	s.auditWithMeta(actorID, action, entity, entityID, nil)
+}
+
+func (s *PlatformService) auditWithMeta(actorID, action, entity, entityID string, meta map[string]string) {
 	s.repo.AddAuditLog(domain.AuditLog{
 		ActorID:   actorID,
 		Action:    action,
 		Entity:    entity,
 		EntityID:  entityID,
+		Meta:      cloneAuditMeta(meta),
 		CreatedAt: time.Now(),
 	})
 }

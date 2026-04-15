@@ -236,6 +236,22 @@ const proposalPayload = (item: ContentProposal): Record<string, unknown> | null 
   }
 };
 
+const auditDetail = (item: AuditLog) => {
+  if (item.action === "publish_content_catalog_version" || item.action === "rollback_content_catalog_version") {
+    const from = item.meta?.previousPublishedVersion || "-";
+    const to = item.meta?.newPublishedVersion || "-";
+    const reason = item.meta?.reason || "sin razon";
+    return `v${from} -> v${to} · ${reason}`;
+  }
+
+  if (item.action === "award_course_activity_xp") {
+    const xp = item.meta?.xpAwarded || "0";
+    return `XP otorgado: ${xp}`;
+  }
+
+  return "-";
+};
+
 const AdminDashboard = () => {
   const navigate = useNavigate();
 
@@ -285,6 +301,8 @@ const AdminDashboard = () => {
   const [catalogDiffLoading, setCatalogDiffLoading] = useState(false);
   const [catalogActionLoading, setCatalogActionLoading] = useState(false);
   const [catalogActionFeedback, setCatalogActionFeedback] = useState("");
+  const [catalogActionReason, setCatalogActionReason] = useState("");
+  const [catalogActionConfirm, setCatalogActionConfirm] = useState("");
   const [catalogComparison, setCatalogComparison] = useState<CatalogComparison | null>(null);
   const [selectedBaseVersion, setSelectedBaseVersion] = useState<number | null>(null);
   const [selectedTargetVersion, setSelectedTargetVersion] = useState<number | null>(null);
@@ -409,13 +427,31 @@ const AdminDashboard = () => {
   const applyCatalogVersionAction = useCallback(async (endpoint: "publish" | "rollback", version: number, successMessage: string) => {
     setCatalogDiffError("");
     setCatalogActionFeedback("");
+
+    const trimmedReason = catalogActionReason.trim();
+    if (trimmedReason.length < 12) {
+      setCatalogDiffError("Incluye una razon operativa de al menos 12 caracteres.");
+      return;
+    }
+
+    const requiredConfirm = endpoint === "publish" ? "PUBLICAR" : "ROLLBACK";
+    if (catalogActionConfirm.trim().toUpperCase() !== requiredConfirm) {
+      setCatalogDiffError(`Confirma la accion escribiendo exactamente ${requiredConfirm}.`);
+      return;
+    }
+
     setCatalogActionLoading(true);
     try {
       const response = await fetch(`${API_URL}/admin/content/catalog/${endpoint}`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ version }),
+        body: JSON.stringify({
+          version,
+          expectedPublishedVersion: catalogState?.publishedVersion || 0,
+          reason: trimmedReason,
+          confirm: requiredConfirm,
+        }),
       });
 
       if (!response.ok) {
@@ -425,11 +461,13 @@ const AdminDashboard = () => {
       }
 
       setCatalogActionFeedback(successMessage);
+      setCatalogActionReason("");
+      setCatalogActionConfirm("");
       await refreshAdminData();
     } finally {
       setCatalogActionLoading(false);
     }
-  }, [refreshAdminData]);
+  }, [catalogActionConfirm, catalogActionReason, catalogState?.publishedVersion, refreshAdminData]);
 
   const onPublishTargetVersion = async () => {
     if (!selectedTargetVersion) {
@@ -1033,6 +1071,19 @@ const AdminDashboard = () => {
                 </div>
                 <div className="sm:col-span-2 lg:col-span-2">
                   <p className="uppercase tracking-[0.12em] text-muted-foreground">Acciones de release</p>
+                  <textarea
+                    className="mt-2 w-full rounded-lg border border-border/35 bg-background/70 px-3 py-2 text-xs text-foreground"
+                    rows={2}
+                    placeholder="Razon operativa (ej. rollback por error en laboratorios de compiladores)"
+                    value={catalogActionReason}
+                    onChange={(event) => setCatalogActionReason(event.target.value)}
+                  />
+                  <input
+                    className="mt-2 w-full rounded-lg border border-border/35 bg-background/70 px-3 py-2 text-xs text-foreground"
+                    placeholder="Escribe PUBLICAR o ROLLBACK segun accion"
+                    value={catalogActionConfirm}
+                    onChange={(event) => setCatalogActionConfirm(event.target.value)}
+                  />
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -1373,6 +1424,7 @@ const AdminDashboard = () => {
                       <th className="px-3 py-2">Accion</th>
                       <th className="px-3 py-2">Entidad</th>
                       <th className="px-3 py-2">ID</th>
+                      <th className="px-3 py-2">Detalle</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1383,6 +1435,7 @@ const AdminDashboard = () => {
                         <td className="px-3 py-2 text-foreground">{log.action}</td>
                         <td className="px-3 py-2 text-muted-foreground">{log.entity}</td>
                         <td className="px-3 py-2 text-muted-foreground">{log.entityId || "-"}</td>
+                        <td className="px-3 py-2 text-muted-foreground">{auditDetail(log)}</td>
                       </tr>
                     ))}
                   </tbody>

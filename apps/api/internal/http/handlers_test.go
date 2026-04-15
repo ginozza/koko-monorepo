@@ -407,9 +407,14 @@ func TestAdminCatalogPublishRollbackLifecycle(t *testing.T) {
 		t.Fatalf("expected no removed courses, got %+v", comparison.RemovedCourseIDs)
 	}
 
-	publishResp := performRequest(fx.router, http.MethodPost, "/admin/content/catalog/publish", adminAuth, []byte(`{"version":2}`))
+	publishResp := performRequest(fx.router, http.MethodPost, "/admin/content/catalog/publish", adminAuth, []byte(`{"version":2,"expectedPublishedVersion":0,"reason":"Release estable para estudiantes","confirm":"PUBLICAR"}`))
 	if publishResp.Code != http.StatusOK {
 		t.Fatalf("expected 200 publishing catalog version, got %d", publishResp.Code)
+	}
+
+	stalePublishResp := performRequest(fx.router, http.MethodPost, "/admin/content/catalog/publish", adminAuth, []byte(`{"version":1,"expectedPublishedVersion":0,"reason":"Intento stale","confirm":"PUBLICAR"}`))
+	if stalePublishResp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on stale publish state, got %d", stalePublishResp.Code)
 	}
 
 	stateResp = performRequest(fx.router, http.MethodGet, "/admin/content/catalog/state", adminAuth, nil)
@@ -424,9 +429,14 @@ func TestAdminCatalogPublishRollbackLifecycle(t *testing.T) {
 		t.Fatalf("expected published version 2, got %d", publishedState.PublishedVersion)
 	}
 
-	rollbackResp := performRequest(fx.router, http.MethodPost, "/admin/content/catalog/rollback", adminAuth, []byte(`{"version":1}`))
+	rollbackResp := performRequest(fx.router, http.MethodPost, "/admin/content/catalog/rollback", adminAuth, []byte(`{"version":1,"expectedPublishedVersion":2,"reason":"Rollback por inconsistencia detectada","confirm":"ROLLBACK"}`))
 	if rollbackResp.Code != http.StatusOK {
 		t.Fatalf("expected 200 on rollback, got %d", rollbackResp.Code)
+	}
+
+	invalidConfirmRollbackResp := performRequest(fx.router, http.MethodPost, "/admin/content/catalog/rollback", adminAuth, []byte(`{"version":2,"expectedPublishedVersion":1,"reason":"Rollback invalido","confirm":"NOPE"}`))
+	if invalidConfirmRollbackResp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on invalid rollback confirm, got %d", invalidConfirmRollbackResp.Code)
 	}
 
 	stateResp = performRequest(fx.router, http.MethodGet, "/admin/content/catalog/state", adminAuth, nil)

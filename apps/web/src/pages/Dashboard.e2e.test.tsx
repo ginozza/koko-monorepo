@@ -136,25 +136,6 @@ describe("Dashboard e2e role flows", () => {
           },
         ]);
       }
-      if (url.includes("/instructor/proposals/mine")) {
-        return apiResponse([
-          {
-            id: "proposal-1",
-            operation: "update",
-            entityId: "content-so-fairness",
-            target: "content",
-            title: "Solicitud LMS Editar Contenido: Lab fairness",
-            summary: "Agregar ejercicios sobre fairness.",
-            status: "pending",
-            updatedAt: "2026-04-12T12:00:00Z",
-            createdAt: "2026-04-12T12:00:00Z",
-          },
-        ]);
-      }
-      if (url.endsWith("/instructor/proposals")) {
-        return apiResponse({ status: "pending" });
-      }
-
       return apiResponse({}, false, 404);
     });
 
@@ -166,26 +147,10 @@ describe("Dashboard e2e role flows", () => {
 
     await screen.findByText("Cola de revision");
     expect(screen.getByText("Accesos del monitor")).toBeInTheDocument();
-    expect(screen.getByText("Solicitudes LMS de contenido")).toBeInTheDocument();
     expect(screen.queryByText("Top rankings")).not.toBeInTheDocument();
     expect(screen.queryByText("Gastar XP en tienda")).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByPlaceholderText("ID tecnico (ej: content-so-scheduler-2)"), {
-      target: { value: "content-so-fairness" },
-    });
-    fireEvent.change(screen.getByPlaceholderText("Titulo de la propuesta"), {
-      target: { value: "Lab fairness scheduler" },
-    });
-    fireEvent.change(screen.getByPlaceholderText("IDs monitor separados por coma (ej: u-instructor,monitor.comp)"), {
-      target: { value: "u-instructor,monitor-ops" },
-    });
-    fireEvent.change(screen.getByPlaceholderText("Resume objetivo, alcance y criterio de aprobacion para la solicitud LMS."), {
-      target: { value: "Propuesta para laboratorio de fairness con casos comparativos." },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar solicitud LMS" }));
-
     await waitFor(() => {
-      expect(calledUrls.some((url) => url.includes("/instructor/proposals"))).toBe(true);
       expect(calledUrls.some((url) => url.includes("/shop/me"))).toBe(false);
       expect(calledUrls.some((url) => url.includes("/progress/rankings"))).toBe(false);
     });

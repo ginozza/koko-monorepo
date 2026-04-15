@@ -1187,13 +1187,20 @@ func (h *Handler) AdminPublishContentCatalogVersion(w http.ResponseWriter, r *ht
 	}
 
 	var req struct {
-		Version int `json:"version"`
+		Version                  int    `json:"version"`
+		ExpectedPublishedVersion int    `json:"expectedPublishedVersion"`
+		Reason                   string `json:"reason"`
+		Confirm                  string `json:"confirm"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
 	}
-	if err := h.service.PublishContentCatalogVersion(user.ID, req.Version); err != nil {
+	if strings.ToUpper(strings.TrimSpace(req.Confirm)) != "PUBLICAR" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "confirm must be PUBLICAR"})
+		return
+	}
+	if err := h.service.PublishContentCatalogVersion(user.ID, req.ExpectedPublishedVersion, req.Version, req.Reason); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -1208,13 +1215,20 @@ func (h *Handler) AdminRollbackContentCatalogVersion(w http.ResponseWriter, r *h
 	}
 
 	var req struct {
-		Version int `json:"version"`
+		Version                  int    `json:"version"`
+		ExpectedPublishedVersion int    `json:"expectedPublishedVersion"`
+		Reason                   string `json:"reason"`
+		Confirm                  string `json:"confirm"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
 	}
-	if err := h.service.RollbackContentCatalogVersion(user.ID, req.Version); err != nil {
+	if strings.ToUpper(strings.TrimSpace(req.Confirm)) != "ROLLBACK" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "confirm must be ROLLBACK"})
+		return
+	}
+	if err := h.service.RollbackContentCatalogVersion(user.ID, req.ExpectedPublishedVersion, req.Version, req.Reason); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
