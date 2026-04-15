@@ -274,6 +274,15 @@ ALTER COLUMN meta SET DEFAULT '{}'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_audit_logs_actor_created_at
 ON audit_logs(actor_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS lms_content_catalog (
+	id TEXT PRIMARY KEY,
+	payload JSONB NOT NULL,
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE lms_content_catalog ADD COLUMN IF NOT EXISTS payload JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE lms_content_catalog ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 `)
 	return err
 }
@@ -288,6 +297,10 @@ func (s *MemoryStore) hydrateOrSeedPersistence() error {
 
 	var userCount int
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&userCount); err != nil {
+		return err
+	}
+
+	if err := s.loadContentCatalogLocked(); err != nil {
 		return err
 	}
 
@@ -562,6 +575,24 @@ ORDER BY created_at DESC
 	return nil
 }
 
+func (s *MemoryStore) loadContentCatalogLocked() error {
+	if s.db == nil {
+		return nil
+	}
+
+	var payload string
+	if err := s.db.QueryRow(`SELECT payload::text FROM lms_content_catalog WHERE id = 'default'`).Scan(&payload); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			s.contentCatalog = nil
+			return nil
+		}
+		return err
+	}
+
+	s.contentCatalog = []byte(payload)
+	return nil
+}
+
 func (s *MemoryStore) persistCommunitySnapshotLocked() error {
 	for _, post := range s.posts {
 		if err := persistPostWithDB(s.db, post); err != nil {
@@ -805,6 +836,14 @@ func (s *MemoryStore) persistAuditLog(item domain.AuditLog) error {
 	return persistAuditWithDB(db, item)
 }
 
+func (s *MemoryStore) persistContentCatalog() error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	return persistContentCatalogWithDB(db, s.contentCatalog)
+}
+
 func (s *MemoryStore) persistUser(user domain.User) error {
 	db := s.db
 	if db == nil {
@@ -1019,6 +1058,20 @@ ON CONFLICT (id) DO UPDATE SET
 		user.EquippedIcon,
 		user.MentoringSessionsUsed,
 	)
+	return err
+}
+
+func persistContentCatalogWithDB(db *sql.DB, payload []byte) error {
+	if len(payload) == 0 {
+		payload = []byte("[]")
+	}
+	_, err := db.Exec(`
+INSERT INTO lms_content_catalog (id, payload, updated_at)
+VALUES ('default', $1::jsonb, NOW())
+ON CONFLICT (id) DO UPDATE SET
+	payload = EXCLUDED.payload,
+	updated_at = EXCLUDED.updated_at
+`, string(payload))
 	return err
 }
 

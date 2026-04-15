@@ -21,8 +21,6 @@ const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080"
   .replace("://localhost:", `://${window.location.hostname}:`)
   .replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
-const LMS_STORAGE_KEY = "bn_lms_courses_v2";
-
 type SessionUser = {
   id: string;
   name: string;
@@ -368,24 +366,35 @@ const seedFromCatalog = (): CourseDraft[] => courseCatalog.map((course) => ({
   })),
 }));
 
-const readStoredCourses = (): CourseDraft[] => {
+const readRemoteCourses = async (): Promise<CourseDraft[] | null> => {
   try {
-    const raw = window.localStorage.getItem(LMS_STORAGE_KEY);
-    if (!raw) {
-      return seedFromCatalog();
+    const response = await fetch(`${API_URL}/instructor/content/catalog`, {
+      method: "GET",
+      credentials: "include",
+    });
+
+    if (!response.ok) {
+      return null;
     }
-    const parsed = JSON.parse(raw) as CourseDraft[];
+
+    const parsed = (await response.json()) as CourseDraft[];
     if (!Array.isArray(parsed) || parsed.length === 0) {
-      return seedFromCatalog();
+      return [];
     }
+
     return normalizeStoredCourses(parsed);
   } catch {
-    return seedFromCatalog();
+    return null;
   }
 };
 
-const persistCourses = (courses: CourseDraft[]) => {
-  window.localStorage.setItem(LMS_STORAGE_KEY, JSON.stringify(courses));
+const persistCourses = async (courses: CourseDraft[]) => {
+  await fetch(`${API_URL}/instructor/content/catalog`, {
+    method: "PUT",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(courses),
+  });
 };
 
 const ContentManagement = () => {
@@ -412,6 +421,7 @@ const ContentManagement = () => {
 
   const [savingCourse, setSavingCourse] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [catalogReady, setCatalogReady] = useState(false);
   const [courseError, setCourseError] = useState("");
   const [courseSuccess, setCourseSuccess] = useState("");
 
@@ -443,8 +453,15 @@ const ContentManagement = () => {
 
         setAuthorized(true);
         setCoursesLoading(true);
-        const loaded = readStoredCourses();
-        setCourses(loaded);
+        const loaded = await readRemoteCourses();
+        if (loaded && loaded.length > 0) {
+          setCourses(loaded);
+        } else {
+          const seed = seedFromCatalog();
+          setCourses(seed);
+          void persistCourses(seed);
+        }
+        setCatalogReady(true);
       } catch {
         navigate("/login", { replace: true });
       } finally {
@@ -511,7 +528,9 @@ const ContentManagement = () => {
 
       const next = [...courses, created];
       setCourses(next);
-      persistCourses(next);
+      if (catalogReady) {
+        void persistCourses(next);
+      }
 
       setCourseSuccess(`Curso "${created.title}" creado.`);
       setNewCourse({ id: "", title: "", subtitle: "", domain: "compilers", tier: "base" });
@@ -527,7 +546,9 @@ const ContentManagement = () => {
     }
     const next = courses.filter((item) => item.id !== courseID);
     setCourses(next);
-    persistCourses(next);
+    if (catalogReady) {
+      void persistCourses(next);
+    }
     setCourseSuccess("Curso eliminado.");
   };
 
@@ -594,7 +615,9 @@ const ContentManagement = () => {
 
       const next = courses.map((item) => (item.id === normalized.id ? normalized : item));
       setCourses(next);
-      persistCourses(next);
+      if (catalogReady) {
+        void persistCourses(next);
+      }
       setCourseSuccess(`Cambios guardados en "${normalized.title}".`);
       setEditingCourse(null);
       setSelectedClassID("");

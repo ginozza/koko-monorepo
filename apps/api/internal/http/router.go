@@ -72,6 +72,8 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Get("/profiles/id/{id}", h.GetPublicProfileByID)
 
 	r.With(h.RequireAuth).Post("/content/{id}/submit", h.SubmitContent)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/content/catalog", h.GetContentCatalog)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Put("/instructor/content/catalog", h.ReplaceContentCatalog)
 	r.With(h.RequireAuth).Get("/live/rooms", h.ListActiveLiveRooms)
 	r.With(h.RequireAuth).Post("/telemetry/client-errors", h.ReportClientError)
 	r.With(h.RequireAuth).Post("/telemetry/access-attempts", h.ReportAccessAttempt)

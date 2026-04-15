@@ -26,6 +26,7 @@ type MemoryStore struct {
 	modules          map[string]domain.Module
 	lessons          map[string]domain.Lesson
 	contents         map[string]domain.ContentItem
+	contentCatalog   []byte
 	progress         map[string]domain.Progress
 	courseProgress   map[string]domain.CourseProgress
 	posts            map[string]domain.CommunityPost
@@ -72,6 +73,7 @@ func NewMemoryStore() *MemoryStore {
 		modules:          make(map[string]domain.Module),
 		lessons:          make(map[string]domain.Lesson),
 		contents:         make(map[string]domain.ContentItem),
+		contentCatalog:   nil,
 		progress:         make(map[string]domain.Progress),
 		courseProgress:   make(map[string]domain.CourseProgress),
 		posts:            make(map[string]domain.CommunityPost),
@@ -970,6 +972,28 @@ func (s *MemoryStore) DeleteContent(id string) bool {
 	}
 	delete(s.contents, id)
 	return true
+}
+
+func (s *MemoryStore) GetContentCatalog() ([]byte, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.contentCatalog) == 0 {
+		return nil, false
+	}
+	return append([]byte(nil), s.contentCatalog...), true
+}
+
+func (s *MemoryStore) ReplaceContentCatalog(payload []byte) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(payload) == 0 {
+		s.contentCatalog = nil
+		return
+	}
+	s.contentCatalog = append([]byte(nil), payload...)
+	if err := s.persistContentCatalog(); err != nil {
+		logPersistenceError("replace_content_catalog", err)
+	}
 }
 
 func (s *MemoryStore) GetProgress(userID string) domain.Progress {

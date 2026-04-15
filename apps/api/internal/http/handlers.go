@@ -3,6 +3,7 @@ package http
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/mail"
 	"os"
@@ -1126,6 +1127,40 @@ func (h *Handler) AdminUpsertContent(w http.ResponseWriter, r *http.Request) {
 	}
 	h.service.UpsertContent(user.ID, item)
 	writeJSON(w, http.StatusCreated, map[string]string{"status": "ok"})
+}
+
+func (h *Handler) GetContentCatalog(w http.ResponseWriter, _ *http.Request) {
+	catalog, ok := h.service.GetContentCatalog()
+	if !ok || len(catalog) == 0 {
+		writeJSON(w, http.StatusOK, []interface{}{})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(catalog)
+}
+
+func (h *Handler) ReplaceContentCatalog(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+	if err != nil || len(strings.TrimSpace(string(body))) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	var parsed []json.RawMessage
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	if err := h.service.ReplaceContentCatalog(user.ID, body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (h *Handler) AdminUpdateXPConfig(w http.ResponseWriter, r *http.Request) {

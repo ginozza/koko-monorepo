@@ -2393,6 +2393,19 @@ func (s *PlatformService) UpsertContent(actorID string, item domain.ContentItem)
 	s.audit(actorID, "upsert_content", "content", item.ID)
 }
 
+func (s *PlatformService) GetContentCatalog() ([]byte, bool) {
+	return s.repo.GetContentCatalog()
+}
+
+func (s *PlatformService) ReplaceContentCatalog(actorID string, payload []byte) error {
+	if len(payload) == 0 {
+		return errors.New("invalid payload")
+	}
+	s.repo.ReplaceContentCatalog(payload)
+	s.audit(actorID, "replace_content_catalog", "lms_catalog", "default")
+	return nil
+}
+
 func (s *PlatformService) UpdateXPConfig(actorID string, cfg domain.XPConfig) {
 	s.repo.SetXPConfig(cfg)
 	s.audit(actorID, "update_xp_config", "xp_config", "global")
