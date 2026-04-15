@@ -1163,6 +1163,39 @@ func (h *Handler) ReplaceContentCatalog(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+func (h *Handler) AdminListContentCatalogVersions(w http.ResponseWriter, r *http.Request) {
+	limit := 20
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err == nil && parsed > 0 {
+			limit = parsed
+		}
+	}
+
+	writeJSON(w, http.StatusOK, h.service.ListContentCatalogVersions(limit))
+}
+
+func (h *Handler) AdminCompareContentCatalogVersions(w http.ResponseWriter, r *http.Request) {
+	baseVersion, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("base")))
+	if err != nil || baseVersion <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid base version"})
+		return
+	}
+	targetVersion, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("target")))
+	if err != nil || targetVersion <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid target version"})
+		return
+	}
+
+	comparison, cmpErr := h.service.CompareContentCatalogVersions(baseVersion, targetVersion)
+	if cmpErr != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": cmpErr.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, comparison)
+}
+
 func (h *Handler) AdminUpdateXPConfig(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 	var cfg domain.XPConfig

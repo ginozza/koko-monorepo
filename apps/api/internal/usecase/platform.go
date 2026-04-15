@@ -146,6 +146,22 @@ type SubmissionReport struct {
 	} `json:"quota"`
 }
 
+type ContentCatalogSnapshot struct {
+	CourseCount   int `json:"courseCount"`
+	ClassCount    int `json:"classCount"`
+	ActivityCount int `json:"activityCount"`
+}
+
+type ContentCatalogComparison struct {
+	BaseVersion       int                    `json:"baseVersion"`
+	TargetVersion     int                    `json:"targetVersion"`
+	Base              ContentCatalogSnapshot `json:"base"`
+	Target            ContentCatalogSnapshot `json:"target"`
+	AddedCourseIDs    []string               `json:"addedCourseIds"`
+	RemovedCourseIDs  []string               `json:"removedCourseIds"`
+	ModifiedCourseIDs []string               `json:"modifiedCourseIds"`
+}
+
 type CourseProgressUpsertRequest struct {
 	ClassIndex     int            `json:"classIndex"`
 	PageIndex      int            `json:"pageIndex"`
@@ -2402,8 +2418,105 @@ func (s *PlatformService) ReplaceContentCatalog(actorID string, payload []byte) 
 		return errors.New("invalid payload")
 	}
 	s.repo.ReplaceContentCatalog(payload)
+	s.repo.AppendContentCatalogVersion(actorID, payload)
 	s.audit(actorID, "replace_content_catalog", "lms_catalog", "default")
 	return nil
+}
+
+func (s *PlatformService) ListContentCatalogVersions(limit int) []domain.ContentCatalogVersion {
+	return s.repo.ListContentCatalogVersions(limit)
+}
+
+func (s *PlatformService) CompareContentCatalogVersions(baseVersion, targetVersion int) (ContentCatalogComparison, error) {
+	if baseVersion <= 0 || targetVersion <= 0 {
+		return ContentCatalogComparison{}, errors.New("invalid version")
+	}
+
+	base, ok := s.repo.GetContentCatalogVersion(baseVersion)
+	if !ok {
+		return ContentCatalogComparison{}, errors.New("base version not found")
+	}
+	target, ok := s.repo.GetContentCatalogVersion(targetVersion)
+	if !ok {
+		return ContentCatalogComparison{}, errors.New("target version not found")
+	}
+
+	baseSnap, baseByCourse := parseContentCatalogSnapshot(base.Payload)
+	targetSnap, targetByCourse := parseContentCatalogSnapshot(target.Payload)
+
+	added := []string{}
+	removed := []string{}
+	modified := []string{}
+
+	for id, targetHash := range targetByCourse {
+		baseHash, exists := baseByCourse[id]
+		if !exists {
+			added = append(added, id)
+			continue
+		}
+		if baseHash != targetHash {
+			modified = append(modified, id)
+		}
+	}
+
+	for id := range baseByCourse {
+		if _, exists := targetByCourse[id]; !exists {
+			removed = append(removed, id)
+		}
+	}
+
+	sort.Strings(added)
+	sort.Strings(removed)
+	sort.Strings(modified)
+
+	return ContentCatalogComparison{
+		BaseVersion:       baseVersion,
+		TargetVersion:     targetVersion,
+		Base:              baseSnap,
+		Target:            targetSnap,
+		AddedCourseIDs:    added,
+		RemovedCourseIDs:  removed,
+		ModifiedCourseIDs: modified,
+	}, nil
+}
+
+func parseContentCatalogSnapshot(raw []byte) (ContentCatalogSnapshot, map[string]string) {
+	if len(raw) == 0 {
+		return ContentCatalogSnapshot{}, map[string]string{}
+	}
+
+	var courses []map[string]interface{}
+	if err := json.Unmarshal(raw, &courses); err != nil {
+		return ContentCatalogSnapshot{}, map[string]string{}
+	}
+
+	snapshot := ContentCatalogSnapshot{CourseCount: len(courses)}
+	fingerprints := make(map[string]string, len(courses))
+
+	for _, course := range courses {
+		id, _ := course["id"].(string)
+		classesRaw, _ := course["classes"].([]interface{})
+		snapshot.ClassCount += len(classesRaw)
+
+		for _, classItem := range classesRaw {
+			classMap, ok := classItem.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			activitiesRaw, _ := classMap["activities"].([]interface{})
+			snapshot.ActivityCount += len(activitiesRaw)
+		}
+
+		serialized, err := json.Marshal(course)
+		if err != nil || id == "" {
+			continue
+		}
+		hash := fnv.New64a()
+		_, _ = hash.Write(serialized)
+		fingerprints[id] = fmt.Sprintf("%x", hash.Sum64())
+	}
+
+	return snapshot, fingerprints
 }
 
 func (s *PlatformService) UpdateXPConfig(actorID string, cfg domain.XPConfig) {

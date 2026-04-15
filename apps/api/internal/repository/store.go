@@ -15,32 +15,34 @@ import (
 )
 
 type MemoryStore struct {
-	mu               sync.RWMutex
-	db               *sql.DB
-	users            map[string]domain.User
-	usersByEmail     map[string]string
-	usersByUsername  map[string]string
-	passwordResets   map[string]passwordResetRecord
-	learningPaths    map[string]domain.LearningPath
-	guidedCourses    map[string]domain.GuidedCourse
-	modules          map[string]domain.Module
-	lessons          map[string]domain.Lesson
-	contents         map[string]domain.ContentItem
-	contentCatalog   []byte
-	progress         map[string]domain.Progress
-	courseProgress   map[string]domain.CourseProgress
-	posts            map[string]domain.CommunityPost
-	replies          map[string][]domain.CommunityReply
-	reports          []domain.CommunityReport
-	shopCatalog      []domain.ShopItem
-	liveParticipants map[string]map[string]domain.LiveParticipant
-	liveMessages     map[string][]domain.LiveMessage
-	auditLogs        []domain.AuditLog
-	payments         []domain.PaymentEvent
-	xpConfig         domain.XPConfig
-	proposals        map[string]domain.ContentProposal
-	authRateLimit    domain.AuthRateLimitConfig
-	executionEvents  map[string][]time.Time
+	mu                        sync.RWMutex
+	db                        *sql.DB
+	users                     map[string]domain.User
+	usersByEmail              map[string]string
+	usersByUsername           map[string]string
+	passwordResets            map[string]passwordResetRecord
+	learningPaths             map[string]domain.LearningPath
+	guidedCourses             map[string]domain.GuidedCourse
+	modules                   map[string]domain.Module
+	lessons                   map[string]domain.Lesson
+	contents                  map[string]domain.ContentItem
+	contentCatalog            []byte
+	contentCatalogVersions    []domain.ContentCatalogVersion
+	nextContentCatalogVersion int
+	progress                  map[string]domain.Progress
+	courseProgress            map[string]domain.CourseProgress
+	posts                     map[string]domain.CommunityPost
+	replies                   map[string][]domain.CommunityReply
+	reports                   []domain.CommunityReport
+	shopCatalog               []domain.ShopItem
+	liveParticipants          map[string]map[string]domain.LiveParticipant
+	liveMessages              map[string][]domain.LiveMessage
+	auditLogs                 []domain.AuditLog
+	payments                  []domain.PaymentEvent
+	xpConfig                  domain.XPConfig
+	proposals                 map[string]domain.ContentProposal
+	authRateLimit             domain.AuthRateLimitConfig
+	executionEvents           map[string][]time.Time
 }
 
 type passwordResetRecord struct {
@@ -64,27 +66,29 @@ func seedCredential(emailEnvKey, passwordEnvKey, fallbackEmail string) (string, 
 
 func NewMemoryStore() *MemoryStore {
 	s := &MemoryStore{
-		users:            make(map[string]domain.User),
-		usersByEmail:     make(map[string]string),
-		usersByUsername:  make(map[string]string),
-		passwordResets:   make(map[string]passwordResetRecord),
-		learningPaths:    make(map[string]domain.LearningPath),
-		guidedCourses:    make(map[string]domain.GuidedCourse),
-		modules:          make(map[string]domain.Module),
-		lessons:          make(map[string]domain.Lesson),
-		contents:         make(map[string]domain.ContentItem),
-		contentCatalog:   nil,
-		progress:         make(map[string]domain.Progress),
-		courseProgress:   make(map[string]domain.CourseProgress),
-		posts:            make(map[string]domain.CommunityPost),
-		replies:          make(map[string][]domain.CommunityReply),
-		reports:          []domain.CommunityReport{},
-		liveParticipants: make(map[string]map[string]domain.LiveParticipant),
-		liveMessages:     make(map[string][]domain.LiveMessage),
-		auditLogs:        []domain.AuditLog{},
-		payments:         []domain.PaymentEvent{},
-		proposals:        make(map[string]domain.ContentProposal),
-		executionEvents:  make(map[string][]time.Time),
+		users:                     make(map[string]domain.User),
+		usersByEmail:              make(map[string]string),
+		usersByUsername:           make(map[string]string),
+		passwordResets:            make(map[string]passwordResetRecord),
+		learningPaths:             make(map[string]domain.LearningPath),
+		guidedCourses:             make(map[string]domain.GuidedCourse),
+		modules:                   make(map[string]domain.Module),
+		lessons:                   make(map[string]domain.Lesson),
+		contents:                  make(map[string]domain.ContentItem),
+		contentCatalog:            nil,
+		contentCatalogVersions:    []domain.ContentCatalogVersion{},
+		nextContentCatalogVersion: 1,
+		progress:                  make(map[string]domain.Progress),
+		courseProgress:            make(map[string]domain.CourseProgress),
+		posts:                     make(map[string]domain.CommunityPost),
+		replies:                   make(map[string][]domain.CommunityReply),
+		reports:                   []domain.CommunityReport{},
+		liveParticipants:          make(map[string]map[string]domain.LiveParticipant),
+		liveMessages:              make(map[string][]domain.LiveMessage),
+		auditLogs:                 []domain.AuditLog{},
+		payments:                  []domain.PaymentEvent{},
+		proposals:                 make(map[string]domain.ContentProposal),
+		executionEvents:           make(map[string][]time.Time),
 	}
 	s.seed()
 	return s
@@ -994,6 +998,65 @@ func (s *MemoryStore) ReplaceContentCatalog(payload []byte) {
 	if err := s.persistContentCatalog(); err != nil {
 		logPersistenceError("replace_content_catalog", err)
 	}
+}
+
+func (s *MemoryStore) AppendContentCatalogVersion(actorID string, payload []byte) domain.ContentCatalogVersion {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	item := domain.ContentCatalogVersion{
+		Version:   s.nextContentCatalogVersion,
+		ActorID:   strings.TrimSpace(actorID),
+		CreatedAt: time.Now(),
+		Payload:   append([]byte(nil), payload...),
+	}
+	s.nextContentCatalogVersion++
+	s.contentCatalogVersions = append([]domain.ContentCatalogVersion{item}, s.contentCatalogVersions...)
+
+	if err := s.persistContentCatalogVersion(item); err != nil {
+		logPersistenceError("append_content_catalog_version", err)
+	}
+
+	return item
+}
+
+func (s *MemoryStore) ListContentCatalogVersions(limit int) []domain.ContentCatalogVersion {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	if limit <= 0 {
+		limit = 20
+	}
+	if len(s.contentCatalogVersions) == 0 {
+		return []domain.ContentCatalogVersion{}
+	}
+	if limit > len(s.contentCatalogVersions) {
+		limit = len(s.contentCatalogVersions)
+	}
+
+	items := make([]domain.ContentCatalogVersion, 0, limit)
+	for _, item := range s.contentCatalogVersions[:limit] {
+		items = append(items, domain.ContentCatalogVersion{
+			Version:   item.Version,
+			ActorID:   item.ActorID,
+			CreatedAt: item.CreatedAt,
+		})
+	}
+
+	return items
+}
+
+func (s *MemoryStore) GetContentCatalogVersion(version int) (domain.ContentCatalogVersion, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, item := range s.contentCatalogVersions {
+		if item.Version == version {
+			copyItem := item
+			copyItem.Payload = append([]byte(nil), item.Payload...)
+			return copyItem, true
+		}
+	}
+	return domain.ContentCatalogVersion{}, false
 }
 
 func (s *MemoryStore) GetProgress(userID string) domain.Progress {

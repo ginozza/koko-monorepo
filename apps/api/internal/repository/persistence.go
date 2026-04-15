@@ -283,6 +283,20 @@ CREATE TABLE IF NOT EXISTS lms_content_catalog (
 
 ALTER TABLE lms_content_catalog ADD COLUMN IF NOT EXISTS payload JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE lms_content_catalog ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE TABLE IF NOT EXISTS lms_content_catalog_versions (
+	version INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+	actor_id TEXT NOT NULL,
+	payload JSONB NOT NULL,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE lms_content_catalog_versions ADD COLUMN IF NOT EXISTS actor_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE lms_content_catalog_versions ADD COLUMN IF NOT EXISTS payload JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE lms_content_catalog_versions ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE INDEX IF NOT EXISTS idx_lms_content_catalog_versions_created_at
+ON lms_content_catalog_versions(created_at DESC);
 `)
 	return err
 }
@@ -301,6 +315,9 @@ func (s *MemoryStore) hydrateOrSeedPersistence() error {
 	}
 
 	if err := s.loadContentCatalogLocked(); err != nil {
+		return err
+	}
+	if err := s.loadContentCatalogVersionsLocked(); err != nil {
 		return err
 	}
 
@@ -593,6 +610,48 @@ func (s *MemoryStore) loadContentCatalogLocked() error {
 	return nil
 }
 
+func (s *MemoryStore) loadContentCatalogVersionsLocked() error {
+	if s.db == nil {
+		return nil
+	}
+
+	rows, err := s.db.Query(`
+SELECT version, actor_id, payload::text, created_at
+FROM lms_content_catalog_versions
+ORDER BY version DESC
+LIMIT 200
+`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	items := []domain.ContentCatalogVersion{}
+	maxVersion := 0
+	for rows.Next() {
+		var item domain.ContentCatalogVersion
+		var payloadText string
+		if err := rows.Scan(&item.Version, &item.ActorID, &payloadText, &item.CreatedAt); err != nil {
+			return err
+		}
+		item.Payload = []byte(payloadText)
+		if item.Version > maxVersion {
+			maxVersion = item.Version
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	s.contentCatalogVersions = items
+	if maxVersion > 0 {
+		s.nextContentCatalogVersion = maxVersion + 1
+	}
+
+	return nil
+}
+
 func (s *MemoryStore) persistCommunitySnapshotLocked() error {
 	for _, post := range s.posts {
 		if err := persistPostWithDB(s.db, post); err != nil {
@@ -844,6 +903,21 @@ func (s *MemoryStore) persistContentCatalog() error {
 	return persistContentCatalogWithDB(db, s.contentCatalog)
 }
 
+func (s *MemoryStore) persistContentCatalogVersion(item domain.ContentCatalogVersion) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	version, err := persistContentCatalogVersionWithDB(db, item)
+	if err != nil {
+		return err
+	}
+	if item.Version <= 0 || version > item.Version {
+		item.Version = version
+	}
+	return nil
+}
+
 func (s *MemoryStore) persistUser(user domain.User) error {
 	db := s.db
 	if db == nil {
@@ -1073,6 +1147,21 @@ ON CONFLICT (id) DO UPDATE SET
 	updated_at = EXCLUDED.updated_at
 `, string(payload))
 	return err
+}
+
+func persistContentCatalogVersionWithDB(db *sql.DB, item domain.ContentCatalogVersion) (int, error) {
+	if len(item.Payload) == 0 {
+		item.Payload = []byte("[]")
+	}
+
+	var version int
+	err := db.QueryRow(`
+INSERT INTO lms_content_catalog_versions (actor_id, payload, created_at)
+VALUES ($1, $2::jsonb, $3)
+RETURNING version
+`, item.ActorID, string(item.Payload), item.CreatedAt).Scan(&version)
+
+	return version, err
 }
 
 func decodeJSONStringArray(raw []byte) []string {

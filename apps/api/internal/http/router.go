@@ -108,6 +108,8 @@ func (h *Handler) Router() http.Handler {
 		r.Get("/metrics", h.AdminMetrics)
 		r.Post("/moderation/posts/{id}/hide", h.AdminModerateHidePost)
 		r.Get("/audit-logs", h.AdminAuditLogs)
+		r.Get("/content/catalog/versions", h.AdminListContentCatalogVersions)
+		r.Get("/content/catalog/compare", h.AdminCompareContentCatalogVersions)
 		r.Get("/proposals", h.AdminListProposals)
 		r.Post("/proposals/{id}/approve", h.AdminApproveProposal)
 		r.Post("/proposals/{id}/reject", h.AdminRejectProposal)

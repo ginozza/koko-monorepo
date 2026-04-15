@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 type Role string
 
@@ -351,4 +354,11 @@ type SubmissionResult struct {
 	Score     int    `json:"score"`
 	XPAwarded int    `json:"xpAwarded"`
 	Feedback  string `json:"feedback"`
+}
+
+type ContentCatalogVersion struct {
+	Version   int             `json:"version"`
+	ActorID   string          `json:"actorId"`
+	CreatedAt time.Time       `json:"createdAt"`
+	Payload   json.RawMessage `json:"payload,omitempty"`
 }

@@ -128,6 +128,22 @@ type AuthRateLimitConfig = {
   maxEvents: number;
 };
 
+type CatalogVersion = {
+  version: number;
+  actorId: string;
+  createdAt: string;
+};
+
+type CatalogComparison = {
+  baseVersion: number;
+  targetVersion: number;
+  base: { courseCount: number; classCount: number; activityCount: number };
+  target: { courseCount: number; classCount: number; activityCount: number };
+  addedCourseIds: string[];
+  removedCourseIds: string[];
+  modifiedCourseIds: string[];
+};
+
 const formatDate = (value: string) => new Date(value).toLocaleString("es-CO");
 
 const formatCOP = (value: number) =>
@@ -229,6 +245,7 @@ const AdminDashboard = () => {
   const [reviewQueue, setReviewQueue] = useState<ReviewTicket[]>([]);
   const [reportHistory, setReportHistory] = useState<ReportHistoryItem[]>([]);
   const [proposals, setProposals] = useState<ContentProposal[]>([]);
+  const [catalogVersions, setCatalogVersions] = useState<CatalogVersion[]>([]);
   const [monitors, setMonitors] = useState<AdminUser[]>([]);
   const [monitorMetrics, setMonitorMetrics] = useState<MonitorPerformance[]>([]);
   const [authRateLimit, setAuthRateLimit] = useState<AuthRateLimitConfig>({
@@ -258,6 +275,11 @@ const AdminDashboard = () => {
   const [expandedProposalByID, setExpandedProposalByID] = useState<Record<string, boolean>>({});
   const [proposalStatusFilter, setProposalStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("pending");
   const [proposalError, setProposalError] = useState("");
+  const [catalogDiffError, setCatalogDiffError] = useState("");
+  const [catalogDiffLoading, setCatalogDiffLoading] = useState(false);
+  const [catalogComparison, setCatalogComparison] = useState<CatalogComparison | null>(null);
+  const [selectedBaseVersion, setSelectedBaseVersion] = useState<number | null>(null);
+  const [selectedTargetVersion, setSelectedTargetVersion] = useState<number | null>(null);
   const [rateLimitSaving, setRateLimitSaving] = useState(false);
   const [rateLimitFeedback, setRateLimitFeedback] = useState("");
 
@@ -274,6 +296,7 @@ const AdminDashboard = () => {
         queueResponse,
         historyResponse,
         proposalsResponse,
+        catalogVersionsResponse,
         rateLimitResponse,
       ] = await Promise.all([
         fetch(`${API_URL}/admin/metrics`, { method: "GET", credentials: "include" }),
@@ -285,6 +308,7 @@ const AdminDashboard = () => {
         fetch(`${API_URL}/instructor/reviews?page=1&pageSize=8`, { method: "GET", credentials: "include" }),
         fetch(`${API_URL}/instructor/reports/history?status=all&days=30&page=1&pageSize=8`, { method: "GET", credentials: "include" }),
         fetch(`${API_URL}/admin/proposals?status=all`, { method: "GET", credentials: "include" }),
+        fetch(`${API_URL}/admin/content/catalog/versions?limit=30`, { method: "GET", credentials: "include" }),
         fetch(`${API_URL}/admin/rate-limit/auth`, { method: "GET", credentials: "include" }),
       ]);
 
@@ -315,6 +339,9 @@ const AdminDashboard = () => {
       if (proposalsResponse.ok) {
         setProposals(((await proposalsResponse.json()) as ContentProposal[]) || []);
       }
+      if (catalogVersionsResponse.ok) {
+        setCatalogVersions(((await catalogVersionsResponse.json()) as CatalogVersion[]) || []);
+      }
       if (rateLimitResponse.ok) {
         setAuthRateLimit((await rateLimitResponse.json()) as AuthRateLimitConfig);
       }
@@ -322,6 +349,49 @@ const AdminDashboard = () => {
       setRefreshing(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (catalogVersions.length === 0) {
+      setSelectedBaseVersion(null);
+      setSelectedTargetVersion(null);
+      setCatalogComparison(null);
+      return;
+    }
+
+    if (!selectedTargetVersion) {
+      setSelectedTargetVersion(catalogVersions[0].version);
+    }
+
+    if (!selectedBaseVersion) {
+      const fallback = catalogVersions[1]?.version || catalogVersions[0].version;
+      setSelectedBaseVersion(fallback);
+    }
+  }, [catalogVersions, selectedBaseVersion, selectedTargetVersion]);
+
+  const loadCatalogComparison = useCallback(async () => {
+    if (!selectedBaseVersion || !selectedTargetVersion) {
+      return;
+    }
+
+    setCatalogDiffError("");
+    setCatalogDiffLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/admin/content/catalog/compare?base=${selectedBaseVersion}&target=${selectedTargetVersion}`, {
+        method: "GET",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: string };
+        setCatalogDiffError(payload.error || "No fue posible comparar versiones del catalogo.");
+        return;
+      }
+
+      setCatalogComparison((await response.json()) as CatalogComparison);
+    } finally {
+      setCatalogDiffLoading(false);
+    }
+  }, [selectedBaseVersion, selectedTargetVersion]);
 
   useEffect(() => {
     setMonitorHoursByID((current) => {
@@ -889,6 +959,99 @@ const AdminDashboard = () => {
                   </tbody>
                 </table>
               </div>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+              <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
+                <Database className="h-5 w-5 text-primary" /> Versionado del catalogo LMS
+              </h2>
+              {catalogDiffError ? <p className="mb-3 text-sm text-destructive">{catalogDiffError}</p> : null}
+
+              <div className="grid gap-3 md:grid-cols-3">
+                <div>
+                  <label className="block text-xs uppercase tracking-[0.12em] text-muted-foreground">Version base</label>
+                  <select
+                    className="mt-1 w-full rounded-lg border border-border/35 bg-background/70 px-3 py-2 text-sm text-foreground"
+                    value={selectedBaseVersion || ""}
+                    onChange={(event) => setSelectedBaseVersion(Number(event.target.value) || null)}
+                  >
+                    {catalogVersions.map((item) => (
+                      <option key={`base-${item.version}`} value={item.version}>
+                        v{item.version} - {item.actorId || "sistema"} - {formatDate(item.createdAt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs uppercase tracking-[0.12em] text-muted-foreground">Version objetivo</label>
+                  <select
+                    className="mt-1 w-full rounded-lg border border-border/35 bg-background/70 px-3 py-2 text-sm text-foreground"
+                    value={selectedTargetVersion || ""}
+                    onChange={(event) => setSelectedTargetVersion(Number(event.target.value) || null)}
+                  >
+                    {catalogVersions.map((item) => (
+                      <option key={`target-${item.version}`} value={item.version}>
+                        v{item.version} - {item.actorId || "sistema"} - {formatDate(item.createdAt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex items-end">
+                  <Button type="button" onClick={() => void loadCatalogComparison()} disabled={catalogDiffLoading || !selectedBaseVersion || !selectedTargetVersion}>
+                    {catalogDiffLoading ? "Comparando..." : "Comparar versiones"}
+                  </Button>
+                </div>
+              </div>
+
+              {catalogComparison ? (
+                <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  <div className="rounded-xl border border-border/25 bg-background/45 p-3">
+                    <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">Cursos</p>
+                    <p className="mt-1 text-lg font-semibold text-foreground">{catalogComparison.base.courseCount} {"->"} {catalogComparison.target.courseCount}</p>
+                  </div>
+                  <div className="rounded-xl border border-border/25 bg-background/45 p-3">
+                    <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">Clases</p>
+                    <p className="mt-1 text-lg font-semibold text-foreground">{catalogComparison.base.classCount} {"->"} {catalogComparison.target.classCount}</p>
+                  </div>
+                  <div className="rounded-xl border border-border/25 bg-background/45 p-3">
+                    <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">Actividades</p>
+                    <p className="mt-1 text-lg font-semibold text-foreground">{catalogComparison.base.activityCount} {"->"} {catalogComparison.target.activityCount}</p>
+                  </div>
+                  <div className="rounded-xl border border-border/25 bg-background/45 p-3">
+                    <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">Cambios en cursos</p>
+                    <p className="mt-1 text-lg font-semibold text-foreground">{catalogComparison.addedCourseIds.length + catalogComparison.removedCourseIds.length + catalogComparison.modifiedCourseIds.length}</p>
+                  </div>
+
+                  <div className="rounded-xl border border-border/25 bg-background/45 p-3">
+                    <p className="mb-2 text-xs uppercase tracking-[0.12em] text-emerald-300">Agregados</p>
+                    {catalogComparison.addedCourseIds.length === 0 ? <p className="text-xs text-muted-foreground">Sin cursos agregados.</p> : (
+                      <div className="space-y-1">
+                        {catalogComparison.addedCourseIds.map((id) => <p key={`added-${id}`} className="text-xs text-foreground">{id}</p>)}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-border/25 bg-background/45 p-3">
+                    <p className="mb-2 text-xs uppercase tracking-[0.12em] text-amber-300">Modificados</p>
+                    {catalogComparison.modifiedCourseIds.length === 0 ? <p className="text-xs text-muted-foreground">Sin cursos modificados.</p> : (
+                      <div className="space-y-1">
+                        {catalogComparison.modifiedCourseIds.map((id) => <p key={`mod-${id}`} className="text-xs text-foreground">{id}</p>)}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-border/25 bg-background/45 p-3">
+                    <p className="mb-2 text-xs uppercase tracking-[0.12em] text-destructive">Eliminados</p>
+                    {catalogComparison.removedCourseIds.length === 0 ? <p className="text-xs text-muted-foreground">Sin cursos eliminados.</p> : (
+                      <div className="space-y-1">
+                        {catalogComparison.removedCourseIds.map((id) => <p key={`removed-${id}`} className="text-xs text-foreground">{id}</p>)}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <p className="mt-4 text-sm text-muted-foreground">Selecciona dos versiones y presiona comparar para ver el diff del catalogo.</p>
+              )}
             </article>
 
             <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-7">
