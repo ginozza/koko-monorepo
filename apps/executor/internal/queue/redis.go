@@ -12,6 +12,7 @@ import (
 type Job struct {
 	ID             string `json:"id"`
 	Language       string `json:"language"`
+	RuntimeProfile string `json:"runtimeProfile,omitempty"`
 	Code           string `json:"code"`
 	Stdin          string `json:"stdin"`
 	TimeoutSeconds int    `json:"timeoutSeconds"`

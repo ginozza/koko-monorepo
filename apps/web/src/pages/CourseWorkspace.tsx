@@ -213,6 +213,7 @@ const CourseWorkspace = () => {
     activityID: string;
     contentID?: string;
     language: string;
+    runtimeProfile?: string;
     code: string;
   }) => {
     if (!params.contentID) {
@@ -227,6 +228,7 @@ const CourseWorkspace = () => {
       },
       body: JSON.stringify({
         language: params.language,
+        runtimeProfile: params.runtimeProfile,
         code: params.code,
         stdin: "",
         timeoutSeconds: 6,

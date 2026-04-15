@@ -26,6 +26,15 @@ const (
 	ContentLab      ContentType = "lab"
 )
 
+type RuntimeProfile string
+
+const (
+	RuntimeProfileMinimal   RuntimeProfile = "minimal"
+	RuntimeProfilePosix     RuntimeProfile = "posix"
+	RuntimeProfileLibraries RuntimeProfile = "libs"
+	RuntimeProfilePosixLibs RuntimeProfile = "posix-libs"
+)
+
 type User struct {
 	ID                    string         `json:"id"`
 	Name                  string         `json:"name"`
@@ -140,17 +149,20 @@ type TestCase struct {
 }
 
 type ContentItem struct {
-	ID                      string      `json:"id"`
-	LessonID                string      `json:"lessonId"`
-	Type                    ContentType `json:"type"`
-	Title                   string      `json:"title"`
-	Statement               string      `json:"statement"`
-	Language                string      `json:"language"`
-	MonitorIDs              []string    `json:"monitorIds"`
-	TestCases               []TestCase  `json:"testCases"`
-	XPReward                int         `json:"xpReward"`
-	ExecutionTimeoutSeconds int         `json:"executionTimeoutSeconds,omitempty"`
-	ConsumesExecutionQuota  bool        `json:"consumesExecutionQuota,omitempty"`
+	ID                      string         `json:"id"`
+	LessonID                string         `json:"lessonId"`
+	Type                    ContentType    `json:"type"`
+	Title                   string         `json:"title"`
+	Statement               string         `json:"statement"`
+	Language                string         `json:"language"`
+	RuntimeProfile          RuntimeProfile `json:"runtimeProfile,omitempty"`
+	RequiresPosix           bool           `json:"requiresPosix,omitempty"`
+	RequiresLibraries       bool           `json:"requiresLibraries,omitempty"`
+	MonitorIDs              []string       `json:"monitorIds"`
+	TestCases               []TestCase     `json:"testCases"`
+	XPReward                int            `json:"xpReward"`
+	ExecutionTimeoutSeconds int            `json:"executionTimeoutSeconds,omitempty"`
+	ConsumesExecutionQuota  bool           `json:"consumesExecutionQuota,omitempty"`
 }
 
 type Progress struct {

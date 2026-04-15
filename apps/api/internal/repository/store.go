@@ -537,6 +537,19 @@ func (s *MemoryStore) seed() {
 	}
 
 	for _, c := range content {
+		if c.RuntimeProfile == "" {
+			switch strings.ToLower(strings.TrimSpace(c.Language)) {
+			case "c":
+				c.RuntimeProfile = domain.RuntimeProfilePosix
+				c.RequiresPosix = true
+			case "cpp", "c++", "rust":
+				c.RuntimeProfile = domain.RuntimeProfilePosixLibs
+				c.RequiresPosix = true
+				c.RequiresLibraries = true
+			default:
+				c.RuntimeProfile = domain.RuntimeProfileMinimal
+			}
+		}
 		if len(c.MonitorIDs) == 0 {
 			c.MonitorIDs = []string{"u-instructor"}
 		}

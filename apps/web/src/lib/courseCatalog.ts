@@ -18,6 +18,9 @@ export type CourseActivity =
       title: string;
       prompt: string;
       language: string;
+      runtimeProfile?: "minimal" | "posix" | "libs" | "posix-libs";
+      requiresPosix?: boolean;
+      requiresLibraries?: boolean;
       starter: string;
       successHints: string[];
       contentId?: string;

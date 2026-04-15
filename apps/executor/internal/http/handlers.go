@@ -66,6 +66,7 @@ func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {
 
 	var req struct {
 		Language       string `json:"language"`
+		RuntimeProfile string `json:"runtimeProfile,omitempty"`
 		Code           string `json:"code"`
 		Stdin          string `json:"stdin"`
 		TimeoutSeconds int    `json:"timeoutSeconds"`
@@ -89,6 +90,10 @@ func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {
 	if !isSupportedLanguage(language) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported language"})
 		return
+	}
+	runtimeProfile := normalizeRuntimeProfile(req.RuntimeProfile)
+	if runtimeProfile == "" {
+		runtimeProfile = defaultRuntimeProfileForLanguage(language)
 	}
 
 	code := strings.TrimSpace(req.Code)
@@ -118,6 +123,7 @@ func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {
 	job := queue.Job{
 		ID:             randomID(),
 		Language:       language,
+		RuntimeProfile: runtimeProfile,
 		Code:           code,
 		Stdin:          stdin,
 		TimeoutSeconds: timeout,
@@ -137,6 +143,28 @@ func isSupportedLanguage(language string) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+func normalizeRuntimeProfile(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "minimal", "posix", "libs", "posix-libs":
+		return strings.ToLower(strings.TrimSpace(value))
+	default:
+		return ""
+	}
+}
+
+func defaultRuntimeProfileForLanguage(language string) string {
+	switch language {
+	case "python":
+		return "minimal"
+	case "c":
+		return "posix"
+	case "cpp", "c++", "rust":
+		return "posix-libs"
+	default:
+		return "minimal"
 	}
 }
 

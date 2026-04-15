@@ -22,6 +22,7 @@ type ActivityRendererProps = {
     activityID: string;
     contentID?: string;
     language: string;
+    runtimeProfile?: string;
     code: string;
   }) => Promise<{
     score: number;
@@ -72,6 +73,25 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
     return normalized;
   }, [activity]);
 
+  const runtimeProfile = useMemo(() => {
+    if (activity.type !== "code") {
+      return undefined;
+    }
+    if (activity.runtimeProfile) {
+      return activity.runtimeProfile;
+    }
+    if (activity.requiresPosix && activity.requiresLibraries) {
+      return "posix-libs";
+    }
+    if (activity.requiresPosix) {
+      return "posix";
+    }
+    if (activity.requiresLibraries) {
+      return "libs";
+    }
+    return activity.language.toLowerCase() === "python" ? "minimal" : "posix";
+  }, [activity]);
+
   const expectedCorrectIndexes = useMemo(() => {
     if (activity.type !== "mcq") {
       return [];
@@ -114,6 +134,7 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
           activityID: activity.id,
           contentID: activity.contentId,
           language: activity.language,
+          runtimeProfile,
           code: codeDraft,
         });
 

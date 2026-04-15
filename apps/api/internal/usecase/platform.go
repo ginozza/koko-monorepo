@@ -107,6 +107,7 @@ type Claims struct {
 
 type ExecuteRequest struct {
 	Language       string `json:"language"`
+	RuntimeProfile string `json:"runtimeProfile,omitempty"`
 	Code           string `json:"code"`
 	Stdin          string `json:"stdin"`
 	TimeoutSeconds int    `json:"timeoutSeconds"`
@@ -1384,6 +1385,13 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	if req.Language == "" {
 		req.Language = content.Language
 	}
+	if req.RuntimeProfile == "" {
+		req.RuntimeProfile = string(content.RuntimeProfile)
+	}
+	runtimeProfile := normalizeRuntimeProfile(req.RuntimeProfile)
+	if runtimeProfile == "" {
+		runtimeProfile = defaultRuntimeProfileForLanguage(req.Language)
+	}
 
 	if req.Code == "" {
 		return SubmissionReport{}, errors.New("code is required")
@@ -1426,7 +1434,7 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	passedCount := 0
 
 	for _, tc := range content.TestCases {
-		actual, err := s.execute(req.Language, req.Code, tc.Input, timeoutSeconds)
+		actual, err := s.execute(req.Language, runtimeProfile, req.Code, tc.Input, timeoutSeconds)
 		if err != nil {
 			testResults = append(testResults, TestCaseResult{Input: tc.Input, Expected: tc.ExpectedOutput, Actual: err.Error(), Passed: false})
 			continue
@@ -1472,6 +1480,7 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 			"quota":          fmt.Sprintf("%t", consumesQuota),
 			"runtimeMs":      fmt.Sprintf("%d", runtimeMS),
 			"rateRemaining":  fmt.Sprintf("%d", rateRemaining),
+			"runtimeProfile": string(runtimeProfile),
 		},
 		CreatedAt: time.Now(),
 	})
@@ -2680,7 +2689,35 @@ func normalizeMonitorIDs(raw []string) []string {
 	return result
 }
 
-func (s *PlatformService) execute(language, code, stdin string, timeoutSeconds int) (string, error) {
+func normalizeRuntimeProfile(value string) domain.RuntimeProfile {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case string(domain.RuntimeProfilePosix):
+		return domain.RuntimeProfilePosix
+	case string(domain.RuntimeProfileLibraries):
+		return domain.RuntimeProfileLibraries
+	case string(domain.RuntimeProfilePosixLibs):
+		return domain.RuntimeProfilePosixLibs
+	case string(domain.RuntimeProfileMinimal):
+		return domain.RuntimeProfileMinimal
+	default:
+		return ""
+	}
+}
+
+func defaultRuntimeProfileForLanguage(language string) domain.RuntimeProfile {
+	switch strings.ToLower(strings.TrimSpace(language)) {
+	case "c":
+		return domain.RuntimeProfilePosix
+	case "cpp", "c++", "rust":
+		return domain.RuntimeProfilePosixLibs
+	case "python":
+		return domain.RuntimeProfileMinimal
+	default:
+		return domain.RuntimeProfileMinimal
+	}
+}
+
+func (s *PlatformService) execute(language string, runtimeProfile domain.RuntimeProfile, code, stdin string, timeoutSeconds int) (string, error) {
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = 6
 	}
@@ -2690,6 +2727,7 @@ func (s *PlatformService) execute(language, code, stdin string, timeoutSeconds i
 
 	payload := ExecuteRequest{
 		Language:       strings.ToLower(language),
+		RuntimeProfile: string(runtimeProfile),
 		Code:           code,
 		Stdin:          stdin,
 		TimeoutSeconds: timeoutSeconds,
