@@ -348,6 +348,115 @@ func TestInstructorReplyDoesNotAutoAwardVerifiedXP(t *testing.T) {
 	}
 }
 
+func TestAdminCatalogPublishRollbackLifecycle(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+
+	v1Payload := []byte(`[
+		{"id":"so-core","title":"Sistemas Operativos","classes":[{"id":"so-c1","activities":[{"id":"a1"}]}]}
+	]`)
+	v2Payload := []byte(`[
+		{"id":"so-core","title":"Sistemas Operativos","classes":[{"id":"so-c1","activities":[{"id":"a1"},{"id":"a2"}]}]},
+		{"id":"compilers-intro","title":"Compiladores","classes":[{"id":"co-c1","activities":[{"id":"b1"}]}]}
+	]`)
+
+	resp := performRequest(fx.router, http.MethodPut, "/instructor/content/catalog", adminAuth, v1Payload)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200 storing v1 catalog, got %d", resp.Code)
+	}
+
+	resp = performRequest(fx.router, http.MethodPut, "/instructor/content/catalog", adminAuth, v2Payload)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200 storing v2 catalog, got %d", resp.Code)
+	}
+
+	stateResp := performRequest(fx.router, http.MethodGet, "/admin/content/catalog/state", adminAuth, nil)
+	if stateResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 loading catalog state, got %d", stateResp.Code)
+	}
+	var initialState domain.ContentCatalogState
+	if err := json.NewDecoder(stateResp.Body).Decode(&initialState); err != nil {
+		t.Fatalf("failed decoding initial catalog state: %v", err)
+	}
+	if initialState.LatestVersion != 2 {
+		t.Fatalf("expected latest version 2, got %d", initialState.LatestVersion)
+	}
+	if initialState.PublishedVersion != 0 {
+		t.Fatalf("expected published version 0 before publish, got %d", initialState.PublishedVersion)
+	}
+
+	compareResp := performRequest(fx.router, http.MethodGet, "/admin/content/catalog/compare?base=1&target=2", adminAuth, nil)
+	if compareResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 comparing versions, got %d", compareResp.Code)
+	}
+	var comparison struct {
+		AddedCourseIDs    []string `json:"addedCourseIds"`
+		RemovedCourseIDs  []string `json:"removedCourseIds"`
+		ModifiedCourseIDs []string `json:"modifiedCourseIds"`
+	}
+	if err := json.NewDecoder(compareResp.Body).Decode(&comparison); err != nil {
+		t.Fatalf("failed decoding comparison payload: %v", err)
+	}
+	if len(comparison.AddedCourseIDs) != 1 || comparison.AddedCourseIDs[0] != "compilers-intro" {
+		t.Fatalf("expected added course compilers-intro, got %+v", comparison.AddedCourseIDs)
+	}
+	if len(comparison.ModifiedCourseIDs) != 1 || comparison.ModifiedCourseIDs[0] != "so-core" {
+		t.Fatalf("expected modified course so-core, got %+v", comparison.ModifiedCourseIDs)
+	}
+	if len(comparison.RemovedCourseIDs) != 0 {
+		t.Fatalf("expected no removed courses, got %+v", comparison.RemovedCourseIDs)
+	}
+
+	publishResp := performRequest(fx.router, http.MethodPost, "/admin/content/catalog/publish", adminAuth, []byte(`{"version":2}`))
+	if publishResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 publishing catalog version, got %d", publishResp.Code)
+	}
+
+	stateResp = performRequest(fx.router, http.MethodGet, "/admin/content/catalog/state", adminAuth, nil)
+	if stateResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 loading catalog state after publish, got %d", stateResp.Code)
+	}
+	var publishedState domain.ContentCatalogState
+	if err := json.NewDecoder(stateResp.Body).Decode(&publishedState); err != nil {
+		t.Fatalf("failed decoding published state: %v", err)
+	}
+	if publishedState.PublishedVersion != 2 {
+		t.Fatalf("expected published version 2, got %d", publishedState.PublishedVersion)
+	}
+
+	rollbackResp := performRequest(fx.router, http.MethodPost, "/admin/content/catalog/rollback", adminAuth, []byte(`{"version":1}`))
+	if rollbackResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 on rollback, got %d", rollbackResp.Code)
+	}
+
+	stateResp = performRequest(fx.router, http.MethodGet, "/admin/content/catalog/state", adminAuth, nil)
+	if stateResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 loading catalog state after rollback, got %d", stateResp.Code)
+	}
+	var rollbackState domain.ContentCatalogState
+	if err := json.NewDecoder(stateResp.Body).Decode(&rollbackState); err != nil {
+		t.Fatalf("failed decoding rollback state: %v", err)
+	}
+	if rollbackState.PublishedVersion != 1 {
+		t.Fatalf("expected published version 1 after rollback, got %d", rollbackState.PublishedVersion)
+	}
+
+	catalogResp := performRequest(fx.router, http.MethodGet, "/instructor/content/catalog", adminAuth, nil)
+	if catalogResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 loading current catalog after rollback, got %d", catalogResp.Code)
+	}
+	var catalog []map[string]interface{}
+	if err := json.NewDecoder(catalogResp.Body).Decode(&catalog); err != nil {
+		t.Fatalf("failed decoding rolled back catalog: %v", err)
+	}
+	if len(catalog) != 1 {
+		t.Fatalf("expected catalog length 1 after rollback, got %d", len(catalog))
+	}
+	if id, _ := catalog[0]["id"].(string); id != "so-core" {
+		t.Fatalf("expected rollback catalog id so-core, got %q", id)
+	}
+}
+
 func TestThreadSpeakingXPDailyCap(t *testing.T) {
 	fx := newTestFixture()
 	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")

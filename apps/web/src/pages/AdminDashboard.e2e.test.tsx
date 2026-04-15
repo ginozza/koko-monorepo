@@ -164,4 +164,139 @@ describe("AdminDashboard e2e", () => {
       expect(calledUrls.some((item) => item.includes("PATCH:http://localhost:8080/admin/rate-limit/auth"))).toBe(true);
     });
   });
+
+  it("publishes target version and rollbacks base version from catalog panel", async () => {
+    const calledUrls: string[] = [];
+    let publishedVersion = 0;
+
+    vi.spyOn(global, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+      calledUrls.push(`${method}:${url}`);
+
+      if (url.endsWith("/auth/me") && method === "GET") {
+        return apiResponse({
+          id: "u-admin",
+          name: "Admin BAJONIVEL",
+          username: "nucleocatedratico",
+          role: "admin",
+          plan: "guided",
+          avatarPreset: 0,
+        });
+      }
+
+      if (url.endsWith("/admin/metrics")) {
+        return apiResponse({
+          counts: { users: 2, communityReports: 0 },
+          averageGlobalXp: 180,
+          plans: { base: 1, guided: 1 },
+        });
+      }
+
+      if (url.endsWith("/admin/users")) {
+        return apiResponse([
+          {
+            id: "u-admin",
+            name: "Admin BAJONIVEL",
+            username: "nucleocatedratico",
+            email: "admin@bajonivel.dev",
+            role: "admin",
+            plan: "guided",
+            globalXp: 1200,
+            level: 5,
+            streak: 21,
+          },
+        ]);
+      }
+
+      if (url.endsWith("/admin/monitors")) {
+        return apiResponse([]);
+      }
+
+      if (url.endsWith("/admin/monitors/metrics")) {
+        return apiResponse([]);
+      }
+
+      if (url.endsWith("/admin/payments")) {
+        return apiResponse([]);
+      }
+
+      if (url.endsWith("/admin/audit-logs")) {
+        return apiResponse([]);
+      }
+
+      if (url.includes("/instructor/reviews")) {
+        return apiResponse([]);
+      }
+
+      if (url.includes("/instructor/reports/history")) {
+        return apiResponse([]);
+      }
+
+      if (url.includes("/admin/proposals") && method === "GET") {
+        return apiResponse([]);
+      }
+
+      if (url.includes("/admin/content/catalog/versions") && method === "GET") {
+        return apiResponse([
+          { version: 2, actorId: "u-admin", createdAt: "2026-04-14T12:00:00Z" },
+          { version: 1, actorId: "u-admin", createdAt: "2026-04-13T12:00:00Z" },
+        ]);
+      }
+
+      if (url.endsWith("/admin/content/catalog/state") && method === "GET") {
+        return apiResponse({ latestVersion: 2, publishedVersion });
+      }
+
+      if (url.includes("/admin/content/catalog/compare") && method === "GET") {
+        return apiResponse({
+          baseVersion: 1,
+          targetVersion: 2,
+          base: { courseCount: 1, classCount: 1, activityCount: 1 },
+          target: { courseCount: 2, classCount: 2, activityCount: 3 },
+          addedCourseIds: ["compilers-intro"],
+          removedCourseIds: [],
+          modifiedCourseIds: ["so-core"],
+        });
+      }
+
+      if (url.endsWith("/admin/content/catalog/publish") && method === "POST") {
+        publishedVersion = 2;
+        return apiResponse({ status: "ok" });
+      }
+
+      if (url.endsWith("/admin/content/catalog/rollback") && method === "POST") {
+        publishedVersion = 1;
+        return apiResponse({ status: "ok" });
+      }
+
+      if (url.endsWith("/admin/rate-limit/auth") && method === "GET") {
+        return apiResponse({ windowSeconds: 300, maxEvents: 20 });
+      }
+
+      return apiResponse({}, false, 404);
+    });
+
+    render(
+      <MemoryRouter>
+        <AdminDashboard />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Versionado del catalogo LMS");
+
+    fireEvent.click(screen.getByRole("button", { name: "Publicar v2" }));
+    await waitFor(() => {
+      expect(calledUrls.some((item) => item.includes("POST:http://localhost:8080/admin/content/catalog/publish"))).toBe(true);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Rollback a v1" }));
+    await waitFor(() => {
+      expect(calledUrls.some((item) => item.includes("POST:http://localhost:8080/admin/content/catalog/rollback"))).toBe(true);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Rollback aplicado hacia v1.")).toBeInTheDocument();
+    });
+  });
 });
