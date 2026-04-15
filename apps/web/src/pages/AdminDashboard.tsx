@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   AlertTriangle,
@@ -115,6 +115,12 @@ type ContentProposal = {
   reviewedBy?: string;
   reviewedAt?: string;
   updatedAt: string;
+  learningPath?: Record<string, unknown>;
+  guidedCourse?: Record<string, unknown>;
+  module?: Record<string, unknown>;
+  lesson?: Record<string, unknown>;
+  content?: Record<string, unknown>;
+  xpConfig?: Record<string, unknown>;
 };
 
 type AuthRateLimitConfig = {
@@ -161,6 +167,54 @@ const proposalOperationLabel: Record<ProposalOperation, string> = {
   rollout: "Rollout",
 };
 
+const proposalStatusTone = (status: ContentProposal["status"]) => {
+  if (status === "approved") {
+    return "bg-emerald-500/15 text-emerald-300";
+  }
+  if (status === "rejected") {
+    return "bg-destructive/15 text-destructive";
+  }
+  return "bg-amber-500/15 text-amber-300";
+};
+
+const proposalPayloadLabel = (item: ContentProposal) => {
+  switch (item.target) {
+    case "learning_path":
+      return "Ruta";
+    case "guided_course":
+      return "Curso guiado";
+    case "module":
+      return "Modulo";
+    case "lesson":
+      return "Leccion";
+    case "content":
+      return "Contenido";
+    case "xp_config":
+      return "Config XP";
+    default:
+      return "Detalle";
+  }
+};
+
+const proposalPayload = (item: ContentProposal): Record<string, unknown> | null => {
+  switch (item.target) {
+    case "learning_path":
+      return item.learningPath || null;
+    case "guided_course":
+      return item.guidedCourse || null;
+    case "module":
+      return item.module || null;
+    case "lesson":
+      return item.lesson || null;
+    case "content":
+      return item.content || null;
+    case "xp_config":
+      return item.xpConfig || null;
+    default:
+      return null;
+  }
+};
+
 const AdminDashboard = () => {
   const navigate = useNavigate();
 
@@ -201,6 +255,8 @@ const AdminDashboard = () => {
   const [ticketActionByID, setTicketActionByID] = useState<Record<string, boolean>>({});
   const [proposalActionByID, setProposalActionByID] = useState<Record<string, boolean>>({});
   const [proposalReviewNoteByID, setProposalReviewNoteByID] = useState<Record<string, string>>({});
+  const [expandedProposalByID, setExpandedProposalByID] = useState<Record<string, boolean>>({});
+  const [proposalStatusFilter, setProposalStatusFilter] = useState<"all" | "pending" | "approved" | "rejected">("pending");
   const [proposalError, setProposalError] = useState("");
   const [rateLimitSaving, setRateLimitSaving] = useState(false);
   const [rateLimitFeedback, setRateLimitFeedback] = useState("");
@@ -523,6 +579,20 @@ const AdminDashboard = () => {
     () => proposals.filter((item) => item.status === "pending").length,
     [proposals],
   );
+  const approvedProposals = useMemo(
+    () => proposals.filter((item) => item.status === "approved").length,
+    [proposals],
+  );
+  const rejectedProposals = useMemo(
+    () => proposals.filter((item) => item.status === "rejected").length,
+    [proposals],
+  );
+  const visibleProposals = useMemo(() => {
+    const filtered = proposalStatusFilter === "all"
+      ? proposals
+      : proposals.filter((item) => item.status === proposalStatusFilter);
+    return filtered.slice(0, 14);
+  }, [proposals, proposalStatusFilter]);
 
   return (
     <div className="bn-page">
@@ -675,6 +745,41 @@ const AdminDashboard = () => {
               </h2>
               {proposalError ? <p className="mb-3 text-sm text-destructive">{proposalError}</p> : null}
 
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={proposalStatusFilter === "pending" ? "default" : "outline"}
+                  onClick={() => setProposalStatusFilter("pending")}
+                >
+                  Pendientes ({pendingProposals})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={proposalStatusFilter === "approved" ? "default" : "outline"}
+                  onClick={() => setProposalStatusFilter("approved")}
+                >
+                  Aprobadas ({approvedProposals})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={proposalStatusFilter === "rejected" ? "default" : "outline"}
+                  onClick={() => setProposalStatusFilter("rejected")}
+                >
+                  Rechazadas ({rejectedProposals})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={proposalStatusFilter === "all" ? "default" : "outline"}
+                  onClick={() => setProposalStatusFilter("all")}
+                >
+                  Todas ({proposals.length})
+                </Button>
+              </div>
+
               <div className="overflow-x-auto rounded-xl border border-border/30">
                 <table className="min-w-full text-left text-sm">
                   <thead className="bg-background/60 text-xs uppercase tracking-wide text-muted-foreground">
@@ -690,58 +795,94 @@ const AdminDashboard = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {proposals.length === 0 ? (
+                    {visibleProposals.length === 0 ? (
                       <tr>
                         <td className="px-3 py-3 text-muted-foreground" colSpan={8}>Sin solicitudes LMS registradas.</td>
                       </tr>
                     ) : (
-                      proposals.slice(0, 10).map((item) => {
+                      visibleProposals.map((item) => {
                         const disabled = item.status !== "pending" || proposalActionByID[item.id];
+                        const payload = proposalPayload(item);
+                        const isExpanded = Boolean(expandedProposalByID[item.id]);
                         return (
-                          <tr key={item.id} className="border-t border-border/20 align-top">
-                            <td className="px-3 py-2">
-                              <p className="font-medium text-foreground">{item.title}</p>
-                              <p className="text-xs text-muted-foreground">{item.summary}</p>
-                            </td>
-                            <td className="px-3 py-2 text-foreground">{usersByID[item.authorId]?.username || item.authorName}</td>
-                            <td className="px-3 py-2 text-muted-foreground">{proposalOperationLabel[item.operation || "update"]}</td>
-                            <td className="px-3 py-2 text-muted-foreground">{item.entityId || "-"}</td>
-                            <td className="px-3 py-2 text-muted-foreground">{proposalTargetLabel[item.target]}</td>
-                            <td className={`px-3 py-2 ${statusTone(item.status)}`}>{item.status}</td>
-                            <td className="px-3 py-2">
-                              <textarea
-                                className="min-h-16 w-56 rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-xs text-foreground"
-                                placeholder="Nota de revision"
-                                value={proposalReviewNoteByID[item.id] || item.reviewNote || ""}
-                                onChange={(event) => setProposalReviewNoteByID((current) => ({
-                                  ...current,
-                                  [item.id]: event.target.value,
-                                }))}
-                                disabled={item.status !== "pending"}
-                              />
-                            </td>
-                            <td className="px-3 py-2">
-                              <div className="flex gap-2">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  onClick={() => void onReviewProposal(item.id, "approve")}
-                                  disabled={disabled}
-                                >
-                                  Aprobar
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => void onReviewProposal(item.id, "reject")}
-                                  disabled={disabled}
-                                >
-                                  Rechazar
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
+                          <Fragment key={item.id}>
+                            <tr className="border-t border-border/20 align-top">
+                              <td className="px-3 py-2">
+                                <p className="font-medium text-foreground">{item.title}</p>
+                                <p className="text-xs text-muted-foreground">{item.summary}</p>
+                                <p className="mt-1 text-[11px] text-muted-foreground">Actualizado: {formatDate(item.updatedAt)}</p>
+                              </td>
+                              <td className="px-3 py-2 text-foreground">{usersByID[item.authorId]?.username || item.authorName}</td>
+                              <td className="px-3 py-2 text-muted-foreground">{proposalOperationLabel[item.operation || "update"]}</td>
+                              <td className="px-3 py-2 text-muted-foreground">{item.entityId || "-"}</td>
+                              <td className="px-3 py-2 text-muted-foreground">{proposalTargetLabel[item.target]}</td>
+                              <td className="px-3 py-2">
+                                <span className={`rounded-full px-2 py-1 text-xs font-medium ${proposalStatusTone(item.status)}`}>
+                                  {item.status}
+                                </span>
+                              </td>
+                              <td className="px-3 py-2">
+                                <textarea
+                                  className="min-h-16 w-56 rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-xs text-foreground"
+                                  placeholder="Nota de revision"
+                                  value={proposalReviewNoteByID[item.id] || item.reviewNote || ""}
+                                  onChange={(event) => setProposalReviewNoteByID((current) => ({
+                                    ...current,
+                                    [item.id]: event.target.value,
+                                  }))}
+                                  disabled={item.status !== "pending"}
+                                />
+                              </td>
+                              <td className="px-3 py-2">
+                                <div className="flex flex-col gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setExpandedProposalByID((current) => ({
+                                      ...current,
+                                      [item.id]: !current[item.id],
+                                    }))}
+                                  >
+                                    {isExpanded ? "Ocultar detalle" : "Ver detalle"}
+                                  </Button>
+                                  <div className="flex gap-2">
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      onClick={() => void onReviewProposal(item.id, "approve")}
+                                      disabled={disabled}
+                                    >
+                                      Aprobar
+                                    </Button>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => void onReviewProposal(item.id, "reject")}
+                                      disabled={disabled}
+                                    >
+                                      Rechazar
+                                    </Button>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                            {isExpanded ? (
+                              <tr className="border-t border-border/10 bg-background/30">
+                                <td className="px-3 py-2" colSpan={8}>
+                                  <p className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                                    Detalle tecnico: {proposalPayloadLabel(item)}
+                                  </p>
+                                  {payload ? (
+                                    <pre className="max-h-72 overflow-auto rounded-lg border border-border/25 bg-background/70 p-3 text-xs text-foreground">{JSON.stringify(payload, null, 2)}</pre>
+                                  ) : (
+                                    <p className="text-xs text-muted-foreground">No hay payload tecnico adjunto en esta solicitud.</p>
+                                  )}
+                                </td>
+                              </tr>
+                            ) : null}
+                          </Fragment>
                         );
                       })
                     )}
