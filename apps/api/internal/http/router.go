@@ -77,6 +77,7 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Post("/telemetry/access-attempts", h.ReportAccessAttempt)
 
 	r.With(h.RequireAuth).Route("/live/rooms/{roomID}", func(r chi.Router) {
+		r.Get("/token", h.LiveKitRoomToken)
 		r.Get("/snapshot", h.GetLiveRoomSnapshot)
 		r.Post("/messages", h.PostLiveRoomMessage)
 		r.Get("/ws", h.LiveRoomWS)

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -6,9 +6,7 @@ import {
   BookOpen,
   ClipboardCheck,
   Flame,
-  GitPullRequest,
   GraduationCap,
-  Send,
   ShieldAlert,
   ShoppingBag,
   Sparkles,
@@ -17,10 +15,11 @@ import {
   Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import MonitorHeader from "@/components/layout/MonitorHeader";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 type SessionUser = {
   id: string;
@@ -98,9 +97,13 @@ type LiveRoom = {
 };
 
 type ProposalTarget = "learning_path" | "guided_course" | "module" | "lesson" | "content";
+type ProposalOperation = "create" | "update" | "delete" | "rollout";
+type ContentKind = "exercise" | "lab" | "exam" | "project";
 
 type ContentProposal = {
   id: string;
+  operation: ProposalOperation;
+  entityId: string;
   target: ProposalTarget;
   title: string;
   summary: string;
@@ -124,7 +127,7 @@ const describeAction = (item: ActivityEvent) => {
     return "Participaste en un hilo de comunidad";
   }
   if (item.action === "verify_reply") {
-    return "Verificaste un mensaje como monitoría";
+    return "Verificaste un mensaje como monitor";
   }
   if (item.action === "award_course_activity_xp") {
     const activityXP = Number(item.meta?.activityXpAwarded || "0");
@@ -144,7 +147,7 @@ const describeAction = (item: ActivityEvent) => {
     return "Ganaste XP por hablar en hilos";
   }
   if (item.action === "verified_monitor_comment_xp") {
-    return "Ganaste XP por mensaje verificado por monitoría";
+    return "Ganaste XP por mensaje verificado por monitor";
   }
   if (item.action === "live_attendance_25m_xp") {
     return "Ganaste XP por asistir más de 25 min a monitoría";
@@ -173,6 +176,13 @@ const proposalTargetLabel: Record<ProposalTarget, string> = {
   content: "Contenido",
 };
 
+const proposalOperationLabel: Record<ProposalOperation, string> = {
+  create: "Crear",
+  update: "Editar",
+  delete: "Borrar",
+  rollout: "Rollout",
+};
+
 const proposalStatusLabel: Record<ContentProposal["status"], string> = {
   pending: "Pendiente",
   approved: "Aprobada",
@@ -195,16 +205,6 @@ const Dashboard = () => {
   const [reviewQueue, setReviewQueue] = useState<ReviewTicket[]>([]);
   const [reportHistory, setReportHistory] = useState<ReportHistoryItem[]>([]);
   const [liveRooms, setLiveRooms] = useState<LiveRoom[]>([]);
-  const [proposalHistory, setProposalHistory] = useState<ContentProposal[]>([]);
-  const [proposalBusy, setProposalBusy] = useState(false);
-  const [proposalError, setProposalError] = useState("");
-  const [proposalSuccess, setProposalSuccess] = useState("");
-  const [proposalForm, setProposalForm] = useState({
-    target: "content" as ProposalTarget,
-    entityId: "",
-    entityTitle: "",
-    summary: "",
-  });
 
   useEffect(() => {
     const loadSession = async () => {
@@ -225,7 +225,7 @@ const Dashboard = () => {
         const isMonitor = mePayload.role === "instructor" || mePayload.role === "admin";
 
         if (isMonitor) {
-          const [queueResponse, historyResponse, liveRoomsResponse, proposalsResponse] = await Promise.all([
+          const [queueResponse, historyResponse, liveRoomsResponse] = await Promise.all([
             fetch(`${API_URL}/instructor/reviews?page=1&pageSize=6`, {
               method: "GET",
               credentials: "include",
@@ -235,10 +235,6 @@ const Dashboard = () => {
               credentials: "include",
             }),
             fetch(`${API_URL}/live/rooms`, { method: "GET", credentials: "include" }),
-            fetch(`${API_URL}/instructor/proposals/mine?status=all`, {
-              method: "GET",
-              credentials: "include",
-            }),
           ]);
 
           if (queueResponse.ok) {
@@ -254,11 +250,6 @@ const Dashboard = () => {
           if (liveRoomsResponse.ok) {
             const payload = (await liveRoomsResponse.json()) as LiveRoom[];
             setLiveRooms(payload || []);
-          }
-
-          if (proposalsResponse.ok) {
-            const payload = (await proposalsResponse.json()) as ContentProposal[];
-            setProposalHistory(payload || []);
           }
         } else {
           const [
@@ -317,20 +308,36 @@ const Dashboard = () => {
     void loadSession();
   }, [navigate]);
 
+  const parseMonitorIDs = (raw: string) =>
+    Array.from(new Set(raw.split(",").map((item) => item.trim()).filter(Boolean)));
+
   const buildProposalPayload = () => {
     const entityID = proposalForm.entityId.trim();
     const entityTitle = proposalForm.entityTitle.trim();
     const summary = proposalForm.summary.trim();
+    const monitorIDs = parseMonitorIDs(proposalForm.monitorIds);
 
     if (!entityID || !entityTitle || summary.length < 12) {
       return null;
     }
 
+    const needsMonitorAssociation = proposalForm.operation !== "delete"
+      && (proposalForm.target === "lesson" || proposalForm.target === "content");
+    if (needsMonitorAssociation && monitorIDs.length === 0) {
+      return null;
+    }
+
     const base = {
+      operation: proposalForm.operation,
+      entityId: entityID,
       target: proposalForm.target,
-      title: `Propuesta ${proposalTargetLabel[proposalForm.target]}: ${entityTitle}`,
+      title: `Solicitud LMS ${proposalOperationLabel[proposalForm.operation]} ${proposalTargetLabel[proposalForm.target]}: ${entityTitle}`,
       summary,
     };
+
+    if (proposalForm.operation === "delete") {
+      return base;
+    }
 
     if (proposalForm.target === "learning_path") {
       return {
@@ -383,6 +390,7 @@ const Dashboard = () => {
           title: entityTitle,
           summary,
           theory: summary,
+          monitorIds: monitorIDs,
           contentIds: [],
         },
       };
@@ -393,10 +401,11 @@ const Dashboard = () => {
       content: {
         id: entityID,
         lessonId: "lesson-comp-lex-1",
-        type: "exercise",
+        type: proposalForm.contentType,
         title: entityTitle,
         statement: summary,
         language: "python",
+        monitorIds: monitorIDs,
         testCases: [],
         xpReward: 80,
       },
@@ -410,7 +419,7 @@ const Dashboard = () => {
 
     const payload = buildProposalPayload();
     if (!payload) {
-      setProposalError("Completa ID, titulo y resumen (minimo 12 caracteres).");
+      setProposalError("Completa ID, titulo, resumen (minimo 12) y monitor asociado cuando edites lecciones o contenido.");
       return;
     }
 
@@ -424,7 +433,7 @@ const Dashboard = () => {
       });
 
       if (!response.ok) {
-        setProposalError("No fue posible enviar la propuesta.");
+        setProposalError("No fue posible enviar la solicitud LMS.");
         return;
       }
 
@@ -437,8 +446,8 @@ const Dashboard = () => {
         setProposalHistory(minePayload || []);
       }
 
-      setProposalSuccess("Propuesta enviada para revision admin.");
-      setProposalForm((current) => ({ ...current, entityId: "", entityTitle: "", summary: "" }));
+      setProposalSuccess("Solicitud LMS enviada para aprobacion de admin.");
+      setProposalForm((current) => ({ ...current, entityId: "", entityTitle: "", summary: "", monitorIds: "" }));
     } finally {
       setProposalBusy(false);
     }
@@ -478,14 +487,11 @@ const Dashboard = () => {
     () => reportHistory.filter((item) => item.status === "dismissed").length,
     [reportHistory],
   );
-  const pendingProposals = useMemo(
-    () => proposalHistory.filter((item) => item.status === "pending").length,
-    [proposalHistory],
-  );
+
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={user} />
+      {isMonitor ? <MonitorHeader user={user} /> : <PlatformHeader user={user} />}
 
       <main className="bn-container py-8 md:py-10">
         {isMonitor ? (
@@ -495,7 +501,7 @@ const Dashboard = () => {
                 <GraduationCap className="h-3.5 w-3.5" /> Panel monitorias y revision
               </p>
               <h1 className="text-3xl font-bold leading-tight md:text-5xl">
-                Hola @{user?.username || "monitor"}, enfoca tus sesiones y revisiones academicas.
+                Hola {user?.name || user?.username || "monitor"}, enfoca tus sesiones y revisiones academicas.
               </h1>
 
               <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -503,10 +509,7 @@ const Dashboard = () => {
                   <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Tickets abiertos</p>
                   <p className="mt-1 text-2xl font-bold text-foreground">{reviewQueue.length}</p>
                 </div>
-                <div className="rounded-2xl bg-background/45 p-4">
-                  <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Propuestas pendientes</p>
-                  <p className="mt-1 text-2xl font-bold text-foreground">{pendingProposals}</p>
-                </div>
+
                 <div className="rounded-2xl bg-background/45 p-4">
                   <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Salas activas</p>
                   <p className="mt-1 text-2xl font-bold text-foreground">{liveRooms.length}</p>
@@ -533,10 +536,10 @@ const Dashboard = () => {
                   <Link to="/live/monitorias" className="gap-2">Abrir monitorias <ArrowRight className="h-4 w-4" /></Link>
                 </Button>
                 <Button asChild variant="secondary">
-                  <Link to="/community">Gestionar reportes y comunidad</Link>
+                  <Link to="/monitor/dashboard">Revisar cola de revision</Link>
                 </Button>
                 <Button asChild variant="outline">
-                  <Link to="/courses">Ver rutas y cursos</Link>
+                  <Link to="/monitor/dashboard">Ver panel operativo monitor</Link>
                 </Button>
               </div>
             </aside>
@@ -548,7 +551,7 @@ const Dashboard = () => {
                 <GraduationCap className="h-3.5 w-3.5" /> Progreso
               </p>
               <h1 className="text-3xl font-bold leading-tight md:text-5xl">
-                Hola @user, tu avance va en serio.
+                Hola {user?.name || user?.username || "estudiante"}, tu avance va en serio.
               </h1>
 
               <div className="mt-6 grid gap-3 sm:grid-cols-3">
@@ -627,7 +630,7 @@ const Dashboard = () => {
                   )}
 
                   <Button asChild variant="secondary" className="mt-4 w-full">
-                    <Link to="/community">Abrir flujo de revision</Link>
+                    <Link to="/monitor/dashboard">Abrir flujo de revision</Link>
                   </Button>
                 </article>
 
@@ -674,73 +677,7 @@ const Dashboard = () => {
                   )}
                 </article>
 
-                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-7">
-                  <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
-                    <GitPullRequest className="h-5 w-5 text-primary" /> Flujo de propuestas academicas
-                  </h2>
 
-                  <form className="grid gap-2 md:grid-cols-2" onSubmit={(event) => void onSubmitProposal(event)}>
-                    <label className="text-xs text-muted-foreground md:col-span-2" htmlFor="proposal-target">Tipo de propuesta</label>
-                    <select
-                      id="proposal-target"
-                      className="rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm text-foreground"
-                      value={proposalForm.target}
-                      onChange={(event) => setProposalForm((current) => ({
-                        ...current,
-                        target: event.target.value as ProposalTarget,
-                      }))}
-                    >
-                      <option value="content">Contenido</option>
-                      <option value="lesson">Leccion</option>
-                      <option value="module">Modulo</option>
-                      <option value="guided_course">Curso guiado</option>
-                      <option value="learning_path">Ruta</option>
-                    </select>
-
-                    <input
-                      className="rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm text-foreground"
-                      placeholder="ID tecnico (ej: content-so-scheduler-2)"
-                      value={proposalForm.entityId}
-                      onChange={(event) => setProposalForm((current) => ({ ...current, entityId: event.target.value }))}
-                    />
-                    <input
-                      className="rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm text-foreground md:col-span-2"
-                      placeholder="Titulo de la propuesta"
-                      value={proposalForm.entityTitle}
-                      onChange={(event) => setProposalForm((current) => ({ ...current, entityTitle: event.target.value }))}
-                    />
-                    <textarea
-                      className="min-h-20 rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm text-foreground md:col-span-2"
-                      placeholder="Resume objetivo, alcance y criterio de evaluacion."
-                      value={proposalForm.summary}
-                      onChange={(event) => setProposalForm((current) => ({ ...current, summary: event.target.value }))}
-                    />
-
-                    <div className="md:col-span-2 flex flex-wrap items-center gap-2">
-                      <Button type="submit" disabled={proposalBusy} className="gap-1.5">
-                        <Send className="h-4 w-4" /> {proposalBusy ? "Enviando..." : "Enviar propuesta"}
-                      </Button>
-                      {proposalError ? <p className="text-xs text-destructive">{proposalError}</p> : null}
-                      {proposalSuccess ? <p className="text-xs text-emerald-300">{proposalSuccess}</p> : null}
-                    </div>
-                  </form>
-
-                  <div className="mt-4 space-y-2">
-                    {proposalHistory.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">Aun no has enviado propuestas.</p>
-                    ) : (
-                      proposalHistory.slice(0, 5).map((item) => (
-                        <div key={item.id} className="rounded-xl border border-border/20 bg-background/45 px-3 py-2">
-                          <p className="text-sm font-semibold text-foreground">{item.title}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {proposalTargetLabel[item.target]} · {proposalStatusLabel[item.status]} · {formatDate(item.updatedAt)}
-                          </p>
-                          {item.reviewNote ? <p className="mt-1 text-xs text-primary">Nota admin: {item.reviewNote}</p> : null}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </article>
 
                 <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
                   <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
@@ -751,15 +688,15 @@ const Dashboard = () => {
                       <Link to="/live/monitorias">Entrar a monitorias</Link>
                     </Button>
                     <Button asChild variant="secondary">
-                      <Link to="/community">Atender reportes en comunidad</Link>
+                      <Link to="/monitor/dashboard">Atender reportes pendientes</Link>
                     </Button>
                     <Button asChild variant="outline">
-                      <Link to="/courses">
+                      <Link to="/monitor/dashboard">
                         <BookOpen className="mr-1.5 h-4 w-4" /> Revisar rutas y contenido
                       </Link>
                     </Button>
                     <Button asChild variant="outline">
-                      <Link to="/profile">Editar perfil de monitor</Link>
+                      <Link to="/monitor/dashboard">Actualizar objetivos de monitoria</Link>
                     </Button>
                   </div>
                 </article>

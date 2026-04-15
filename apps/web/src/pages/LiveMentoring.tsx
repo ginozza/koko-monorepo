@@ -1,5 +1,12 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  LocalParticipant,
+  Participant,
+  Room,
+  RoomEvent,
+  Track,
+} from "livekit-client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,6 +32,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import MonitorHeader from "@/components/layout/MonitorHeader";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -78,18 +86,29 @@ type LiveRoomCatalogEntry = {
   updatedAt: string;
 };
 
-type LiveSnapshot = {
-  roomId: string;
-  participants: LiveParticipant[];
-  messages: ChatMessage[];
+type LiveKitTokenResponse = {
+  token: string;
+  url: string;
 };
 
-type LiveEvent = {
-  type: "snapshot" | "participants_updated" | "message_created" | "error";
-  payload: unknown;
+type ParticipantMetadata = {
+  userId?: string;
+  name?: string;
+  username?: string;
+  avatarPreset?: number;
+  role?: string;
+  voiceRequested?: boolean;
 };
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+type ChatPayload = {
+  type: "chat_message";
+  id: string;
+  body: string;
+  createdAt: string;
+};
+
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
+
 const getShareThumbColsClass = (tileCount: number, mode: "mobile" | "laptop" | "desktop") => {
   if (mode === "mobile") {
     if (tileCount <= 2) {
@@ -117,47 +136,96 @@ const getShareThumbColsClass = (tileCount: number, mode: "mobile" | "laptop" | "
   return "grid-cols-5";
 };
 
+const parseParticipantMetadata = (raw: string | undefined): ParticipantMetadata => {
+  if (!raw || raw.trim() === "") {
+    return {};
+  }
+  try {
+    return JSON.parse(raw) as ParticipantMetadata;
+  } catch {
+    return {};
+  }
+};
+
+const toMediaStream = (participant: Participant | undefined, source: Track.Source) => {
+  if (!participant) {
+    return null;
+  }
+  const publication = participant.getTrackPublication(source);
+  const mediaTrack = (publication?.track as { mediaStreamTrack?: MediaStreamTrack } | undefined)?.mediaStreamTrack;
+  if (!mediaTrack) {
+    return null;
+  }
+  return new MediaStream([mediaTrack]);
+};
+
+const isTrackEnabled = (participant: Participant | undefined, source: Track.Source) => {
+  if (!participant) {
+    return false;
+  }
+  const publication = participant.getTrackPublication(source);
+  if (!publication) {
+    return false;
+  }
+  if (participant instanceof LocalParticipant) {
+    if (source === Track.Source.Microphone) {
+      return participant.isMicrophoneEnabled;
+    }
+    if (source === Track.Source.Camera) {
+      return participant.isCameraEnabled;
+    }
+    if (source === Track.Source.ScreenShare) {
+      return participant.isScreenShareEnabled;
+    }
+  }
+  return Boolean(publication.track) && !publication.isMuted;
+};
+
 const LiveMentoring = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const [searchParams, setSearchParams] = useSearchParams();
+
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loadingSession, setLoadingSession] = useState(true);
   const [loadingRooms, setLoadingRooms] = useState(true);
+
   const [roomCatalog, setRoomCatalog] = useState<LiveRoomCatalogEntry[]>([]);
   const [selectedRoomTitle, setSelectedRoomTitle] = useState("");
   const [selectedRoomTopic, setSelectedRoomTopic] = useState("");
+
   const [micOn, setMicOn] = useState(false);
   const [camOn, setCamOn] = useState(false);
   const [shareOn, setShareOn] = useState(false);
+  const [voiceRequested, setVoiceRequested] = useState(false);
+
   const [cameraError, setCameraError] = useState("");
   const [shareError, setShareError] = useState("");
+  const [connectionError, setConnectionError] = useState("");
+
   const [chatCollapsed, setChatCollapsed] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [isStageFullscreen, setIsStageFullscreen] = useState(false);
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [participants, setParticipants] = useState<LiveParticipant[]>([]);
   const [socketConnected, setSocketConnected] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [participantPage, setParticipantPage] = useState(1);
-  const [voiceRequested, setVoiceRequested] = useState(false);
 
   const selectedRoomID = searchParams.get("room")?.trim() || "";
 
-  const socketRef = useRef<WebSocket | null>(null);
+  const roomRef = useRef<Room | null>(null);
+  const participantMapRef = useRef<Map<string, Participant>>(new Map());
+  const messageIDSetRef = useRef<Set<string>>(new Set());
+
   const selfVideoRef = useRef<HTMLVideoElement | null>(null);
-  const selfCameraStreamRef = useRef<MediaStream | null>(null);
   const selfShareVideoRef = useRef<HTMLVideoElement | null>(null);
-  const selfShareStreamRef = useRef<MediaStream | null>(null);
+  const remoteShareVideoRef = useRef<HTMLVideoElement | null>(null);
   const shareStageRef = useRef<HTMLDivElement | null>(null);
-  const micOnRef = useRef(micOn);
-  const camOnRef = useRef(camOn);
-  const shareOnRef = useRef(shareOn);
-  const voiceRequestedRef = useRef(voiceRequested);
-  const pingIntervalRef = useRef<number | null>(null);
-  const reconnectTimerRef = useRef<number | null>(null);
-  const snapshotPollRef = useRef<number | null>(null);
+
   const roomsPollRef = useRef<number | null>(null);
+
   const [viewportWidth, setViewportWidth] = useState<number>(() => {
     if (typeof window === "undefined") {
       return 1280;
@@ -176,107 +244,95 @@ const LiveMentoring = () => {
     };
   }, []);
 
-  const stopSelfCamera = useCallback(() => {
-    if (!selfCameraStreamRef.current) {
+  const syncParticipantsFromRoom = useCallback(() => {
+    const room = roomRef.current;
+    const currentUser = user;
+    if (!room || !currentUser) {
+      setParticipants([]);
       return;
     }
 
-    for (const track of selfCameraStreamRef.current.getTracks()) {
-      track.stop();
-    }
-    selfCameraStreamRef.current = null;
-    if (selfVideoRef.current) {
-      selfVideoRef.current.srcObject = null;
-    }
-  }, []);
+    const now = new Date().toISOString();
+    const participantMap = new Map<string, Participant>();
 
-  const stopSelfShare = useCallback(() => {
-    if (!selfShareStreamRef.current) {
-      return;
-    }
+    const collect = (participant: Participant) => {
+      participantMap.set(participant.identity, participant);
+      const meta = parseParticipantMetadata(participant.metadata);
 
-    for (const track of selfShareStreamRef.current.getTracks()) {
-      track.stop();
-    }
-    selfShareStreamRef.current = null;
-    if (selfShareVideoRef.current) {
-      selfShareVideoRef.current.srcObject = null;
-    }
-  }, []);
+      const username = (meta.username || participant.identity || "guest").trim();
+      const displayName = (meta.name || participant.name || username).trim();
+      const role = (meta.role || "user").trim();
 
-  const ensureLocalMediaPlayback = useCallback(async () => {
-    if (selfVideoRef.current && selfCameraStreamRef.current) {
-      if (selfVideoRef.current.srcObject !== selfCameraStreamRef.current) {
-        selfVideoRef.current.srcObject = selfCameraStreamRef.current;
-      }
-      try {
-        await selfVideoRef.current.play();
-      } catch {
-        // Ignore browser autoplay constraints; user interaction usually unlocks playback.
-      }
-    }
-
-    if (selfShareVideoRef.current && selfShareStreamRef.current) {
-      if (selfShareVideoRef.current.srcObject !== selfShareStreamRef.current) {
-        selfShareVideoRef.current.srcObject = selfShareStreamRef.current;
-      }
-      try {
-        await selfShareVideoRef.current.play();
-      } catch {
-        // Ignore browser autoplay constraints; user interaction usually unlocks playback.
-      }
-    }
-  }, []);
-
-  useEffect(() => {
-    const onFullscreenChange = () => {
-      setIsStageFullscreen(Boolean(document.fullscreenElement));
-      void ensureLocalMediaPlayback();
+      return {
+        userId: meta.userId?.trim() || participant.identity,
+        name: displayName || username,
+        username,
+        avatarPreset: Number(meta.avatarPreset || 0),
+        role,
+        micOn: isTrackEnabled(participant, Track.Source.Microphone),
+        camOn: isTrackEnabled(participant, Track.Source.Camera),
+        shareOn: isTrackEnabled(participant, Track.Source.ScreenShare),
+        voiceRequested: Boolean(meta.voiceRequested),
+        joinedAt: now,
+        lastSeenAt: now,
+      } as LiveParticipant;
     };
 
-    document.addEventListener("fullscreenchange", onFullscreenChange);
-    return () => {
-      document.removeEventListener("fullscreenchange", onFullscreenChange);
-    };
-  }, [ensureLocalMediaPlayback]);
+    const mapped = [collect(room.localParticipant), ...Array.from(room.remoteParticipants.values()).map(collect)];
 
-  const mapMessages = (items: ChatMessage[]) =>
-    items.map((item) => ({
-      id: item.id,
-      authorName: item.authorName,
-      body: item.body,
-      createdAt: item.createdAt,
-    }));
+    mapped.sort((a, b) => {
+      if (a.userId === currentUser.id) {
+        return -1;
+      }
+      if (b.userId === currentUser.id) {
+        return 1;
+      }
+      return a.name.localeCompare(b.name);
+    });
 
-  const applyParticipants = (items: LiveParticipant[]) => {
-    setParticipants(items);
-    const self = items.find((item) => item.userId === user?.id);
+    participantMapRef.current = participantMap;
+    setParticipants(mapped);
+
+    const self = mapped.find((item) => item.userId === currentUser.id);
     if (self) {
       setMicOn(self.micOn);
       setCamOn(self.camOn);
+      setShareOn(self.shareOn);
       setVoiceRequested(self.voiceRequested);
-      // Keep local share state while a local stream is active to avoid flicker/race on reconnect.
-      if (!selfShareStreamRef.current || self.shareOn) {
-        setShareOn(self.shareOn);
-      }
     }
-  };
+  }, [user]);
 
-  useEffect(() => {
-    micOnRef.current = micOn;
-  }, [micOn]);
+  const attachStream = useCallback((node: HTMLVideoElement | null, participantID: string, source: Track.Source) => {
+    if (!node) {
+      return;
+    }
+    const participant = participantMapRef.current.get(participantID);
+    const stream = toMediaStream(participant, source);
+    node.srcObject = stream;
+    if (stream) {
+      void node.play().catch(() => {
+        // Ignore autoplay restrictions; user interaction typically unlocks playback.
+      });
+    }
+  }, []);
 
-  useEffect(() => {
-    camOnRef.current = camOn;
-  }, [camOn]);
+  const updateLocalMetadata = useCallback(async (nextVoiceRequested: boolean) => {
+    const room = roomRef.current;
+    if (!room || !user) {
+      return;
+    }
 
-  useEffect(() => {
-    shareOnRef.current = shareOn;
-  }, [shareOn]);
+    const payload: ParticipantMetadata = {
+      userId: user.id,
+      name: user.name,
+      username: user.username,
+      avatarPreset: user.avatarPreset || 0,
+      role: user.role,
+      voiceRequested: nextVoiceRequested,
+    };
 
-  useEffect(() => {
-    voiceRequestedRef.current = voiceRequested;
-  }, [voiceRequested]);
+    await room.localParticipant.setMetadata(JSON.stringify(payload));
+  }, [user]);
 
   const loadRoomsCatalog = useCallback(async () => {
     setLoadingRooms(true);
@@ -297,49 +353,6 @@ const LiveMentoring = () => {
       setRoomCatalog([]);
     } finally {
       setLoadingRooms(false);
-    }
-  }, []);
-
-  const emitMediaState = useCallback((nextMicOn: boolean, nextCamOn: boolean, nextShareOn: boolean) => {
-    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify({
-        type: "media_state",
-        micOn: nextMicOn,
-        camOn: nextCamOn,
-        shareOn: nextShareOn,
-      }));
-    }
-  }, []);
-
-  const emitVoiceRequestState = useCallback((nextVoiceRequested: boolean) => {
-    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify({
-        type: "voice_request",
-        voiceRequested: nextVoiceRequested,
-      }));
-    }
-  }, []);
-
-  const loadSnapshot = useCallback(async (roomID: string) => {
-    if (!roomID) {
-      return;
-    }
-
-    try {
-      const response = await fetch(`${API_URL}/live/rooms/${roomID}/snapshot`, {
-        method: "GET",
-        credentials: "include",
-      });
-
-      if (!response.ok) {
-        return;
-      }
-
-      const snapshot = (await response.json()) as LiveSnapshot;
-      applyParticipants(snapshot.participants || []);
-      setMessages(mapMessages(snapshot.messages || []));
-    } catch {
-      // Keep UI available even if snapshot fails.
     }
   }, []);
 
@@ -374,6 +387,7 @@ const LiveMentoring = () => {
     }
 
     void loadRoomsCatalog();
+
     if (roomsPollRef.current) {
       window.clearInterval(roomsPollRef.current);
     }
@@ -395,312 +409,182 @@ const LiveMentoring = () => {
       return;
     }
 
-    let isDisposed = false;
+    let cancelled = false;
 
-    void loadSnapshot(selectedRoomID);
-    setParticipantPage(1);
-
-    const clearPresenceTimers = () => {
-      if (pingIntervalRef.current) {
-        window.clearInterval(pingIntervalRef.current);
-        pingIntervalRef.current = null;
-      }
-      if (reconnectTimerRef.current) {
-        window.clearTimeout(reconnectTimerRef.current);
-        reconnectTimerRef.current = null;
-      }
-    };
-
-    const scheduleReconnect = (attempt: number) => {
-      const delay = Math.min(10000, 500 * 2 ** Math.max(0, attempt-1));
-      reconnectTimerRef.current = window.setTimeout(() => {
-        if (!isDisposed) {
-          connectSocket();
-        }
-      }, delay);
-    };
-
-    const wsURL = `${API_URL.replace(/^http/i, "ws")}/live/rooms/${selectedRoomID}/ws`;
-
-    const connectSocket = () => {
-      if (isDisposed) {
-        return;
-      }
-
-      const socket = new WebSocket(wsURL);
-      socketRef.current = socket;
-
-      socket.onopen = () => {
-        setSocketConnected(true);
-        setReconnectAttempt(0);
-        clearPresenceTimers();
-        emitMediaState(micOnRef.current, camOnRef.current, shareOnRef.current);
-        emitVoiceRequestState(voiceRequestedRef.current);
-        void ensureLocalMediaPlayback();
-        pingIntervalRef.current = window.setInterval(() => {
-          if (socket.readyState === WebSocket.OPEN) {
-            socket.send(JSON.stringify({ type: "presence_ping" }));
-          }
-        }, 25000);
-      };
-
-      socket.onmessage = (raw) => {
-        try {
-          const event = JSON.parse(raw.data as string) as LiveEvent;
-          if (event.type === "snapshot") {
-            const payload = event.payload as LiveSnapshot;
-            applyParticipants(payload.participants || []);
-            setMessages(mapMessages(payload.messages || []));
-            return;
-          }
-          if (event.type === "participants_updated") {
-            applyParticipants((event.payload as LiveParticipant[]) || []);
-            return;
-          }
-          if (event.type === "message_created") {
-            const incoming = event.payload as ChatMessage;
-            setMessages((current) => [...current, incoming]);
-          }
-        } catch {
-          // Ignore malformed socket payloads.
-        }
-      };
-
-      socket.onerror = () => {
-        if (socket.readyState === WebSocket.OPEN) {
-          socket.close();
-        }
-      };
-
-      socket.onclose = () => {
-        setSocketConnected(false);
-        if (isDisposed) {
-          return;
-        }
-
-        clearPresenceTimers();
-        setReconnectAttempt((current) => {
-          const nextAttempt = current + 1;
-          scheduleReconnect(nextAttempt);
-          return nextAttempt;
-        });
-      };
-    };
-
-    connectSocket();
-
-    return () => {
-      isDisposed = true;
+    const connectRoom = async () => {
+      setConnectionError("");
       setSocketConnected(false);
       setReconnectAttempt(0);
-      clearPresenceTimers();
-      if (socketRef.current) {
-        socketRef.current.close();
-      }
-      socketRef.current = null;
-    };
-  }, [emitMediaState, emitVoiceRequestState, ensureLocalMediaPlayback, loadingSession, loadSnapshot, selectedRoomID, user]);
-
-  useEffect(() => {
-    if (loadingSession || !user || !selectedRoomID) {
-      return;
-    }
-
-    if (socketConnected) {
-      if (snapshotPollRef.current) {
-        window.clearInterval(snapshotPollRef.current);
-        snapshotPollRef.current = null;
-      }
-      return;
-    }
-
-    // Keep participants/chat reasonably fresh if websocket is unavailable.
-    snapshotPollRef.current = window.setInterval(() => {
-      void loadSnapshot(selectedRoomID);
-    }, 8000);
-
-    return () => {
-      if (snapshotPollRef.current) {
-        window.clearInterval(snapshotPollRef.current);
-        snapshotPollRef.current = null;
-      }
-    };
-  }, [loadingSession, loadSnapshot, selectedRoomID, socketConnected, user]);
-
-  useEffect(() => {
-    if (!selectedRoomID || !camOn || !(user?.role === "admin" || user?.role === "instructor")) {
-      stopSelfCamera();
-      setCameraError("");
-      emitMediaState(micOnRef.current, false, shareOnRef.current);
-      return;
-    }
-
-    if (selfCameraStreamRef.current) {
-      if (selfVideoRef.current) {
-        selfVideoRef.current.srcObject = selfCameraStreamRef.current;
-      }
-      emitMediaState(micOnRef.current, true, shareOnRef.current);
-      return;
-    }
-
-    let cancelled = false;
-    const startCamera = async () => {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setCameraError("Tu navegador no soporta vista previa de camara.");
-        return;
-      }
+      setMessages([]);
+      setParticipants([]);
+      messageIDSetRef.current.clear();
 
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: true,
-          audio: false,
+        const tokenResponse = await fetch(`${API_URL}/live/rooms/${selectedRoomID}/token`, {
+          method: "GET",
+          credentials: "include",
         });
 
-        if (cancelled) {
-          for (const track of stream.getTracks()) {
-            track.stop();
-          }
+        if (!tokenResponse.ok) {
+          const payload = (await tokenResponse.json().catch(() => ({ error: "No se pudo obtener token de sala" }))) as {
+            error?: string;
+          };
+          setConnectionError(payload.error || "No se pudo obtener token de sala");
           return;
         }
 
-        setCameraError("");
-        stopSelfCamera();
-        selfCameraStreamRef.current = stream;
-        if (selfVideoRef.current) {
-          selfVideoRef.current.srcObject = stream;
-        }
-        void ensureLocalMediaPlayback();
-        emitMediaState(micOnRef.current, true, shareOnRef.current);
-      } catch {
-        setCameraError("No se pudo activar la camara local para la vista previa.");
-        setCamOn(false);
-        emitMediaState(micOnRef.current, false, shareOnRef.current);
-      }
-    };
-
-    void startCamera();
-
-    return () => {
-      cancelled = true;
-      stopSelfCamera();
-    };
-  }, [camOn, emitMediaState, ensureLocalMediaPlayback, selectedRoomID, stopSelfCamera, user?.role]);
-
-  useEffect(() => {
-    if (!selectedRoomID || !shareOn || !(user?.role === "admin" || user?.role === "instructor")) {
-      stopSelfShare();
-      setShareError("");
-      emitMediaState(micOnRef.current, camOnRef.current, false);
-      return;
-    }
-
-    if (selfShareStreamRef.current) {
-      if (selfShareVideoRef.current) {
-        selfShareVideoRef.current.srcObject = selfShareStreamRef.current;
-      }
-      emitMediaState(micOnRef.current, camOnRef.current, true);
-      return;
-    }
-
-    let cancelled = false;
-    const startShare = async () => {
-      if (!navigator.mediaDevices?.getDisplayMedia) {
-        setShareError("Tu navegador no soporta compartir pantalla.");
-        setShareOn(false);
-        emitMediaState(micOnRef.current, camOnRef.current, false);
-        return;
-      }
-
-      try {
-        const stream = await navigator.mediaDevices.getDisplayMedia({
-          video: true,
-          audio: false,
-        });
-
-        if (cancelled) {
-          for (const track of stream.getTracks()) {
-            track.stop();
-          }
+        const payload = (await tokenResponse.json()) as LiveKitTokenResponse;
+        if (!payload.token || !payload.url) {
+          setConnectionError("Configuracion de LiveKit invalida.");
           return;
         }
 
-        const [videoTrack] = stream.getVideoTracks();
-        if (videoTrack) {
-          videoTrack.onended = () => {
-            setShareOn(false);
-          };
-          videoTrack.onunmute = () => {
-            void ensureLocalMediaPlayback();
-          };
-        }
+        const room = new Room({
+          adaptiveStream: true,
+          dynacast: true,
+        });
+        roomRef.current = room;
 
-        setShareError("");
-        stopSelfShare();
-        selfShareStreamRef.current = stream;
-        if (selfShareVideoRef.current) {
-          selfShareVideoRef.current.srcObject = stream;
-        }
-        void ensureLocalMediaPlayback();
-        emitMediaState(micOnRef.current, camOnRef.current, true);
+        const onParticipantChanged = () => {
+          syncParticipantsFromRoom();
+        };
+
+        room
+          .on(RoomEvent.Connected, () => {
+            if (cancelled) {
+              return;
+            }
+            setSocketConnected(true);
+            setReconnectAttempt(0);
+            setConnectionError("");
+            syncParticipantsFromRoom();
+          })
+          .on(RoomEvent.Reconnecting, () => {
+            if (cancelled) {
+              return;
+            }
+            setSocketConnected(false);
+            setReconnectAttempt((current) => current + 1);
+          })
+          .on(RoomEvent.Reconnected, () => {
+            if (cancelled) {
+              return;
+            }
+            setSocketConnected(true);
+            setReconnectAttempt(0);
+            syncParticipantsFromRoom();
+          })
+          .on(RoomEvent.Disconnected, () => {
+            if (cancelled) {
+              return;
+            }
+            setSocketConnected(false);
+          })
+          .on(RoomEvent.ParticipantConnected, onParticipantChanged)
+          .on(RoomEvent.ParticipantDisconnected, onParticipantChanged)
+          .on(RoomEvent.ParticipantMetadataChanged, onParticipantChanged)
+          .on(RoomEvent.TrackMuted, onParticipantChanged)
+          .on(RoomEvent.TrackUnmuted, onParticipantChanged)
+          .on(RoomEvent.TrackPublished, onParticipantChanged)
+          .on(RoomEvent.TrackUnpublished, onParticipantChanged)
+          .on(RoomEvent.LocalTrackPublished, onParticipantChanged)
+          .on(RoomEvent.LocalTrackUnpublished, onParticipantChanged)
+          .on(RoomEvent.DataReceived, (raw, sender) => {
+            let parsed: ChatPayload | null = null;
+            try {
+              parsed = JSON.parse(new TextDecoder().decode(raw)) as ChatPayload;
+            } catch {
+              return;
+            }
+
+            if (!parsed || parsed.type !== "chat_message" || !parsed.id) {
+              return;
+            }
+            if (messageIDSetRef.current.has(parsed.id)) {
+              return;
+            }
+            messageIDSetRef.current.add(parsed.id);
+
+            const senderMeta = parseParticipantMetadata(sender?.metadata);
+            const senderName = (senderMeta.name || sender?.name || senderMeta.username || sender?.identity || "Participante").trim();
+            setMessages((current) => [
+              ...current,
+              {
+                id: parsed.id,
+                authorName: senderName,
+                body: parsed.body,
+                createdAt: parsed.createdAt,
+              },
+            ]);
+          });
+
+        await room.connect(payload.url, payload.token);
+        await updateLocalMetadata(false);
+        syncParticipantsFromRoom();
       } catch {
-        setShareError("No se pudo iniciar la comparticion de pantalla.");
-        setShareOn(false);
-        emitMediaState(micOnRef.current, camOnRef.current, false);
+        if (!cancelled) {
+          setConnectionError("No se pudo conectar con LiveKit Cloud.");
+          setSocketConnected(false);
+        }
       }
     };
 
-    void startShare();
+    void connectRoom();
 
     return () => {
       cancelled = true;
-      stopSelfShare();
-    };
-  }, [emitMediaState, ensureLocalMediaPlayback, selectedRoomID, shareOn, stopSelfShare, user?.role]);
-
-  useEffect(() => {
-    if (!selfVideoRef.current || !selfCameraStreamRef.current) {
-      return;
-    }
-    selfVideoRef.current.srcObject = selfCameraStreamRef.current;
-    void ensureLocalMediaPlayback();
-  }, [ensureLocalMediaPlayback, participants]);
-
-  useEffect(() => {
-    if (!selfShareVideoRef.current || !selfShareStreamRef.current) {
-      return;
-    }
-    selfShareVideoRef.current.srcObject = selfShareStreamRef.current;
-    void ensureLocalMediaPlayback();
-  }, [ensureLocalMediaPlayback, participants]);
-
-  useEffect(() => {
-    if (!selectedRoomID) {
-      return;
-    }
-
-    const onVisibilityOrFocus = () => {
-      if (document.visibilityState === "visible") {
-        void ensureLocalMediaPlayback();
-        emitMediaState(micOnRef.current, camOnRef.current, shareOnRef.current);
-        emitVoiceRequestState(voiceRequestedRef.current);
+      const room = roomRef.current;
+      roomRef.current = null;
+      if (room) {
+        room.disconnect();
       }
+      setSocketConnected(false);
+      setReconnectAttempt(0);
+      participantMapRef.current.clear();
     };
-
-    document.addEventListener("visibilitychange", onVisibilityOrFocus);
-    window.addEventListener("focus", onVisibilityOrFocus);
-
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
-      window.removeEventListener("focus", onVisibilityOrFocus);
-    };
-  }, [emitMediaState, emitVoiceRequestState, ensureLocalMediaPlayback, selectedRoomID]);
+  }, [loadingSession, selectedRoomID, syncParticipantsFromRoom, updateLocalMetadata, user]);
 
   useEffect(() => {
-    return () => {
-      stopSelfCamera();
-      stopSelfShare();
+    const onFullscreenChange = () => {
+      setIsStageFullscreen(Boolean(document.fullscreenElement));
     };
-  }, [stopSelfCamera, stopSelfShare]);
+
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selfVideoRef.current || !user) {
+      return;
+    }
+    attachStream(selfVideoRef.current, user.id, Track.Source.Camera);
+  }, [attachStream, camOn, participants, user]);
+
+  useEffect(() => {
+    if (!selfShareVideoRef.current || !user) {
+      return;
+    }
+    attachStream(selfShareVideoRef.current, user.id, Track.Source.ScreenShare);
+  }, [attachStream, participants, shareOn, user]);
+
+  const remoteSharingParticipant = useMemo(() => {
+    if (!user) {
+      return undefined;
+    }
+    return participants.find((item) => item.shareOn && item.userId !== user.id);
+  }, [participants, user]);
+
+  useEffect(() => {
+    if (!remoteShareVideoRef.current || !remoteSharingParticipant) {
+      if (remoteShareVideoRef.current) {
+        remoteShareVideoRef.current.srcObject = null;
+      }
+      return;
+    }
+    attachStream(remoteShareVideoRef.current, remoteSharingParticipant.userId, Track.Source.ScreenShare);
+  }, [attachStream, remoteSharingParticipant]);
 
   const onlineCount = useMemo(() => participants.length, [participants.length]);
   const layoutMode = useMemo<"mobile" | "laptop" | "desktop">(() => {
@@ -784,9 +668,16 @@ const LiveMentoring = () => {
   const leaveRoom = () => {
     if (document.fullscreenElement) {
       void document.exitFullscreen().catch(() => {
-        // Ignore fullscreen exit failures.
+        // Ignore fullscreen API failures.
       });
     }
+
+    const room = roomRef.current;
+    roomRef.current = null;
+    if (room) {
+      room.disconnect();
+    }
+
     setSearchParams({});
     setSelectedRoomTitle("");
     setSelectedRoomTopic("");
@@ -797,8 +688,14 @@ const LiveMentoring = () => {
     setReconnectAttempt(0);
     setChatCollapsed(false);
     setMobileChatOpen(false);
-    stopSelfCamera();
-    stopSelfShare();
+    setMicOn(false);
+    setCamOn(false);
+    setShareOn(false);
+    setVoiceRequested(false);
+    setCameraError("");
+    setShareError("");
+    setConnectionError("");
+    participantMapRef.current.clear();
   };
 
   const toggleStageFullscreen = useCallback(async () => {
@@ -812,72 +709,147 @@ const LiveMentoring = () => {
         await shareStageRef.current.requestFullscreen();
       }
     } catch {
-      // Ignore fullscreen API failures; UI remains usable without it.
+      // Ignore fullscreen API failures.
     }
   }, []);
 
+  const canUseCamera = user?.role === "admin" || user?.role === "instructor";
+  const canShareScreen = user?.role === "admin" || user?.role === "instructor";
+  const canRequestVoice = user?.role === "user";
+  const isLearnerUser = user?.role === "user";
+
+  const toggleMic = async () => {
+    const room = roomRef.current;
+    if (!room) {
+      return;
+    }
+
+    const next = !micOn;
+    try {
+      await room.localParticipant.setMicrophoneEnabled(next);
+      setCameraError("");
+      syncParticipantsFromRoom();
+    } catch {
+      setCameraError("No se pudo actualizar tu microfono.");
+    }
+  };
+
+  const toggleCamera = async () => {
+    if (!canUseCamera) {
+      return;
+    }
+
+    const room = roomRef.current;
+    if (!room) {
+      return;
+    }
+
+    const next = !camOn;
+    try {
+      await room.localParticipant.setCameraEnabled(next);
+      setCameraError("");
+      syncParticipantsFromRoom();
+    } catch {
+      setCameraError("No se pudo activar la camara local.");
+    }
+  };
+
+  const toggleShare = async () => {
+    if (!canShareScreen) {
+      return;
+    }
+
+    const room = roomRef.current;
+    if (!room) {
+      return;
+    }
+
+    const next = !shareOn;
+    try {
+      await room.localParticipant.setScreenShareEnabled(next);
+      setShareError("");
+      syncParticipantsFromRoom();
+    } catch {
+      setShareError("No se pudo iniciar la comparticion de pantalla.");
+    }
+  };
+
+  const toggleVoiceRequest = async () => {
+    if (!canRequestVoice) {
+      return;
+    }
+
+    const room = roomRef.current;
+    if (!room) {
+      return;
+    }
+
+    const next = !voiceRequested;
+    try {
+      await updateLocalMetadata(next);
+      setVoiceRequested(next);
+      syncParticipantsFromRoom();
+    } catch {
+      // Keep UI unchanged when metadata update fails.
+    }
+  };
+
   const onSendChat = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
     const form = event.currentTarget;
     const payload = new FormData(form);
     const content = String(payload.get("chat") || "").trim();
-    if (!content || !selectedRoomID) {
+    if (!content) {
       return;
     }
 
-    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
-      socketRef.current.send(JSON.stringify({ type: "chat_message", body: content }));
-      form.reset();
+    const room = roomRef.current;
+    if (!room || !user) {
       return;
     }
 
-    const response = await fetch(`${API_URL}/live/rooms/${selectedRoomID}/messages`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ body: content }),
-    });
+    const chatPayload: ChatPayload = {
+      type: "chat_message",
+      id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+      body: content,
+      createdAt: new Date().toISOString(),
+    };
 
-    if (response.ok) {
-      const message = (await response.json()) as ChatMessage;
-      setMessages((current) => [...current, message]);
+    try {
+      const encoded = new TextEncoder().encode(JSON.stringify(chatPayload));
+      await room.localParticipant.publishData(encoded, { reliable: true });
+      messageIDSetRef.current.add(chatPayload.id);
+      setMessages((current) => [
+        ...current,
+        {
+          id: chatPayload.id,
+          authorName: user.name || user.username || "Tu",
+          body: content,
+          createdAt: chatPayload.createdAt,
+        },
+      ]);
+    } catch {
+      // Ignore transient send issues; user can retry.
     }
+
     form.reset();
   };
 
   const currentRoom = roomCatalog.find((item) => item.roomId === selectedRoomID);
   const roomTitle = currentRoom?.title || selectedRoomTitle || "Monitoria en vivo";
   const roomTopic = currentRoom?.topic || selectedRoomTopic || "Sesion tecnica en vivo";
-  const isLearnerUser = user?.role === "user";
-  const canUseCamera = user?.role === "admin" || user?.role === "instructor";
-  const canShareScreen = user?.role === "admin" || user?.role === "instructor";
-  const canRequestVoice = user?.role === "user";
+
   const selfParticipant = participants.find((item) => item.userId === user?.id);
   const sharingParticipants = participants.filter((item) => item.shareOn);
   const voiceRequestParticipants = participants.filter((item) => item.voiceRequested);
-  const selfIsSharing = Boolean(selfParticipant?.shareOn && selfShareStreamRef.current);
-  const remoteSharingParticipant = sharingParticipants.find((item) => item.userId !== user?.id);
+  const selfIsSharing = Boolean(selfParticipant?.shareOn);
   const hasShareFocus = Boolean(selfParticipant?.shareOn || remoteSharingParticipant);
-
-  useEffect(() => {
-    if (!canUseCamera && camOn) {
-      setCamOn(false);
-    }
-    if (!canShareScreen && shareOn) {
-      setShareOn(false);
-    }
-    if (!canRequestVoice && voiceRequested) {
-      setVoiceRequested(false);
-    }
-  }, [camOn, canRequestVoice, canShareScreen, canUseCamera, shareOn, voiceRequested]);
 
   const renderParticipantTile = (item: LiveParticipant, options?: { compact?: boolean; single?: boolean }) => {
     const compact = Boolean(options?.compact);
     const singleTilePage = Boolean(options?.single);
     const isSelf = item.userId === user?.id;
-    const showSelfVideo = isSelf && camOn && !cameraError && Boolean(selfCameraStreamRef.current);
 
     return (
       <article
@@ -889,13 +861,20 @@ const LiveMentoring = () => {
             <Hand className="h-3 w-3" /> Pide voz
           </div>
         ) : null}
+
         <div className={`relative h-full w-full ${singleTilePage ? "" : "aspect-video"}`}>
-          {showSelfVideo ? (
+          {item.camOn ? (
             <video
-              ref={isSelf ? selfVideoRef : undefined}
+              ref={(node) => {
+                if (!node) {
+                  return;
+                }
+                const targetID = isSelf && user ? user.id : item.userId;
+                attachStream(node, targetID, Track.Source.Camera);
+              }}
               autoPlay
               playsInline
-              muted
+              muted={isSelf}
               className="h-full w-full object-cover"
             />
           ) : (
@@ -924,7 +903,9 @@ const LiveMentoring = () => {
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={user} />
+      {(user?.role === "instructor" || user?.role === "admin")
+        ? <MonitorHeader user={user} />
+        : <PlatformHeader user={user} />}
 
       <main className="bn-container py-6 md:py-8">
         {loadingSession ? (
@@ -995,66 +976,29 @@ const LiveMentoring = () => {
                 <Users className="h-4 w-4" />
                 <span>{onlineCount} conectados</span>
                 {socketConnected ? <Badge>Conectado</Badge> : <Badge variant="outline">Reconectando...</Badge>}
+                {reconnectAttempt > 0 ? <Badge variant="outline">intento {reconnectAttempt}</Badge> : null}
               </div>
             </div>
+
+            {connectionError ? <p className="mb-3 text-xs text-amber-300">{connectionError}</p> : null}
 
             <Card className="mb-4 border-border/60 bg-card/40">
               <CardContent className="flex flex-wrap items-center justify-between gap-2 pt-6">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    variant={micOn ? "default" : "outline"}
-                    onClick={() => {
-                      const nextMic = !micOn;
-                      setMicOn(nextMic);
-                      emitMediaState(nextMic, camOn, shareOn);
-                    }}
-                  >
+                  <Button type="button" variant={micOn ? "default" : "outline"} onClick={() => void toggleMic()}>
                     {micOn ? <Mic className="mr-1.5 h-4 w-4" /> : <MicOff className="mr-1.5 h-4 w-4" />} Audio
                   </Button>
                   {!isLearnerUser ? (
                     <>
-                      <Button
-                        type="button"
-                        variant={camOn ? "default" : "outline"}
-                        disabled={!canUseCamera}
-                        onClick={() => {
-                          if (!canUseCamera) {
-                            return;
-                          }
-                          setCamOn((current) => !current);
-                        }}
-                      >
+                      <Button type="button" variant={camOn ? "default" : "outline"} disabled={!canUseCamera} onClick={() => void toggleCamera()}>
                         {camOn ? <Camera className="mr-1.5 h-4 w-4" /> : <CameraOff className="mr-1.5 h-4 w-4" />} {canUseCamera ? "Camara" : "Camara (solo monitor)"}
                       </Button>
-                      <Button
-                        type="button"
-                        variant={shareOn ? "default" : "outline"}
-                        disabled={!canShareScreen}
-                        onClick={() => {
-                          if (!canShareScreen) {
-                            return;
-                          }
-                          setShareOn((current) => !current);
-                        }}
-                      >
+                      <Button type="button" variant={shareOn ? "default" : "outline"} disabled={!canShareScreen} onClick={() => void toggleShare()}>
                         {shareOn ? <ScreenShare className="mr-1.5 h-4 w-4" /> : <ScreenShareOff className="mr-1.5 h-4 w-4" />} {canShareScreen ? "Compartir" : "Compartir (solo monitor)"}
                       </Button>
                     </>
                   ) : null}
-                  <Button
-                    type="button"
-                    variant={voiceRequested ? "default" : "outline"}
-                    disabled={!canRequestVoice}
-                    onClick={() => {
-                      if (!canRequestVoice) {
-                        return;
-                      }
-                      const nextValue = !voiceRequested;
-                      setVoiceRequested(nextValue);
-                      emitVoiceRequestState(nextValue);
-                    }}
-                  >
+                  <Button type="button" variant={voiceRequested ? "default" : "outline"} disabled={!canRequestVoice} onClick={() => void toggleVoiceRequest()}>
                     <Hand className="mr-1.5 h-4 w-4" /> {canRequestVoice ? (voiceRequested ? "Retirar solicitud" : "Pedir la voz") : "Solicitudes de voz"}
                   </Button>
                 </div>
@@ -1097,27 +1041,24 @@ const LiveMentoring = () => {
                         ref={shareStageRef}
                         className={`relative min-h-[350px] flex-1 overflow-hidden rounded-lg border border-border/60 bg-black/80 ${isStageFullscreen ? "h-[100dvh]" : ""}`}
                       >
-                        {selfIsSharing ? (
-                          <video
-                            ref={selfShareVideoRef}
-                            autoPlay
-                            playsInline
-                            muted
-                            className="h-full w-full object-contain"
-                          />
+                        {selfIsSharing && user ? (
+                          <video ref={selfShareVideoRef} autoPlay playsInline muted className="h-full w-full object-contain" />
                         ) : remoteSharingParticipant ? (
-                          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/15 via-background/40 to-secondary/15">
-                            <div className="text-center">
-                              <RetroAvatar avatarPreset={remoteSharingParticipant.avatarPreset} className="mx-auto h-16 w-16" />
-                              <p className="mt-3 text-base font-semibold text-foreground">{remoteSharingParticipant.name}</p>
-                              <p className="text-xs text-muted-foreground">@{remoteSharingParticipant.username} esta compartiendo</p>
-                            </div>
-                          </div>
+                          <>
+                            <video ref={remoteShareVideoRef} autoPlay playsInline className="h-full w-full object-contain" />
+                            <div className="pointer-events-none absolute inset-0 hidden items-center justify-center bg-black/10 sm:flex" />
+                          </>
                         ) : null}
 
-                        <div className="absolute left-3 top-3 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
-                          {selfIsSharing ? "Pantalla compartida (Tu)" : "Pantalla compartida"}
-                        </div>
+                        {remoteSharingParticipant && !selfIsSharing ? (
+                          <div className="absolute left-3 top-3 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
+                            Pantalla compartida por @{remoteSharingParticipant.username}
+                          </div>
+                        ) : (
+                          <div className="absolute left-3 top-3 rounded-full bg-black/55 px-3 py-1 text-xs text-white">
+                            {selfIsSharing ? "Pantalla compartida (Tu)" : "Pantalla compartida"}
+                          </div>
+                        )}
 
                         <Button
                           type="button"
@@ -1151,22 +1092,10 @@ const LiveMentoring = () => {
                       Pagina {participantPage} de {totalPages} · {participants.length} presentes
                     </p>
                     <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setParticipantPage((current) => Math.max(1, current - 1))}
-                        disabled={participantPage <= 1}
-                      >
+                      <Button type="button" size="sm" variant="outline" onClick={() => setParticipantPage((current) => Math.max(1, current - 1))} disabled={participantPage <= 1}>
                         <ChevronLeft className="h-4 w-4" />
                       </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => setParticipantPage((current) => Math.min(totalPages, current + 1))}
-                        disabled={participantPage >= totalPages}
-                      >
+                      <Button type="button" size="sm" variant="outline" onClick={() => setParticipantPage((current) => Math.min(totalPages, current + 1))} disabled={participantPage >= totalPages}>
                         <ChevronRight className="h-4 w-4" />
                       </Button>
                     </div>
@@ -1187,14 +1116,7 @@ const LiveMentoring = () => {
                   <div className="flex h-full min-h-[600px] flex-col rounded-2xl border border-border/60 bg-card/40 p-3">
                     <div className="mb-2 flex items-center justify-between">
                       <h2 className="text-sm font-semibold text-foreground">Chat de sala</h2>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        aria-label="Ocultar chat"
-                        onClick={() => setChatCollapsed(true)}
-                      >
+                      <Button type="button" variant="ghost" size="sm" className="h-8 w-8 p-0" aria-label="Ocultar chat" onClick={() => setChatCollapsed(true)}>
                         <MessageSquareOff className="h-4 w-4" />
                       </Button>
                     </div>
@@ -1211,11 +1133,8 @@ const LiveMentoring = () => {
                       ))}
                     </div>
 
-                    <form className="flex gap-2" onSubmit={onSendChat}>
-                      <Input
-                        name="chat"
-                        placeholder="Escribe tu mensaje..."
-                      />
+                    <form className="flex gap-2" onSubmit={(event) => void onSendChat(event)}>
+                      <Input name="chat" placeholder="Escribe tu mensaje..." />
                       <Button type="submit"><Play className="mr-1.5 h-4 w-4" />Enviar</Button>
                     </form>
 
@@ -1233,6 +1152,7 @@ const LiveMentoring = () => {
                           </div>
                         </>
                       ) : null}
+
                       <p className="mb-1 text-xs font-semibold text-foreground">Presentes</p>
                       <div className="max-h-[140px] space-y-1 overflow-y-auto">
                         {participants.map((item) => (
@@ -1269,11 +1189,8 @@ const LiveMentoring = () => {
                       ))}
                     </div>
 
-                    <form className="flex gap-2" onSubmit={onSendChat}>
-                      <Input
-                        name="chat"
-                        placeholder="Escribe tu mensaje..."
-                      />
+                    <form className="flex gap-2" onSubmit={(event) => void onSendChat(event)}>
+                      <Input name="chat" placeholder="Escribe tu mensaje..." />
                       <Button type="submit"><Play className="mr-1.5 h-4 w-4" />Enviar</Button>
                     </form>
                   </div>

@@ -2,7 +2,9 @@ package http
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -10,11 +12,34 @@ import (
 )
 
 type Handler struct {
-	queue *queue.RedisQueue
+	queue             *queue.RedisQueue
+	maxTimeoutSeconds int
+	maxCodeBytes      int
+	maxStdinBytes     int
+	maxQueueDepth     int64
 }
 
-func NewHandler(queue *queue.RedisQueue) *Handler {
-	return &Handler{queue: queue}
+func NewHandler(q *queue.RedisQueue, maxTimeoutSeconds, maxCodeBytes, maxStdinBytes int, maxQueueDepth int64) *Handler {
+	if maxTimeoutSeconds <= 0 {
+		maxTimeoutSeconds = 12
+	}
+	if maxCodeBytes <= 0 {
+		maxCodeBytes = 200_000
+	}
+	if maxStdinBytes <= 0 {
+		maxStdinBytes = 64_000
+	}
+	if maxQueueDepth <= 0 {
+		maxQueueDepth = 200
+	}
+
+	return &Handler{
+		queue:             q,
+		maxTimeoutSeconds: maxTimeoutSeconds,
+		maxCodeBytes:      maxCodeBytes,
+		maxStdinBytes:     maxStdinBytes,
+		maxQueueDepth:     maxQueueDepth,
+	}
 }
 
 func (h *Handler) Router() http.Handler {
@@ -30,31 +55,72 @@ func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {
+	currentDepth, err := h.queue.QueueLength(r.Context())
+	if err == nil && currentDepth >= h.maxQueueDepth {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "execution queue is full"})
+		return
+	}
+
+	bodyLimit := int64(h.maxCodeBytes + h.maxStdinBytes + 8_192)
+	r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
+
 	var req struct {
 		Language       string `json:"language"`
 		Code           string `json:"code"`
 		Stdin          string `json:"stdin"`
 		TimeoutSeconds int    `json:"timeoutSeconds"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&req); err != nil {
+		if err == io.EOF {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "empty payload"})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	if decoder.More() {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
 	}
 
-	if req.Language == "" || req.Code == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "language and code are required"})
+	language := strings.ToLower(strings.TrimSpace(req.Language))
+	if !isSupportedLanguage(language) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unsupported language"})
 		return
 	}
 
-	job := queue.Job{
-		ID:             chi.URLParam(r, "id"),
-		Language:       req.Language,
-		Code:           req.Code,
-		Stdin:          req.Stdin,
-		TimeoutSeconds: req.TimeoutSeconds,
+	code := strings.TrimSpace(req.Code)
+	if code == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "language and code are required"})
+		return
 	}
-	if job.ID == "" {
-		job.ID = randomID()
+	if len(code) > h.maxCodeBytes {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "code exceeds max size"})
+		return
+	}
+
+	stdin := req.Stdin
+	if len(stdin) > h.maxStdinBytes {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "stdin exceeds max size"})
+		return
+	}
+
+	timeout := req.TimeoutSeconds
+	if timeout <= 0 {
+		timeout = h.maxTimeoutSeconds
+	}
+	if timeout > h.maxTimeoutSeconds {
+		timeout = h.maxTimeoutSeconds
+	}
+
+	job := queue.Job{
+		ID:             randomID(),
+		Language:       language,
+		Code:           code,
+		Stdin:          stdin,
+		TimeoutSeconds: timeout,
 	}
 
 	if err := h.queue.Enqueue(r.Context(), job); err != nil {
@@ -63,6 +129,15 @@ func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusAccepted, map[string]string{"jobId": job.ID, "status": "queued"})
+}
+
+func isSupportedLanguage(language string) bool {
+	switch language {
+	case "python", "c", "cpp", "c++", "rust":
+		return true
+	default:
+		return false
+	}
 }
 
 func (h *Handler) GetJob(w http.ResponseWriter, r *http.Request) {

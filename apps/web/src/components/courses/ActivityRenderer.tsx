@@ -1,9 +1,17 @@
 import { useMemo, useState } from "react";
+import Editor from "@monaco-editor/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { CourseActivity } from "@/lib/courseCatalog";
 
 type ActivityRendererProps = {
@@ -23,13 +31,24 @@ type ActivityRendererProps = {
 };
 
 const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: ActivityRendererProps) => {
-  const [selectedOption, setSelectedOption] = useState<number | null>(null);
-  const [mcqFeedback, setMcqFeedback] = useState("");
+  const [selectedOptions, setSelectedOptions] = useState<number[]>([]);
   const [codeDraft, setCodeDraft] = useState(activity.type === "code" ? activity.starter : "");
-  const [codeFeedback, setCodeFeedback] = useState("");
   const [codeTestCases, setCodeTestCases] = useState<Array<{ input: string; expected: string; actual: string; passed: boolean }>>([]);
   const [evaluatingCode, setEvaluatingCode] = useState(false);
   const [videoAcknowledge, setVideoAcknowledge] = useState(false);
+  const [feedbackModal, setFeedbackModal] = useState({
+    open: false,
+    title: "",
+    description: "",
+  });
+
+  const openFeedbackModal = (title: string, description: string) => {
+    setFeedbackModal({
+      open: true,
+      title,
+      description,
+    });
+  };
 
   const typeLabel = useMemo(() => {
     if (activity.type === "mcq") {
@@ -41,14 +60,45 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
     return "Video checkpoint";
   }, [activity.type]);
 
+  const editorLanguage = useMemo(() => {
+    if (activity.type !== "code") {
+      return "plaintext";
+    }
+
+    const normalized = activity.language.toLowerCase();
+    if (normalized === "c++") {
+      return "cpp";
+    }
+    return normalized;
+  }, [activity]);
+
+  const expectedCorrectIndexes = useMemo(() => {
+    if (activity.type !== "mcq") {
+      return [];
+    }
+
+    const unique = Array.isArray(activity.correctIndices) && activity.correctIndices.length > 0
+      ? Array.from(new Set(activity.correctIndices))
+      : [activity.correctIndex];
+
+    return unique.sort((a, b) => a - b);
+  }, [activity]);
+
+  const isMultiSelectMCQ = expectedCorrectIndexes.length > 1;
+
   const onSubmitMCQ = () => {
-    if (activity.type !== "mcq" || selectedOption === null) {
+    if (activity.type !== "mcq" || selectedOptions.length === 0) {
       return;
     }
 
-    const correct = selectedOption === activity.correctIndex;
+    const normalizedSelected = Array.from(new Set(selectedOptions)).sort((a, b) => a - b);
+    const correct = normalizedSelected.length === expectedCorrectIndexes.length
+      && normalizedSelected.every((item, index) => item === expectedCorrectIndexes[index]);
     const score = correct ? 100 : 40;
-    setMcqFeedback(correct ? "Respuesta correcta." : `Respuesta no correcta. ${activity.explanation}`);
+    openFeedbackModal(
+      correct ? "Respuesta correcta" : "Respuesta no correcta",
+      correct ? "Buen trabajo. Puedes continuar." : activity.explanation,
+    );
     onComplete(activity.id, score);
   };
 
@@ -67,11 +117,14 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
           code: codeDraft,
         });
 
-        setCodeFeedback(evaluated.feedback);
         setCodeTestCases(evaluated.testCases);
+        openFeedbackModal(
+          evaluated.score >= 100 ? "Laboratorio aprobado" : "Resultado de evaluación",
+          evaluated.feedback,
+        );
         onComplete(activity.id, evaluated.score);
       } catch {
-        setCodeFeedback("No se pudo evaluar el codigo en este momento.");
+        openFeedbackModal("Error de evaluación", "No se pudo evaluar el código en este momento.");
       } finally {
         setEvaluatingCode(false);
       }
@@ -84,9 +137,9 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
     const score = ratio >= 0.7 ? 100 : 55;
 
     if (ratio >= 0.7) {
-      setCodeFeedback("Solucion validada para avance de clase.");
+      openFeedbackModal("Solución validada", "La solución fue validada para avance de clase.");
     } else {
-      setCodeFeedback("La solucion aun no cumple todos los criterios esperados.");
+      openFeedbackModal("Ajustes pendientes", "La solución aún no cumple todos los criterios esperados.");
     }
     onComplete(activity.id, score);
   };
@@ -121,35 +174,63 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
                   key={option}
                   type="button"
                   className={`w-full rounded-md border px-3 py-2 text-left text-sm transition ${
-                    selectedOption === index
+                    selectedOptions.includes(index)
                       ? "border-primary/60 bg-primary/10 text-foreground"
                       : "border-border/60 bg-card/40 text-muted-foreground"
                   }`}
-                  onClick={() => setSelectedOption(index)}
+                  onClick={() => {
+                    if (isMultiSelectMCQ) {
+                      setSelectedOptions((current) => (
+                        current.includes(index)
+                          ? current.filter((item) => item !== index)
+                          : [...current, index]
+                      ));
+                      return;
+                    }
+                    setSelectedOptions([index]);
+                  }}
                 >
                   {option}
                 </button>
               ))}
             </div>
-            <Button type="button" onClick={onSubmitMCQ} disabled={selectedOption === null}>
+            {isMultiSelectMCQ ? <p className="text-xs text-muted-foreground">Selecciona todas las opciones correctas.</p> : null}
+            <Button type="button" onClick={onSubmitMCQ} disabled={selectedOptions.length === 0}>
               Validar respuesta
             </Button>
-            {mcqFeedback ? <p className="text-xs text-muted-foreground">{mcqFeedback}</p> : null}
           </>
         ) : null}
 
         {activity.type === "code" ? (
           <>
             <p className="text-sm text-foreground">{activity.prompt}</p>
-            <Textarea
-              className="min-h-[220px] font-mono text-xs"
-              value={codeDraft}
-              onChange={(event) => setCodeDraft(event.target.value)}
-            />
+            <div className="overflow-hidden rounded-md border border-border/60">
+              <Editor
+                height="560px"
+                language={editorLanguage}
+                value={codeDraft}
+                onChange={(value) => setCodeDraft(value || "")}
+                theme="vs-dark"
+                options={{
+                  minimap: { enabled: false },
+                  fontSize: 15,
+                  lineNumbers: "on",
+                  automaticLayout: true,
+                  scrollBeyondLastLine: false,
+                  tabSize: 2,
+                  wordWrap: "off",
+                  padding: { top: 12, bottom: 12 },
+                  fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace",
+                  fontLigatures: true,
+                  renderWhitespace: "boundary",
+                  cursorBlinking: "smooth",
+                  smoothScrolling: true,
+                }}
+              />
+            </div>
             <Button type="button" onClick={() => void onSubmitCode()} disabled={evaluatingCode}>
               {evaluatingCode ? "Evaluando..." : "Evaluar codigo"}
             </Button>
-            {codeFeedback ? <p className="text-xs text-muted-foreground">{codeFeedback}</p> : null}
             {codeTestCases.length > 0 ? (
               <div className="space-y-1 rounded-md border border-border/60 bg-card/40 p-2 text-xs">
                 {codeTestCases.map((item, index) => (
@@ -195,6 +276,23 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
           </>
         ) : null}
       </CardContent>
+
+      <Dialog
+        open={feedbackModal.open}
+        onOpenChange={(open) => setFeedbackModal((current) => ({ ...current, open }))}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{feedbackModal.title}</DialogTitle>
+            <DialogDescription>{feedbackModal.description}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" onClick={() => setFeedbackModal((current) => ({ ...current, open: false }))}>
+              Entendido
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 };

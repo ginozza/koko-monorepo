@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"strings"
 	"time"
@@ -13,13 +14,36 @@ import (
 
 type DockerRunner struct {
 	defaultTimeoutSeconds int
+	maxOutputBytes        int
+	memoryMB              int
+	cpus                  float64
+	pidsLimit             int
 }
 
-func NewDockerRunner(defaultTimeoutSeconds int) *DockerRunner {
+func NewDockerRunner(defaultTimeoutSeconds, maxOutputBytes, memoryMB int, cpus float64, pidsLimit int) *DockerRunner {
 	if defaultTimeoutSeconds <= 0 {
 		defaultTimeoutSeconds = 8
 	}
-	return &DockerRunner{defaultTimeoutSeconds: defaultTimeoutSeconds}
+	if maxOutputBytes <= 0 {
+		maxOutputBytes = 64 * 1024
+	}
+	if memoryMB <= 0 {
+		memoryMB = 256
+	}
+	if cpus <= 0 {
+		cpus = 0.5
+	}
+	if pidsLimit <= 0 {
+		pidsLimit = 64
+	}
+
+	return &DockerRunner{
+		defaultTimeoutSeconds: defaultTimeoutSeconds,
+		maxOutputBytes:        maxOutputBytes,
+		memoryMB:              memoryMB,
+		cpus:                  cpus,
+		pidsLimit:             pidsLimit,
+	}
 }
 
 func (r *DockerRunner) Run(parent context.Context, language, code, stdin string, timeoutSeconds int) (string, string, int, error) {
@@ -37,8 +61,16 @@ func (r *DockerRunner) Run(parent context.Context, language, code, stdin string,
 
 	args := []string{
 		"run", "--rm", "--network", "none",
-		"--memory", "256m",
-		"--cpus", "0.50",
+		"--memory", fmt.Sprintf("%dm", r.memoryMB),
+		"--cpus", fmt.Sprintf("%.2f", r.cpus),
+		"--pids-limit", fmt.Sprintf("%d", r.pidsLimit),
+		"--cap-drop", "ALL",
+		"--security-opt", "no-new-privileges",
+		"--read-only",
+		"--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+		"--ulimit", "nofile=128:128",
+		"--ulimit", "nproc=128:128",
+		"--user", "1000:1000",
 		"-i",
 		image,
 		"sh", "-lc", script,
@@ -49,13 +81,23 @@ func (r *DockerRunner) Run(parent context.Context, language, code, stdin string,
 
 	var out bytes.Buffer
 	var errOut bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &errOut
+	outLimiter := &cappedBuffer{maxBytes: r.maxOutputBytes}
+	errLimiter := &cappedBuffer{maxBytes: r.maxOutputBytes}
+	cmd.Stdout = io.MultiWriter(&out, outLimiter)
+	cmd.Stderr = io.MultiWriter(&errOut, errLimiter)
 
 	err = cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
 		return out.String(), "execution timed out", -1, errors.New("execution timed out")
 	}
+
+	if outLimiter.truncated {
+		out.WriteString("\n[stdout truncated: limit reached]\n")
+	}
+	if errLimiter.truncated {
+		errOut.WriteString("\n[stderr truncated: limit reached]\n")
+	}
+
 	if err != nil {
 		exitCode := -1
 		var exitErr *exec.ExitError
@@ -66,6 +108,30 @@ func (r *DockerRunner) Run(parent context.Context, language, code, stdin string,
 	}
 
 	return out.String(), errOut.String(), 0, nil
+}
+
+type cappedBuffer struct {
+	maxBytes  int
+	written   int
+	truncated bool
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if b.maxBytes <= 0 {
+		return len(p), nil
+	}
+	remaining := b.maxBytes - b.written
+	if remaining <= 0 {
+		b.truncated = true
+		return len(p), nil
+	}
+	if len(p) > remaining {
+		b.written += remaining
+		b.truncated = true
+		return len(p), nil
+	}
+	b.written += len(p)
+	return len(p), nil
 }
 
 func buildExecutionPlan(language, code string) (string, string, error) {

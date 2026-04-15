@@ -51,6 +51,8 @@ type User struct {
 	EquippedBadges        []string       `json:"equippedBadges"`
 	EquippedIcon          string         `json:"equippedIcon"`
 	MentoringSessionsUsed int            `json:"mentoringSessionsUsed"`
+	ExecutionCredits      int            `json:"executionCredits"`
+	ExecutionCreditsAt    time.Time      `json:"executionCreditsAt"`
 }
 
 type PublicProfile struct {
@@ -128,6 +130,7 @@ type Lesson struct {
 	Summary    string   `json:"summary"`
 	Theory     string   `json:"theory"`
 	VideoURL   string   `json:"videoUrl,omitempty"`
+	MonitorIDs []string `json:"monitorIds"`
 	ContentIDs []string `json:"contentIds"`
 }
 
@@ -137,14 +140,17 @@ type TestCase struct {
 }
 
 type ContentItem struct {
-	ID        string      `json:"id"`
-	LessonID  string      `json:"lessonId"`
-	Type      ContentType `json:"type"`
-	Title     string      `json:"title"`
-	Statement string      `json:"statement"`
-	Language  string      `json:"language"`
-	TestCases []TestCase  `json:"testCases"`
-	XPReward  int         `json:"xpReward"`
+	ID                      string      `json:"id"`
+	LessonID                string      `json:"lessonId"`
+	Type                    ContentType `json:"type"`
+	Title                   string      `json:"title"`
+	Statement               string      `json:"statement"`
+	Language                string      `json:"language"`
+	MonitorIDs              []string    `json:"monitorIds"`
+	TestCases               []TestCase  `json:"testCases"`
+	XPReward                int         `json:"xpReward"`
+	ExecutionTimeoutSeconds int         `json:"executionTimeoutSeconds,omitempty"`
+	ConsumesExecutionQuota  bool        `json:"consumesExecutionQuota,omitempty"`
 }
 
 type Progress struct {
@@ -289,26 +295,37 @@ const (
 	ProposalTargetXPConfig     ProposalTarget = "xp_config"
 )
 
+type ProposalOperation string
+
+const (
+	ProposalOperationCreate  ProposalOperation = "create"
+	ProposalOperationUpdate  ProposalOperation = "update"
+	ProposalOperationDelete  ProposalOperation = "delete"
+	ProposalOperationRollout ProposalOperation = "rollout"
+)
+
 type ContentProposal struct {
-	ID           string         `json:"id"`
-	AuthorID     string         `json:"authorId"`
-	AuthorName   string         `json:"authorName"`
-	AuthorRole   Role           `json:"authorRole"`
-	Target       ProposalTarget `json:"target"`
-	Title        string         `json:"title"`
-	Summary      string         `json:"summary"`
-	Status       ProposalStatus `json:"status"`
-	ReviewNote   string         `json:"reviewNote,omitempty"`
-	ReviewedBy   string         `json:"reviewedBy,omitempty"`
-	ReviewedAt   *time.Time     `json:"reviewedAt,omitempty"`
-	CreatedAt    time.Time      `json:"createdAt"`
-	UpdatedAt    time.Time      `json:"updatedAt"`
-	LearningPath *LearningPath  `json:"learningPath,omitempty"`
-	GuidedCourse *GuidedCourse  `json:"guidedCourse,omitempty"`
-	Module       *Module        `json:"module,omitempty"`
-	Lesson       *Lesson        `json:"lesson,omitempty"`
-	Content      *ContentItem   `json:"content,omitempty"`
-	XPConfig     *XPConfig      `json:"xpConfig,omitempty"`
+	ID           string            `json:"id"`
+	AuthorID     string            `json:"authorId"`
+	AuthorName   string            `json:"authorName"`
+	AuthorRole   Role              `json:"authorRole"`
+	Target       ProposalTarget    `json:"target"`
+	Operation    ProposalOperation `json:"operation"`
+	EntityID     string            `json:"entityId"`
+	Title        string            `json:"title"`
+	Summary      string            `json:"summary"`
+	Status       ProposalStatus    `json:"status"`
+	ReviewNote   string            `json:"reviewNote,omitempty"`
+	ReviewedBy   string            `json:"reviewedBy,omitempty"`
+	ReviewedAt   *time.Time        `json:"reviewedAt,omitempty"`
+	CreatedAt    time.Time         `json:"createdAt"`
+	UpdatedAt    time.Time         `json:"updatedAt"`
+	LearningPath *LearningPath     `json:"learningPath,omitempty"`
+	GuidedCourse *GuidedCourse     `json:"guidedCourse,omitempty"`
+	Module       *Module           `json:"module,omitempty"`
+	Lesson       *Lesson           `json:"lesson,omitempty"`
+	Content      *ContentItem      `json:"content,omitempty"`
+	XPConfig     *XPConfig         `json:"xpConfig,omitempty"`
 }
 
 type AuthRateLimitConfig struct {

@@ -15,7 +15,7 @@ import PlatformHeader from "@/components/layout/PlatformHeader";
 import { Button } from "@/components/ui/button";
 import { courseCatalog } from "@/lib/courseCatalog";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 type SessionUser = {
   id: string;
@@ -99,12 +99,15 @@ type ReportHistoryItem = {
 };
 
 type ProposalTarget = "learning_path" | "guided_course" | "module" | "lesson" | "content" | "xp_config";
+type ProposalOperation = "create" | "update" | "delete" | "rollout";
 
 type ContentProposal = {
   id: string;
   authorId: string;
   authorName: string;
   target: ProposalTarget;
+  operation: ProposalOperation;
+  entityId: string;
   title: string;
   summary: string;
   status: "pending" | "approved" | "rejected";
@@ -149,6 +152,13 @@ const proposalTargetLabel: Record<ProposalTarget, string> = {
   lesson: "Leccion",
   content: "Contenido",
   xp_config: "XP config",
+};
+
+const proposalOperationLabel: Record<ProposalOperation, string> = {
+  create: "Crear",
+  update: "Editar",
+  delete: "Borrar",
+  rollout: "Rollout",
 };
 
 const AdminDashboard = () => {
@@ -356,7 +366,7 @@ const AdminDashboard = () => {
       });
 
       if (!response.ok) {
-        setProposalError("No fue posible actualizar la propuesta seleccionada.");
+        setProposalError("No fue posible actualizar la solicitud LMS seleccionada.");
         return;
       }
 
@@ -554,7 +564,7 @@ const AdminDashboard = () => {
                 <HandCoins className="h-4 w-4 text-primary" /> {pendingPayments} pagos en seguimiento
               </p>
               <p className="inline-flex items-center gap-2 text-foreground">
-                <GitPullRequest className="h-4 w-4 text-primary" /> {pendingProposals} propuestas pendientes
+                <GitPullRequest className="h-4 w-4 text-primary" /> {pendingProposals} solicitudes LMS pendientes
               </p>
               <p className="inline-flex items-center gap-2 text-muted-foreground">
                 <FileClock className="h-4 w-4 text-primary" /> {recentClientErrors.length} errores cliente recientes
@@ -661,7 +671,7 @@ const AdminDashboard = () => {
 
             <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
               <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
-                <GitPullRequest className="h-5 w-5 text-primary" /> Propuestas monitor a admin
+                <GitPullRequest className="h-5 w-5 text-primary" /> Solicitudes LMS monitor a admin
               </h2>
               {proposalError ? <p className="mb-3 text-sm text-destructive">{proposalError}</p> : null}
 
@@ -671,6 +681,8 @@ const AdminDashboard = () => {
                     <tr>
                       <th className="px-3 py-2">Titulo</th>
                       <th className="px-3 py-2">Autor</th>
+                      <th className="px-3 py-2">Operacion</th>
+                      <th className="px-3 py-2">Entidad ID</th>
                       <th className="px-3 py-2">Tipo</th>
                       <th className="px-3 py-2">Estado</th>
                       <th className="px-3 py-2">Nota admin</th>
@@ -680,7 +692,7 @@ const AdminDashboard = () => {
                   <tbody>
                     {proposals.length === 0 ? (
                       <tr>
-                        <td className="px-3 py-3 text-muted-foreground" colSpan={6}>Sin propuestas registradas.</td>
+                        <td className="px-3 py-3 text-muted-foreground" colSpan={8}>Sin solicitudes LMS registradas.</td>
                       </tr>
                     ) : (
                       proposals.slice(0, 10).map((item) => {
@@ -692,6 +704,8 @@ const AdminDashboard = () => {
                               <p className="text-xs text-muted-foreground">{item.summary}</p>
                             </td>
                             <td className="px-3 py-2 text-foreground">{usersByID[item.authorId]?.username || item.authorName}</td>
+                            <td className="px-3 py-2 text-muted-foreground">{proposalOperationLabel[item.operation || "update"]}</td>
+                            <td className="px-3 py-2 text-muted-foreground">{item.entityId || "-"}</td>
                             <td className="px-3 py-2 text-muted-foreground">{proposalTargetLabel[item.target]}</td>
                             <td className={`px-3 py-2 ${statusTone(item.status)}`}>{item.status}</td>
                             <td className="px-3 py-2">
@@ -1042,8 +1056,8 @@ const AdminDashboard = () => {
                   </div>
                 </div>
                 <div className="rounded-xl border border-border/20 bg-background/45 p-3">
-                  <p className="text-sm font-semibold text-foreground">Flujo de propuestas academicas</p>
-                  <p className="mt-1 text-xs text-muted-foreground">Los cambios de monitorias se publican solo cuando admin aprueba en la tabla de propuestas.</p>
+                  <p className="text-sm font-semibold text-foreground">Flujo de solicitudes LMS de contenido</p>
+                  <p className="mt-1 text-xs text-muted-foreground">Los cambios de cursos, lecciones y actividades se publican solo cuando admin aprueba la solicitud.</p>
                   <div className="mt-3 rounded-lg border border-border/25 bg-background/60 p-2.5 text-xs text-muted-foreground">
                     Pendientes: <span className="font-semibold text-foreground">{pendingProposals}</span>
                     {" · "}Aprobadas: <span className="font-semibold text-foreground">{proposals.filter((item) => item.status === "approved").length}</span>

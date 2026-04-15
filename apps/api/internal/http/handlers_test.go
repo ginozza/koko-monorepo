@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -29,6 +30,17 @@ type wsEvent struct {
 }
 
 func newTestFixture() *testFixture {
+	_ = os.Setenv("SEED_ADMIN_EMAIL", "admin@bajonivel.dev")
+	_ = os.Setenv("SEED_ADMIN_PASSWORD", "admin123")
+	_ = os.Setenv("SEED_INSTRUCTOR_EMAIL", "instructor@bajonivel.dev")
+	_ = os.Setenv("SEED_INSTRUCTOR_PASSWORD", "instructor123")
+	_ = os.Setenv("SEED_BASE_EMAIL", "user@bajonivel.dev")
+	_ = os.Setenv("SEED_BASE_PASSWORD", "user123")
+	_ = os.Setenv("SEED_GUIDED_EMAIL", "guided@bajonivel.dev")
+	_ = os.Setenv("SEED_GUIDED_PASSWORD", "guided123")
+	_ = os.Setenv("SEED_JUAN_EMAIL", "juansimancas007@bajonivel.dev")
+	_ = os.Setenv("SEED_JUAN_PASSWORD", "juan123")
+
 	store := repository.NewMemoryStore()
 	service := usecase.NewPlatformService(store, "test-secret", "http://executor.invalid", "")
 	handler := NewHandler(service, "http://localhost:3000")
@@ -380,7 +392,7 @@ func TestUpdateProfileRejectsDuplicateUsername(t *testing.T) {
 	fx := newTestFixture()
 	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
 
-	resp := performRequest(fx.router, http.MethodPatch, "/auth/profile", auth, []byte(`{"username":"nucleocatedratico"}`))
+	resp := performRequest(fx.router, http.MethodPatch, "/auth/profile", auth, []byte(`{"username":"pinguinodinamico"}`))
 	if resp.Code != http.StatusConflict {
 		t.Fatalf("expected 409 for duplicate username, got %d", resp.Code)
 	}
@@ -976,6 +988,147 @@ func TestInstructorProposalLifecycleAndAdminApproval(t *testing.T) {
 	}
 	if len(mine) == 0 || mine[0].Status != domain.ProposalStatusApproved {
 		t.Fatalf("expected instructor approved proposal history, got %+v", mine)
+	}
+}
+
+func TestInstructorRolloutLessonRequestAndAdminApproval(t *testing.T) {
+	fx := newTestFixture()
+	instructorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
+	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+
+	beforeResp := performRequest(fx.router, http.MethodGet, "/lessons/lesson-comp-lex-1", "", nil)
+	if beforeResp.Code != http.StatusOK {
+		t.Fatalf("expected seeded lesson before rollout request, got %d", beforeResp.Code)
+	}
+
+	var beforeLesson domain.Lesson
+	if err := json.NewDecoder(beforeResp.Body).Decode(&beforeLesson); err != nil {
+		t.Fatalf("failed decoding lesson before rollout request: %v", err)
+	}
+
+	rolloutPayload := []byte(`{
+		"operation":"rollout",
+		"target":"lesson",
+		"entityId":"lesson-comp-lex-1",
+		"title":"Rollout leccion lexer v2",
+		"summary":"Se actualiza teoria, alcance y monitoria colaborativa.",
+		"lesson":{
+			"id":"lesson-comp-lex-1",
+			"moduleId":"mod-comp-lex",
+			"title":"Tokenizacion y expresiones regulares",
+			"summary":"Version rollout con checklist de parser y casos extra.",
+			"theory":"Version rollout para reforzar decisiones de diseno de scanner.",
+			"monitorIds":["u-instructor","u-admin"],
+			"contentIds":["content-ex-lexer","content-lab-lexer-rust"]
+		}
+	}`)
+
+	createResp := performRequest(fx.router, http.MethodPost, "/instructor/proposals", instructorAuth, rolloutPayload)
+	if createResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating rollout request, got %d", createResp.Code)
+	}
+
+	var created domain.ContentProposal
+	if err := json.NewDecoder(createResp.Body).Decode(&created); err != nil {
+		t.Fatalf("failed decoding rollout request create response: %v", err)
+	}
+	if created.Operation != domain.ProposalOperationRollout {
+		t.Fatalf("expected rollout operation, got %q", created.Operation)
+	}
+
+	pendingLessonResp := performRequest(fx.router, http.MethodGet, "/lessons/lesson-comp-lex-1", "", nil)
+	if pendingLessonResp.Code != http.StatusOK {
+		t.Fatalf("expected lesson to remain available before approval, got %d", pendingLessonResp.Code)
+	}
+
+	var pendingLesson domain.Lesson
+	if err := json.NewDecoder(pendingLessonResp.Body).Decode(&pendingLesson); err != nil {
+		t.Fatalf("failed decoding lesson before approval: %v", err)
+	}
+	if pendingLesson.Summary != beforeLesson.Summary {
+		t.Fatalf("expected lesson unchanged before admin approval")
+	}
+
+	approveResp := performRequest(
+		fx.router,
+		http.MethodPost,
+		"/admin/proposals/"+created.ID+"/approve",
+		adminAuth,
+		[]byte(`{"note":"Aprobado para rollout academico con monitoria colaborativa."}`),
+	)
+	if approveResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 approving rollout request, got %d", approveResp.Code)
+	}
+
+	afterResp := performRequest(fx.router, http.MethodGet, "/lessons/lesson-comp-lex-1", "", nil)
+	if afterResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 after approved rollout request, got %d", afterResp.Code)
+	}
+
+	var afterLesson domain.Lesson
+	if err := json.NewDecoder(afterResp.Body).Decode(&afterLesson); err != nil {
+		t.Fatalf("failed decoding lesson after approved rollout request: %v", err)
+	}
+	if afterLesson.Summary != "Version rollout con checklist de parser y casos extra." {
+		t.Fatalf("expected approved lesson rollout summary, got %q", afterLesson.Summary)
+	}
+	if len(afterLesson.MonitorIDs) != 2 {
+		t.Fatalf("expected two associated monitors after rollout, got %+v", afterLesson.MonitorIDs)
+	}
+	if !stringsContains(afterLesson.MonitorIDs, "u-instructor") || !stringsContains(afterLesson.MonitorIDs, "u-admin") {
+		t.Fatalf("expected monitor collaboration ids after rollout, got %+v", afterLesson.MonitorIDs)
+	}
+}
+
+func TestInstructorDeleteRequestAndAdminApproval(t *testing.T) {
+	fx := newTestFixture()
+	instructorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
+	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+
+	// Ensure the seeded learning path exists before submitting the delete request.
+	beforeResp := performRequest(fx.router, http.MethodGet, "/learning-paths/lp-compilers", "", nil)
+	if beforeResp.Code != http.StatusOK {
+		t.Fatalf("expected existing learning path before delete request, got %d", beforeResp.Code)
+	}
+
+	deletePayload := []byte(`{
+		"operation":"delete",
+		"target":"learning_path",
+		"entityId":"lp-compilers",
+		"title":"Eliminar ruta legacy de compiladores",
+		"summary":"Se reemplaza por una nueva ruta versionada y curada por monitoria."
+	}`)
+
+	createResp := performRequest(fx.router, http.MethodPost, "/instructor/proposals", instructorAuth, deletePayload)
+	if createResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating delete request, got %d", createResp.Code)
+	}
+
+	var created domain.ContentProposal
+	if err := json.NewDecoder(createResp.Body).Decode(&created); err != nil {
+		t.Fatalf("failed decoding delete request create response: %v", err)
+	}
+	if created.Operation != domain.ProposalOperationDelete {
+		t.Fatalf("expected delete operation, got %q", created.Operation)
+	}
+	if created.EntityID != "lp-compilers" {
+		t.Fatalf("expected entity id lp-compilers, got %q", created.EntityID)
+	}
+
+	approveResp := performRequest(
+		fx.router,
+		http.MethodPost,
+		"/admin/proposals/"+created.ID+"/approve",
+		adminAuth,
+		[]byte(`{"note":"Aprobado: ruta antigua retirada."}`),
+	)
+	if approveResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 approving delete request, got %d", approveResp.Code)
+	}
+
+	afterResp := performRequest(fx.router, http.MethodGet, "/learning-paths/lp-compilers", "", nil)
+	if afterResp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 after approved delete request, got %d", afterResp.Code)
 	}
 }
 

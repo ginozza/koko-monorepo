@@ -19,8 +19,25 @@ declare global {
   }
 }
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
+
+const resolveDashboardPath = (role?: string) => {
+  if (role === "admin") {
+    return "/admin/dashboard";
+  }
+  if (role === "instructor") {
+    return "/monitor/dashboard";
+  }
+  return "/dashboard";
+};
+
+type AuthResponsePayload = {
+  requiresBilling?: boolean;
+  user?: {
+    role?: string;
+  };
+};
 
 const Login = () => {
   const navigate = useNavigate();
@@ -43,7 +60,7 @@ const Login = () => {
         });
 
         if (response.ok) {
-          navigate("/dashboard", { replace: true });
+          // Keep login page available even when there is an active cookie session.
         }
       } catch {
         // Ignore silent auth check failures.
@@ -51,7 +68,7 @@ const Login = () => {
     };
 
     void checkSession();
-  }, [navigate]);
+  }, []);
 
   useEffect(() => {
     if (!GOOGLE_CLIENT_ID) {
@@ -75,7 +92,7 @@ const Login = () => {
           return;
         }
 
-        const payload = (await response.json()) as { requiresBilling?: boolean };
+        const payload = (await response.json()) as AuthResponsePayload;
 
         if (payload.requiresBilling) {
           setBillingRequired(true);
@@ -84,8 +101,7 @@ const Login = () => {
         }
 
         clearBillingState();
-
-        navigate("/dashboard", { replace: true });
+        navigate(resolveDashboardPath(payload.user?.role), { replace: true });
       } catch {
         setError("No se pudo iniciar sesión con Google.");
       } finally {
@@ -160,9 +176,9 @@ const Login = () => {
         return;
       }
 
+      const payload = (await response.json()) as AuthResponsePayload;
       clearBillingState();
-
-      navigate("/dashboard", { replace: true });
+      navigate(resolveDashboardPath(payload.user?.role), { replace: true });
     } catch {
       setError("No fue posible contactar el servidor de autenticación.");
     } finally {
@@ -173,15 +189,12 @@ const Login = () => {
   return (
     <div className="h-screen overflow-hidden bg-background text-foreground">
       <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
-        <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
+        <div className="container mx-auto flex h-16 items-center px-4 md:px-8">
           <Link to="/" className="flex items-center gap-2">
             <Terminal className="h-6 w-6 text-primary" />
             <span className="text-lg font-bold tracking-tight text-foreground">
               BAJO<span className="text-primary">NIVEL</span>
             </span>
-          </Link>
-          <Link to="/monitor/login" aria-label="Monitores" className="text-xs font-semibold text-amber-400 transition-colors hover:text-amber-300">
-            Monitores
           </Link>
         </div>
       </header>

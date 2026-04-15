@@ -92,7 +92,9 @@ describe("AdminDashboard e2e", () => {
             authorId: "u-admin",
             authorName: "@nucleocatedratico",
             target: "content",
-            title: "Propuesta Contenido: Lab scheduler",
+            operation: "update",
+            entityId: "content-so-scheduler-lab",
+            title: "Solicitud LMS Editar Contenido: Lab scheduler",
             summary: "Agregar laboratorio guiado sobre fairness del scheduler.",
             status: "pending",
             updatedAt: "2026-04-12T14:10:00Z",
@@ -150,7 +152,7 @@ describe("AdminDashboard e2e", () => {
     await screen.findByText("Dashboard Admin");
     expect(screen.getByText("Pagos")).toBeInTheDocument();
     expect(screen.getByText("Auditoria y logs")).toBeInTheDocument();
-    expect(screen.getByText("Propuestas monitor a admin")).toBeInTheDocument();
+    expect(screen.getByText("Solicitudes LMS monitor a admin")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Resolver" }));
     fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));

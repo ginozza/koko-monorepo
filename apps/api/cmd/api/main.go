@@ -17,10 +17,13 @@ func main() {
 	databaseURL := envOrDefault("DATABASE_URL", "")
 	googleClientID := envOrDefault("GOOGLE_CLIENT_ID", "")
 	allowedOrigin := envOrDefault("ALLOWED_ORIGIN", "http://localhost:3000")
+	liveKitURL := envOrDefault("LIVEKIT_URL", "")
+	liveKitAPIKey := envOrDefault("LIVEKIT_API_KEY", "")
+	liveKitAPISecret := envOrDefault("LIVEKIT_API_SECRET", "")
 
 	store := repository.NewMemoryStoreWithPersistence(databaseURL)
 	service := usecase.NewPlatformService(store, jwtSecret, executorURL, googleClientID)
-	handler := httpdelivery.NewHandler(service, allowedOrigin)
+	handler := httpdelivery.NewHandler(service, allowedOrigin, liveKitURL, liveKitAPIKey, liveKitAPISecret)
 
 	server := &http.Server{
 		Addr:    ":" + port,

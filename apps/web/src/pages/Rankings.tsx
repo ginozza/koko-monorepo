@@ -6,7 +6,7 @@ import RetroAvatar from "@/components/profile/RetroAvatar";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import { getCosmeticVisual } from "@/lib/cosmetics";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 type SessionUser = {
   id: string;

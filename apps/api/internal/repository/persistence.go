@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"os"
 	"strings"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -601,15 +602,35 @@ func (s *MemoryStore) persistUsersSnapshotLocked() error {
 }
 
 func (s *MemoryStore) ensureBootstrapUsersWithCredentialsLocked() error {
+	adminEmail, adminPassword := seedCredential("SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD", "u-admin@seed.local")
+	instructorEmail, instructorPassword := seedCredential("SEED_INSTRUCTOR_EMAIL", "SEED_INSTRUCTOR_PASSWORD", "u-instructor@seed.local")
+	baseEmail, basePassword := seedCredential("SEED_BASE_EMAIL", "SEED_BASE_PASSWORD", "u-base@seed.local")
+	adminEmailConfigured := strings.TrimSpace(os.Getenv("SEED_ADMIN_EMAIL")) != ""
+
 	bootstrap := []domain.User{
-		{ID: "u-admin", Name: "Admin BAJONIVEL", Username: "nucleocatedratico", Email: "admin@bajonivel.dev", Password: "admin123", Role: domain.RoleAdmin, Plan: domain.PlanGuided, AvatarPreset: 0, University: "Universidad Nacional de Colombia", Bio: "Arquitecto de plataforma y control de calidad académica.", Links: []string{"https://bajonivel.dev"}, DomainXP: map[string]int{"compilers": 500, "operating-systems": 400, "ai": 300}, GlobalXP: 1200, Level: 5, Streak: 21, Achievements: []string{"Arquitecto de Rutas", "Control del Kernel"}},
-		{ID: "u-admin-juan", Name: "Juan Simancas", Username: "juansadmin", Email: "REDACTED_EMAIL", Password: "eJOIs;918U3W", Role: domain.RoleAdmin, Plan: domain.PlanGuided, AvatarPreset: 4, University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, GlobalXP: 1800, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
-		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", Email: "instructor@bajonivel.dev", Password: "instructor123", Role: domain.RoleInstructor, Plan: domain.PlanGuided, AvatarPreset: 1, University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, MonitorCourseIDs: []string{"compilers-base-text", "os-guided-video"}, HoursTaught: 68, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, GlobalXP: 980, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
-		{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", Email: "user@bajonivel.dev", Password: "user123", Role: domain.RoleUser, Plan: domain.PlanBase, AvatarPreset: 2, University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, GlobalXP: 210, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
+		{ID: "u-admin", Name: "Juan Simancas", Username: "juansadmin", Email: adminEmail, Password: adminPassword, Role: domain.RoleAdmin, Plan: domain.PlanGuided, AvatarPreset: 4, University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, GlobalXP: 1800, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
+		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", Email: instructorEmail, Password: instructorPassword, Role: domain.RoleInstructor, Plan: domain.PlanGuided, AvatarPreset: 1, University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, MonitorCourseIDs: []string{"compilers-base-text", "os-guided-video"}, HoursTaught: 68, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, GlobalXP: 980, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
+		{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", Email: baseEmail, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, AvatarPreset: 2, University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, GlobalXP: 210, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
 	}
 
 	for _, item := range bootstrap {
 		targetID := item.ID
+		if item.Role == domain.RoleAdmin && adminEmailConfigured {
+			adminEmailKey := strings.ToLower(strings.TrimSpace(item.Email))
+			if ownerID, exists := s.usersByEmail[adminEmailKey]; exists && ownerID != item.ID {
+				if duplicate, duplicateExists := s.users[ownerID]; duplicateExists {
+					delete(s.users, ownerID)
+					delete(s.usersByEmail, strings.ToLower(strings.TrimSpace(duplicate.Email)))
+					if usernameKey := normalizeUsernameKey(duplicate.Username); usernameKey != "" {
+						delete(s.usersByUsername, usernameKey)
+					}
+					delete(s.progress, ownerID)
+					if _, err := s.db.Exec(`DELETE FROM users WHERE id = $1`, ownerID); err != nil {
+						return err
+					}
+				}
+			}
+		}
 		current, ok := s.users[targetID]
 		if !ok {
 			if existingID, exists := s.usersByEmail[strings.ToLower(strings.TrimSpace(item.Email))]; exists {
@@ -626,7 +647,22 @@ func (s *MemoryStore) ensureBootstrapUsersWithCredentialsLocked() error {
 		}
 
 		changed := false
+		previousEmailKey := strings.ToLower(strings.TrimSpace(current.Email))
 		current.ID = targetID
+		if item.Role == domain.RoleAdmin && adminEmailConfigured {
+			if strings.TrimSpace(current.Name) != strings.TrimSpace(item.Name) {
+				current.Name = item.Name
+				changed = true
+			}
+			if normalizeUsernameKey(current.Username) != normalizeUsernameKey(item.Username) {
+				current.Username = item.Username
+				changed = true
+			}
+			if strings.ToLower(strings.TrimSpace(current.Email)) != strings.ToLower(strings.TrimSpace(item.Email)) {
+				current.Email = item.Email
+				changed = true
+			}
+		}
 		if strings.TrimSpace(current.Name) == "" {
 			current.Name = item.Name
 			changed = true
@@ -687,17 +723,29 @@ func (s *MemoryStore) ensureBootstrapUsersWithCredentialsLocked() error {
 			changed = true
 		}
 
-		if strings.TrimSpace(current.Password) == "" {
-			hashed, err := bcrypt.GenerateFromPassword([]byte(item.Password), bcrypt.DefaultCost)
-			if err != nil {
-				return err
+		seedPassword := strings.TrimSpace(item.Password)
+		if seedPassword != "" {
+			passwordNeedsSync := strings.TrimSpace(current.Password) == ""
+			if !passwordNeedsSync {
+				if item.Role == domain.RoleAdmin {
+					passwordNeedsSync = bcrypt.CompareHashAndPassword([]byte(current.Password), []byte(seedPassword)) != nil
+				}
 			}
-			current.Password = string(hashed)
-			changed = true
+			if passwordNeedsSync {
+				hashed, err := bcrypt.GenerateFromPassword([]byte(seedPassword), bcrypt.DefaultCost)
+				if err != nil {
+					return err
+				}
+				current.Password = string(hashed)
+				changed = true
+			}
 		}
 
 		s.users[current.ID] = current
 		emailKey := strings.ToLower(strings.TrimSpace(current.Email))
+		if previousEmailKey != "" && previousEmailKey != emailKey {
+			delete(s.usersByEmail, previousEmailKey)
+		}
 		if emailKey != "" {
 			s.usersByEmail[emailKey] = current.ID
 		}

@@ -5,6 +5,7 @@ import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { cn } from "@/lib/utils";
 
 type ProfileButtonProps = {
+  role?: string;
   username?: string;
   avatarPreset?: number;
   equippedIcon?: string;
@@ -13,12 +14,13 @@ type ProfileButtonProps = {
   className?: string;
 };
 
-const ProfileButton = ({ username, avatarPreset, equippedIcon, equippedFrame, variant = "outline", className }: ProfileButtonProps) => {
+const ProfileButton = ({ role, username, avatarPreset, equippedIcon, equippedFrame, variant = "outline", className }: ProfileButtonProps) => {
   const label = username?.trim() ? `@${username.trim()}` : "Perfil";
+  const destination = "/profile";
 
   return (
     <Button asChild variant={variant} className={cn("gap-2", className)}>
-      <Link to="/profile" aria-label="Abrir perfil">
+      <Link to={destination} aria-label="Abrir perfil">
         <ProfileAvatar avatarPreset={avatarPreset} iconItemID={equippedIcon} frameItemID={equippedFrame} className="h-5 w-5" />
         <span className="hidden sm:inline">{label}</span>
         <UserRound className="h-4 w-4 sm:hidden" />

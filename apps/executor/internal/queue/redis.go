@@ -94,6 +94,10 @@ func (q *RedisQueue) GetResult(ctx context.Context, jobID string) (JobResult, bo
 	return result, true, nil
 }
 
+func (q *RedisQueue) QueueLength(ctx context.Context) (int64, error) {
+	return q.client.LLen(ctx, q.queueName).Result()
+}
+
 func (q *RedisQueue) resultKey(jobID string) string {
 	return "executor:result:" + jobID
 }

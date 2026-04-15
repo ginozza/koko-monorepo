@@ -27,17 +27,27 @@ import (
 const avatarPresetCount = 10
 
 const (
-	courseReadOnlyXP          = 1
-	courseMultipleChoiceXP    = 2
-	courseVideoXP             = 4
-	courseCodeExerciseXP      = 8
-	courseLabExerciseXP       = 16
-	courseExamExerciseXP      = 24
-	liveAttendance25MinXP     = 40
-	verifiedMonitorCommentXP  = 10
-	communitySpeakThreadXP    = 2
-	communitySpeakThreadMaxXP = 40
-	liveAttendanceMinDuration = 25 * time.Minute
+	courseReadOnlyXP           = 1
+	courseMultipleChoiceXP     = 2
+	courseVideoXP              = 4
+	courseCodeExerciseXP       = 8
+	courseLabExerciseXP        = 16
+	courseExamExerciseXP       = 24
+	liveAttendance25MinXP      = 40
+	verifiedMonitorCommentXP   = 10
+	communitySpeakThreadXP     = 2
+	communitySpeakThreadMaxXP  = 40
+	liveAttendanceMinDuration  = 25 * time.Minute
+	executionQuotaMaxCredits   = 9
+	executionQuotaRefillAmount = 2
+	executionQuotaRefillEvery  = 12 * time.Hour
+	executionRateWindow        = 60 * time.Second
+	executionRateMaxEvents     = 24
+)
+
+var (
+	ErrExecutionQuotaExhausted = errors.New("execution quota exhausted")
+	ErrExecutionRateLimited    = errors.New("execution rate limited")
 )
 
 const (
@@ -125,6 +135,14 @@ type TestCaseResult struct {
 type SubmissionReport struct {
 	Result    domain.SubmissionResult `json:"result"`
 	TestCases []TestCaseResult        `json:"testCases"`
+	RuntimeMS int64                   `json:"runtimeMs"`
+	TimeoutS  int                     `json:"timeoutSeconds"`
+	Quota     struct {
+		Applies            bool `json:"applies"`
+		CreditsRemaining   *int `json:"creditsRemaining,omitempty"`
+		RateLimitRemaining int  `json:"rateLimitRemaining"`
+		RetryAfterSeconds  *int `json:"retryAfterSeconds,omitempty"`
+	} `json:"quota"`
 }
 
 type CourseProgressUpsertRequest struct {
@@ -170,6 +188,8 @@ type AccessAttemptAuditRequest struct {
 }
 
 type ProposalSubmissionRequest struct {
+	Operation    string               `json:"operation"`
+	EntityID     string               `json:"entityId"`
 	Target       string               `json:"target"`
 	Title        string               `json:"title"`
 	Summary      string               `json:"summary"`
@@ -210,16 +230,16 @@ type AdminUpdateMonitorRequest struct {
 }
 
 type MonitorPerformance struct {
-	MonitorID                  string   `json:"monitorId"`
-	Name                       string   `json:"name"`
-	Username                   string   `json:"username"`
-	Email                      string   `json:"email"`
-	Plan                       string   `json:"plan"`
-	HoursTaught                float64  `json:"hoursTaught"`
-	CourseIDs                  []string `json:"courseIds"`
-	CourseCount                int      `json:"courseCount"`
-	StudentsInDesignedCourses  int      `json:"studentsInDesignedCourses"`
-	ActiveRoomParticipations   int      `json:"activeRoomParticipations"`
+	MonitorID                 string   `json:"monitorId"`
+	Name                      string   `json:"name"`
+	Username                  string   `json:"username"`
+	Email                     string   `json:"email"`
+	Plan                      string   `json:"plan"`
+	HoursTaught               float64  `json:"hoursTaught"`
+	CourseIDs                 []string `json:"courseIds"`
+	CourseCount               int      `json:"courseCount"`
+	StudentsInDesignedCourses int      `json:"studentsInDesignedCourses"`
+	ActiveRoomParticipations  int      `json:"activeRoomParticipations"`
 }
 
 type googleTokenInfo struct {
@@ -1342,6 +1362,25 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 		return SubmissionReport{}, errors.New("content not found")
 	}
 
+	now := time.Now()
+	allowed, retryAfter, rateRemaining := s.repo.RegisterExecutionAttempt(userID, now, executionRateWindow, executionRateMaxEvents)
+	if !allowed {
+		seconds := int(retryAfter.Seconds())
+		err := fmt.Errorf("%w: retry in %ds", ErrExecutionRateLimited, seconds)
+		return SubmissionReport{
+			Quota: struct {
+				Applies            bool `json:"applies"`
+				CreditsRemaining   *int `json:"creditsRemaining,omitempty"`
+				RateLimitRemaining int  `json:"rateLimitRemaining"`
+				RetryAfterSeconds  *int `json:"retryAfterSeconds,omitempty"`
+			}{
+				Applies:            false,
+				RateLimitRemaining: 0,
+				RetryAfterSeconds:  &seconds,
+			},
+		}, err
+	}
+
 	if req.Language == "" {
 		req.Language = content.Language
 	}
@@ -1350,11 +1389,44 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 		return SubmissionReport{}, errors.New("code is required")
 	}
 
+	consumesQuota := content.Type == domain.ContentLab
+	quotaRemaining := (*int)(nil)
+	if consumesQuota {
+		creditUser, ok, allowed := s.repo.ConsumeExecutionCredit(userID, now, executionQuotaMaxCredits, executionQuotaRefillAmount, executionQuotaRefillEvery)
+		if !ok {
+			return SubmissionReport{}, errors.New("user not found")
+		}
+		if !allowed {
+			current := creditUser.ExecutionCredits
+			quotaRemaining = &current
+			return SubmissionReport{
+				Quota: struct {
+					Applies            bool `json:"applies"`
+					CreditsRemaining   *int `json:"creditsRemaining,omitempty"`
+					RateLimitRemaining int  `json:"rateLimitRemaining"`
+					RetryAfterSeconds  *int `json:"retryAfterSeconds,omitempty"`
+				}{
+					Applies:            true,
+					CreditsRemaining:   quotaRemaining,
+					RateLimitRemaining: rateRemaining,
+				},
+			}, ErrExecutionQuotaExhausted
+		}
+		current := creditUser.ExecutionCredits
+		quotaRemaining = &current
+	}
+
+	timeoutSeconds := content.ExecutionTimeoutSeconds
+	if timeoutSeconds <= 0 {
+		timeoutSeconds = 6
+	}
+	started := time.Now()
+
 	testResults := make([]TestCaseResult, 0, len(content.TestCases))
 	passedCount := 0
 
 	for _, tc := range content.TestCases {
-		actual, err := s.execute(req.Language, req.Code, tc.Input)
+		actual, err := s.execute(req.Language, req.Code, tc.Input, timeoutSeconds)
 		if err != nil {
 			testResults = append(testResults, TestCaseResult{Input: tc.Input, Expected: tc.ExpectedOutput, Actual: err.Error(), Passed: false})
 			continue
@@ -1378,6 +1450,8 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 		feedback = "Validacion completa superada."
 	}
 
+	runtimeMS := time.Since(started).Milliseconds()
+
 	result := domain.SubmissionResult{
 		ContentID: content.ID,
 		Passed:    passed,
@@ -1392,13 +1466,32 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 		Entity:   "content",
 		EntityID: content.ID,
 		Meta: map[string]string{
-			"type":  string(content.Type),
-			"score": fmt.Sprintf("%d", score),
+			"type":           string(content.Type),
+			"score":          fmt.Sprintf("%d", score),
+			"timeoutSeconds": fmt.Sprintf("%d", timeoutSeconds),
+			"quota":          fmt.Sprintf("%t", consumesQuota),
+			"runtimeMs":      fmt.Sprintf("%d", runtimeMS),
+			"rateRemaining":  fmt.Sprintf("%d", rateRemaining),
 		},
 		CreatedAt: time.Now(),
 	})
 
-	return SubmissionReport{Result: result, TestCases: testResults}, nil
+	return SubmissionReport{
+		Result:    result,
+		TestCases: testResults,
+		RuntimeMS: runtimeMS,
+		TimeoutS:  timeoutSeconds,
+		Quota: struct {
+			Applies            bool `json:"applies"`
+			CreditsRemaining   *int `json:"creditsRemaining,omitempty"`
+			RateLimitRemaining int  `json:"rateLimitRemaining"`
+			RetryAfterSeconds  *int `json:"retryAfterSeconds,omitempty"`
+		}{
+			Applies:            consumesQuota,
+			CreditsRemaining:   quotaRemaining,
+			RateLimitRemaining: rateRemaining,
+		},
+	}, nil
 }
 
 func (s *PlatformService) applyProgress(userID string, content domain.ContentItem, score int) int {
@@ -1895,28 +1988,28 @@ func (s *PlatformService) CreateMonitorAccount(actorID string, req AdminCreateMo
 	}
 
 	monitor := domain.User{
-		ID:             fmt.Sprintf("u-%d", time.Now().UnixNano()),
-		Name:           name,
-		Username:       username,
-		University:     normalizeProfileUniversity(req.University),
-		Bio:            normalizeProfileBio(req.Bio),
-		Links:          links,
-		Email:          email,
-		AvatarPreset:   avatarPreset,
-		Password:       string(hashed),
-		Role:           domain.RoleInstructor,
-		Plan:           plan,
+		ID:               fmt.Sprintf("u-%d", time.Now().UnixNano()),
+		Name:             name,
+		Username:         username,
+		University:       normalizeProfileUniversity(req.University),
+		Bio:              normalizeProfileBio(req.Bio),
+		Links:            links,
+		Email:            email,
+		AvatarPreset:     avatarPreset,
+		Password:         string(hashed),
+		Role:             domain.RoleInstructor,
+		Plan:             plan,
 		MonitorCourseIDs: normalizeMonitorCourseIDs(req.CourseIDs),
 		HoursTaught:      req.HoursTaught,
-		GlobalXP:       0,
-		DomainXP:       map[string]int{},
-		Level:          1,
-		Streak:         0,
-		Achievements:   []string{"Cuenta monitor creada"},
-		UnlockedItems:  []string{},
-		EquippedFrame:  "",
-		EquippedIcon:   "",
-		EquippedBadges: []string{},
+		GlobalXP:         0,
+		DomainXP:         map[string]int{},
+		Level:            1,
+		Streak:           0,
+		Achievements:     []string{"Cuenta monitor creada"},
+		UnlockedItems:    []string{},
+		EquippedFrame:    "",
+		EquippedIcon:     "",
+		EquippedBadges:   []string{},
 	}
 
 	s.repo.SaveUser(monitor)
@@ -2140,6 +2233,16 @@ func (s *PlatformService) SubmitProposal(authorID string, req ProposalSubmission
 		return domain.ContentProposal{}, errors.New("invalid proposal target")
 	}
 
+	operation := normalizeProposalOperation(req.Operation)
+	if !isSupportedProposalOperation(operation) {
+		return domain.ContentProposal{}, errors.New("invalid lms request operation")
+	}
+
+	entityID := resolveProposalEntityID(req, target)
+	if entityID == "" {
+		return domain.ContentProposal{}, errors.New("missing entity id")
+	}
+
 	title := strings.TrimSpace(req.Title)
 	if len(title) < 6 || len(title) > 120 {
 		return domain.ContentProposal{}, errors.New("invalid proposal title")
@@ -2155,6 +2258,8 @@ func (s *PlatformService) SubmitProposal(authorID string, req ProposalSubmission
 		AuthorName: userDisplayName(user),
 		AuthorRole: user.Role,
 		Target:     target,
+		Operation:  operation,
+		EntityID:   entityID,
 		Title:      title,
 		Summary:    summary,
 		Status:     domain.ProposalStatusPending,
@@ -2167,7 +2272,7 @@ func (s *PlatformService) SubmitProposal(authorID string, req ProposalSubmission
 	}
 
 	stored := s.repo.CreateProposal(proposal)
-	s.audit(authorID, "submit_content_proposal", "content_proposal", stored.ID)
+	s.audit(authorID, "submit_content_request", "content_request", stored.ID)
 	return stored, nil
 }
 
@@ -2219,11 +2324,11 @@ func (s *PlatformService) ReviewProposal(actorID, proposalID, decision, note str
 		return domain.ContentProposal{}, errors.New("proposal not found")
 	}
 
-	action := "reject_content_proposal"
+	action := "reject_content_request"
 	if proposal.Status == domain.ProposalStatusApproved {
-		action = "approve_content_proposal"
+		action = "approve_content_request"
 	}
-	s.audit(actorID, action, "content_proposal", proposal.ID)
+	s.audit(actorID, action, "content_request", proposal.ID)
 	return proposal, nil
 }
 
@@ -2337,9 +2442,9 @@ func (s *PlatformService) GetMetrics() map[string]interface{} {
 		"counts":          base,
 		"averageGlobalXp": avgXP,
 		"roles": map[string]int{
-			"admin":    adminCount,
-			"monitor":  monitorCount,
-			"learner":  learnerCount,
+			"admin":   adminCount,
+			"monitor": monitorCount,
+			"learner": learnerCount,
 		},
 		"plans": map[string]int{
 			"base":   basePlan,
@@ -2362,7 +2467,66 @@ func isSupportedProposalTarget(target domain.ProposalTarget) bool {
 	}
 }
 
+func normalizeProposalOperation(raw string) domain.ProposalOperation {
+	switch domain.ProposalOperation(strings.ToLower(strings.TrimSpace(raw))) {
+	case domain.ProposalOperationCreate:
+		return domain.ProposalOperationCreate
+	case domain.ProposalOperationRollout:
+		return domain.ProposalOperationRollout
+	case domain.ProposalOperationDelete:
+		return domain.ProposalOperationDelete
+	default:
+		return domain.ProposalOperationUpdate
+	}
+}
+
+func isSupportedProposalOperation(operation domain.ProposalOperation) bool {
+	switch operation {
+	case domain.ProposalOperationCreate, domain.ProposalOperationUpdate, domain.ProposalOperationDelete, domain.ProposalOperationRollout:
+		return true
+	default:
+		return false
+	}
+}
+
+func resolveProposalEntityID(req ProposalSubmissionRequest, target domain.ProposalTarget) string {
+	if id := strings.TrimSpace(req.EntityID); id != "" {
+		return id
+	}
+
+	switch target {
+	case domain.ProposalTargetLearningPath:
+		if req.LearningPath != nil {
+			return strings.TrimSpace(req.LearningPath.ID)
+		}
+	case domain.ProposalTargetGuidedCourse:
+		if req.GuidedCourse != nil {
+			return strings.TrimSpace(req.GuidedCourse.ID)
+		}
+	case domain.ProposalTargetModule:
+		if req.Module != nil {
+			return strings.TrimSpace(req.Module.ID)
+		}
+	case domain.ProposalTargetLesson:
+		if req.Lesson != nil {
+			return strings.TrimSpace(req.Lesson.ID)
+		}
+	case domain.ProposalTargetContent:
+		if req.Content != nil {
+			return strings.TrimSpace(req.Content.ID)
+		}
+	case domain.ProposalTargetXPConfig:
+		return "global"
+	}
+
+	return ""
+}
+
 func attachProposalPayload(proposal *domain.ContentProposal, req ProposalSubmissionRequest) error {
+	if proposal.Operation == domain.ProposalOperationDelete {
+		return nil
+	}
+
 	switch proposal.Target {
 	case domain.ProposalTargetLearningPath:
 		if req.LearningPath == nil {
@@ -2387,12 +2551,20 @@ func attachProposalPayload(proposal *domain.ContentProposal, req ProposalSubmiss
 			return errors.New("missing lesson payload")
 		}
 		payload := *req.Lesson
+		payload.MonitorIDs = normalizeMonitorIDs(payload.MonitorIDs)
+		if len(payload.MonitorIDs) == 0 {
+			return errors.New("lesson payload requires monitor association")
+		}
 		proposal.Lesson = &payload
 	case domain.ProposalTargetContent:
 		if req.Content == nil {
 			return errors.New("missing content payload")
 		}
 		payload := *req.Content
+		payload.MonitorIDs = normalizeMonitorIDs(payload.MonitorIDs)
+		if len(payload.MonitorIDs) == 0 {
+			return errors.New("content payload requires monitor association")
+		}
 		proposal.Content = &payload
 	case domain.ProposalTargetXPConfig:
 		if req.XPConfig == nil {
@@ -2408,6 +2580,42 @@ func attachProposalPayload(proposal *domain.ContentProposal, req ProposalSubmiss
 }
 
 func (s *PlatformService) applyApprovedProposal(proposal domain.ContentProposal) error {
+	if proposal.Operation == domain.ProposalOperationDelete {
+		entityID := strings.TrimSpace(proposal.EntityID)
+		if entityID == "" {
+			return errors.New("request payload missing entity id")
+		}
+
+		switch proposal.Target {
+		case domain.ProposalTargetLearningPath:
+			if !s.repo.DeleteLearningPath(entityID) {
+				return errors.New("learning path not found")
+			}
+		case domain.ProposalTargetGuidedCourse:
+			if !s.repo.DeleteGuidedCourse(entityID) {
+				return errors.New("guided course not found")
+			}
+		case domain.ProposalTargetModule:
+			if !s.repo.DeleteModule(entityID) {
+				return errors.New("module not found")
+			}
+		case domain.ProposalTargetLesson:
+			if !s.repo.DeleteLesson(entityID) {
+				return errors.New("lesson not found")
+			}
+		case domain.ProposalTargetContent:
+			if !s.repo.DeleteContent(entityID) {
+				return errors.New("content not found")
+			}
+		case domain.ProposalTargetXPConfig:
+			return errors.New("xp config cannot be deleted")
+		default:
+			return errors.New("invalid proposal target")
+		}
+
+		return nil
+	}
+
 	switch proposal.Target {
 	case domain.ProposalTargetLearningPath:
 		if proposal.LearningPath == nil {
@@ -2446,12 +2654,45 @@ func (s *PlatformService) applyApprovedProposal(proposal domain.ContentProposal)
 	return nil
 }
 
-func (s *PlatformService) execute(language, code, stdin string) (string, error) {
+func normalizeMonitorIDs(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+
+	result := make([]string, 0, len(raw))
+	seen := make(map[string]struct{}, len(raw))
+	for _, value := range raw {
+		id := strings.TrimSpace(value)
+		if id == "" {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		result = append(result, id)
+	}
+
+	if len(result) == 0 {
+		return nil
+	}
+
+	return result
+}
+
+func (s *PlatformService) execute(language, code, stdin string, timeoutSeconds int) (string, error) {
+	if timeoutSeconds <= 0 {
+		timeoutSeconds = 6
+	}
+	if timeoutSeconds > 20 {
+		timeoutSeconds = 20
+	}
+
 	payload := ExecuteRequest{
 		Language:       strings.ToLower(language),
 		Code:           code,
 		Stdin:          stdin,
-		TimeoutSeconds: 6,
+		TimeoutSeconds: timeoutSeconds,
 	}
 	body, _ := json.Marshal(payload)
 
@@ -2476,7 +2717,7 @@ func (s *PlatformService) execute(language, code, stdin string) (string, error) 
 		return "", err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 14*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds+8)*time.Second)
 	defer cancel()
 
 	ticker := time.NewTicker(300 * time.Millisecond)

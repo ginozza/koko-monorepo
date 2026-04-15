@@ -36,10 +36,23 @@ services:
       REDIS_QUEUE_NAME: executor:jobs
       WORKER_CONCURRENCY: 2
       EXECUTION_TIMEOUT_SECONDS: 8
-    ports:
-      - "8081:8081"
+      MAX_TIMEOUT_SECONDS: 12
+      MAX_CODE_BYTES: 200000
+      MAX_STDIN_BYTES: 64000
+      MAX_QUEUE_DEPTH: 200
+      MAX_OUTPUT_BYTES: 65536
+      SANDBOX_MEMORY_MB: 256
+      SANDBOX_CPU_CORES: 0.50
+      SANDBOX_PIDS_LIMIT: 50
     depends_on:
       - redis
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
 
@@ -56,11 +69,31 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_INSTRUCTOR_EMAIL: ${SEED_INSTRUCTOR_EMAIL:-}
+      SEED_INSTRUCTOR_PASSWORD: ${SEED_INSTRUCTOR_PASSWORD:-}
+      SEED_BASE_EMAIL: ${SEED_BASE_EMAIL:-}
+      SEED_BASE_PASSWORD: ${SEED_BASE_PASSWORD:-}
+      SEED_GUIDED_EMAIL: ${SEED_GUIDED_EMAIL:-}
+      SEED_GUIDED_PASSWORD: ${SEED_GUIDED_PASSWORD:-}
+      SEED_JUAN_EMAIL: ${SEED_JUAN_EMAIL:-}
+      SEED_JUAN_PASSWORD: ${SEED_JUAN_PASSWORD:-}
     ports:
       - "8080:8080"
     depends_on:
       - executor
       - postgres
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
   web:
     build:

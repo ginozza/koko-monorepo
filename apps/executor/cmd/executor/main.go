@@ -18,16 +18,24 @@ func main() {
 	queueName := envOrDefault("REDIS_QUEUE_NAME", "executor:jobs")
 	workers := envOrDefaultInt("WORKER_CONCURRENCY", 2)
 	timeoutSeconds := envOrDefaultInt("EXECUTION_TIMEOUT_SECONDS", 8)
+	maxTimeoutSeconds := envOrDefaultInt("MAX_TIMEOUT_SECONDS", 12)
+	maxCodeBytes := envOrDefaultInt("MAX_CODE_BYTES", 200000)
+	maxStdinBytes := envOrDefaultInt("MAX_STDIN_BYTES", 64000)
+	maxQueueDepth := int64(envOrDefaultInt("MAX_QUEUE_DEPTH", 200))
+	maxOutputBytes := envOrDefaultInt("MAX_OUTPUT_BYTES", 65536)
+	memoryMB := envOrDefaultInt("SANDBOX_MEMORY_MB", 256)
+	cpus := envOrDefaultFloat("SANDBOX_CPU_CORES", 0.50)
+	pidsLimit := envOrDefaultInt("SANDBOX_PIDS_LIMIT", 64)
 
 	jobQueue := queue.NewRedisQueue(redisAddr, queueName)
 	if err := jobQueue.Ping(context.Background()); err != nil {
 		log.Fatalf("cannot connect to redis: %v", err)
 	}
 
-	dockerRunner := runner.NewDockerRunner(timeoutSeconds)
+	dockerRunner := runner.NewDockerRunner(timeoutSeconds, maxOutputBytes, memoryMB, cpus, pidsLimit)
 	startWorkers(workers, jobQueue, dockerRunner)
 
-	handler := httpdelivery.NewHandler(jobQueue)
+	handler := httpdelivery.NewHandler(jobQueue, maxTimeoutSeconds, maxCodeBytes, maxStdinBytes, maxQueueDepth)
 	server := &http.Server{
 		Addr:    ":" + port,
 		Handler: handler.Router(),
@@ -87,6 +95,18 @@ func envOrDefaultInt(key string, fallback int) int {
 		return fallback
 	}
 	parsed, err := strconv.Atoi(value)
+	if err != nil {
+		return fallback
+	}
+	return parsed
+}
+
+func envOrDefaultFloat(key string, fallback float64) float64 {
+	value := os.Getenv(key)
+	if value == "" {
+		return fallback
+	}
+	parsed, err := strconv.ParseFloat(value, 64)
 	if err != nil {
 		return fallback
 	}

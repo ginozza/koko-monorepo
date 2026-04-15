@@ -9,6 +9,7 @@ export type CourseActivity =
       question: string;
       options: string[];
       correctIndex: number;
+      correctIndices?: number[];
       explanation: string;
     }
   | {
@@ -45,10 +46,19 @@ export type CourseClass = {
   finalExam: CourseActivity[];
 };
 
+export type CourseTutor = {
+  name: string;
+  handle: string;
+  avatarPreset: number;
+};
+
 export type CourseProgram = {
   id: string;
   title: string;
   subtitle: string;
+  tutors: CourseTutor[];
+  estimatedHours: number;
+  completionXP: number;
   tier: CourseTier;
   format: CourseFormat;
   domain: "compilers" | "operating-systems" | "ai";
@@ -61,6 +71,9 @@ export const courseCatalog: CourseProgram[] = [
     id: "compilers-base-text",
     title: "Compiladores Base",
     subtitle: "Ruta textual con teoria + practica",
+    tutors: [{ name: "Ing. Laura Vega", handle: "laura.vega", avatarPreset: 1 }],
+    estimatedHours: 14,
+    completionXP: 900,
     tier: "base",
     format: "text",
     domain: "compilers",
@@ -196,7 +209,13 @@ export const courseCatalog: CourseProgram[] = [
   {
     id: "os-guided-video",
     title: "Sistemas Operativos Guiado",
-    subtitle: "Modelo video -> laboratorio -> examen",
+    subtitle: "Ruta guiada aplicada a scheduler y concurrencia",
+    tutors: [
+      { name: "MSc. Daniel Rojas", handle: "daniel.rojas", avatarPreset: 2 },
+      { name: "Ing. Sofia Pardo", handle: "sofia.pardo", avatarPreset: 3 },
+    ],
+    estimatedHours: 18,
+    completionXP: 1400,
     tier: "guided",
     format: "video",
     domain: "operating-systems",
@@ -264,6 +283,88 @@ export const courseCatalog: CourseProgram[] = [
             ],
             correctIndex: 0,
             explanation: "Quantum pequeno incrementa cambios de contexto y overhead.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: "ai-base-deep-learning",
+    title: "IA Base: Deep Learning",
+    subtitle: "Ruta modular de fundamentos y laboratorio",
+    tutors: [{ name: "Dr. Camilo Restrepo", handle: "camilo.restrepo", avatarPreset: 4 }],
+    estimatedHours: 12,
+    completionXP: 850,
+    tier: "base",
+    format: "text",
+    domain: "ai",
+    description:
+      "Curso base dividido por bloques cortos: redes neuronales, entrenamiento y evaluacion.",
+    classes: [
+      {
+        id: "class-1",
+        title: "Clase 1: Perceptron y capa densa",
+        pages: [
+          {
+            id: "ai-c1-p1",
+            title: "Pagina 1: Intuicion de una neurona",
+            theoryTitle: "Teoria: perceptron",
+            theory: [
+              "Una neurona combina entradas con pesos y un sesgo para producir una salida.",
+              "El entrenamiento ajusta pesos para minimizar una funcion de perdida.",
+            ],
+            activities: [
+              {
+                id: "ai-c1-p1-mcq",
+                type: "mcq",
+                title: "Chequeo conceptual",
+                question: "Que ajusta el algoritmo durante entrenamiento?",
+                options: [
+                  "Solo el dataset",
+                  "Los pesos y el sesgo",
+                  "El lenguaje de programacion",
+                  "El compilador del sistema",
+                ],
+                correctIndex: 1,
+                explanation: "Entrenar un modelo implica ajustar parametros como pesos y sesgo.",
+              },
+            ],
+          },
+          {
+            id: "ai-c1-p2",
+            title: "Pagina 2: Forward pass basico",
+            theoryTitle: "Laboratorio corto",
+            theory: [
+              "El forward pass calcula salida a partir de entradas y parametros actuales.",
+            ],
+            activities: [
+              {
+                id: "ai-c1-p2-code",
+                type: "code",
+                title: "Lab: neurona lineal",
+                prompt: "Lee w x b y devuelve y = w*x + b.",
+                language: "python",
+                starter:
+                  "def main():\n    import sys\n    data = sys.stdin.read().strip().split()\n    if len(data) != 3:\n        return\n    w, x, b = map(float, data)\n    y = w * x + b\n    print(f\"{y:.2f}\")\n\nif __name__ == '__main__':\n    main()\n",
+                successHints: ["w", "x", "b", "y"],
+              },
+            ],
+          },
+        ],
+        finalExam: [
+          {
+            id: "ai-c1-exam",
+            type: "mcq",
+            title: "Examen final clase 1",
+            question: "En deep learning, una capa densa transforma entradas mediante:",
+            options: [
+              "Suma y multiplicacion de matrices",
+              "Compresion zip",
+              "Paralelismo por hilos del kernel",
+              "Compilacion just-in-time obligatoria",
+            ],
+            correctIndex: 0,
+            explanation: "Una capa densa aplica transformacion lineal y activacion.",
           },
         ],
       },

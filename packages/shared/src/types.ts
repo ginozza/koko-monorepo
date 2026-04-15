@@ -34,6 +34,7 @@ export interface Lesson {
   title: string;
   theory: string;
   videoUrl?: string;
+  monitorIds: string[];
 }
 
 export interface TestCase {
@@ -48,6 +49,7 @@ export interface ContentItem {
   lessonId: string;
   statement: string;
   language: "c" | "cpp" | "rust" | "python";
+  monitorIds: string[];
   testCases: TestCase[];
   xpReward: number;
 }

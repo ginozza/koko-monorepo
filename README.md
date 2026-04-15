@@ -22,12 +22,21 @@ Entiende la maquina. Controla el codigo.
 - Executor: Go 1.22 + Redis + Docker CLI
 - Infra: Docker Compose, Postgres, Redis
 
-## Credenciales demo
+## Credenciales locales
 
-- Admin: admin@bajonivel.dev / admin123
-- Instructor: instructor@bajonivel.dev / instructor123
-- Usuario Base: user@bajonivel.dev / user123
-- Usuario Guided: guided@bajonivel.dev / guided123
+No se versionan credenciales en codigo.
+
+Define los seeds de acceso en `.env.example` (o en tu `.env` local) usando:
+
+- `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`
+- `SEED_INSTRUCTOR_EMAIL`, `SEED_INSTRUCTOR_PASSWORD`
+- `SEED_BASE_EMAIL`, `SEED_BASE_PASSWORD`
+- `SEED_GUIDED_EMAIL`, `SEED_GUIDED_PASSWORD`
+- `SEED_JUAN_EMAIL`, `SEED_JUAN_PASSWORD`
+
+Si prefieres no usar seed por entorno, puedes insertar cuentas manualmente con psql en la tabla `users` (con `password_hash` en bcrypt).
+
+Nota: si dejas `SEED_*_PASSWORD` vacio, esos usuarios seed no tendran acceso de login por password hasta que definas credenciales o cargues usuarios via psql.
 
 ## Levantar en local
 

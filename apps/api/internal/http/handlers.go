@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/mail"
 	"os"
@@ -20,13 +21,32 @@ type Handler struct {
 	service       *usecase.PlatformService
 	allowedOrigin string
 	liveHub       *liveHub
+	liveKitURL    string
+	liveKitAPIKey string
+	liveKitSecret string
 }
 
-func NewHandler(service *usecase.PlatformService, allowedOrigin string) *Handler {
+func NewHandler(service *usecase.PlatformService, allowedOrigin string, liveKit ...string) *Handler {
+	liveKitURL := ""
+	liveKitAPIKey := ""
+	liveKitSecret := ""
+	if len(liveKit) > 0 {
+		liveKitURL = strings.TrimSpace(liveKit[0])
+	}
+	if len(liveKit) > 1 {
+		liveKitAPIKey = strings.TrimSpace(liveKit[1])
+	}
+	if len(liveKit) > 2 {
+		liveKitSecret = strings.TrimSpace(liveKit[2])
+	}
+
 	return &Handler{
 		service:       service,
 		allowedOrigin: strings.TrimSpace(allowedOrigin),
 		liveHub:       newLiveHub(),
+		liveKitURL:    liveKitURL,
+		liveKitAPIKey: liveKitAPIKey,
+		liveKitSecret: liveKitSecret,
 	}
 }
 
@@ -646,6 +666,15 @@ func (h *Handler) ListActiveLiveRooms(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
+	if h.liveKitEnabled() {
+		rooms, err := h.listLiveKitRooms(r.Context())
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "livekit rooms unavailable"})
+			return
+		}
+		writeJSON(w, http.StatusOK, rooms)
+		return
+	}
 
 	writeJSON(w, http.StatusOK, h.service.ListActiveLiveRooms())
 }
@@ -737,6 +766,10 @@ func (h *Handler) SubmitContent(w http.ResponseWriter, r *http.Request) {
 
 	report, err := h.service.SubmitContent(user.ID, chi.URLParam(r, "id"), req)
 	if err != nil {
+		if errors.Is(err, usecase.ErrExecutionRateLimited) || errors.Is(err, usecase.ErrExecutionQuotaExhausted) {
+			writeJSON(w, http.StatusTooManyRequests, map[string]interface{}{"error": err.Error(), "quota": report.Quota})
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}

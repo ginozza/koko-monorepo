@@ -17,7 +17,7 @@ import {
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 type SessionUser = {
   id: string;
@@ -395,7 +395,7 @@ const CommunityPostPage = () => {
                             <p className="text-[11px] text-muted-foreground">{new Date(reply.createdAt).toLocaleString("es-CO")}</p>
                             {reply.verifiedByMonitor ? (
                               <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-400">
-                                <CheckCircle2 className="h-3.5 w-3.5" /> Mensaje verificado por monitoría
+                                <CheckCircle2 className="h-3.5 w-3.5" /> Mensaje verificado por monitor
                               </p>
                             ) : null}
                           </div>

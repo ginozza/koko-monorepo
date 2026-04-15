@@ -11,8 +11,16 @@ import { Button } from "@/components/ui/button";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import { CosmeticKind, getCosmeticLabel, getCosmeticVisual } from "@/lib/cosmetics";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 type SessionUser = {
   id: string;
@@ -68,7 +76,19 @@ const Shop = () => {
   const [state, setState] = useState<ShopState | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionByItem, setActionByItem] = useState<Record<string, boolean>>({});
-  const [error, setError] = useState("");
+  const [feedbackModal, setFeedbackModal] = useState({
+    open: false,
+    title: "",
+    description: "",
+  });
+
+  const openFeedbackModal = (title: string, description: string) => {
+    setFeedbackModal({
+      open: true,
+      title,
+      description,
+    });
+  };
 
   useEffect(() => {
     const loadData = async () => {
@@ -114,10 +134,32 @@ const Shop = () => {
     };
   }, [state?.items]);
 
-  const hasUnlocked = (itemID: string) => Boolean(state?.unlockedItems.includes(itemID));
+  const hasUnlocked = (itemID: string) => Boolean((state?.unlockedItems || []).includes(itemID));
 
   const onUnlock = async (itemID: string) => {
-    setError("");
+    const currentState = state;
+    if (!currentState) {
+      openFeedbackModal("Tienda no disponible", "No pudimos cargar la tienda en este momento.");
+      return;
+    }
+
+    if (hasUnlocked(itemID)) {
+      openFeedbackModal("Ítem ya desbloqueado", "Este cosmético ya está disponible en tu perfil.");
+      return;
+    }
+
+    const selectedItem = currentState.items.find((item) => item.id === itemID);
+    if (!selectedItem) {
+      openFeedbackModal("Ítem no encontrado", "No pudimos identificar el cosmético seleccionado.");
+      return;
+    }
+
+    const missingXP = Math.max(0, selectedItem.xpPrice - currentState.xp);
+    if (missingXP > 0) {
+      openFeedbackModal("XP insuficiente", `Te faltan ${missingXP} XP para comprar ${selectedItem.name}.`);
+      return;
+    }
+
     setActionByItem((current) => ({ ...current, [itemID]: true }));
 
     try {
@@ -134,12 +176,15 @@ const Shop = () => {
         const failure = (await response.json().catch(() => ({ error: "No fue posible desbloquear." }))) as {
           error?: string;
         };
-        setError(failure.error || "No fue posible desbloquear.");
+        openFeedbackModal("Compra no completada", failure.error || "No fue posible desbloquear.");
         return;
       }
 
       const payload = (await response.json()) as ShopState;
       setState(payload);
+      openFeedbackModal("Compra exitosa", `Desbloqueaste ${selectedItem.name} correctamente.`);
+    } catch {
+      openFeedbackModal("Error de conexión", "No fue posible conectar con la tienda.");
     } finally {
       setActionByItem((current) => ({ ...current, [itemID]: false }));
     }
@@ -217,9 +262,6 @@ const Shop = () => {
                 </ol>
               </div>
             </section>
-
-            {error ? <p className="mb-4 text-sm text-destructive">{error}</p> : null}
-
             <section className="space-y-8">
               {(["icon", "frame", "badge"] as const).map((kind) => (
                 <div key={kind}>
@@ -228,7 +270,6 @@ const Shop = () => {
                     {grouped[kind].map((item) => {
                       const unlocked = hasUnlocked(item.id);
                       const visual = getCosmeticVisual(item.kind, item.id);
-                      const missingXP = Math.max(0, item.xpPrice - (state?.xp || 0));
 
                       return (
                         <article
@@ -272,18 +313,13 @@ const Shop = () => {
                                 </Button>
                               )
                             ) : (
-                              <div className="text-right">
-                                <Button
-                                  size="sm"
-                                  disabled={Boolean(actionByItem[item.id])}
-                                  onClick={() => void onUnlock(item.id)}
-                                >
-                                  {actionByItem[item.id] ? "Comprando..." : "Desbloquear"}
-                                </Button>
-                                {missingXP > 0 ? (
-                                  <p className="mt-1 text-[11px] text-muted-foreground">Te faltan {missingXP} XP</p>
-                                ) : null}
-                              </div>
+                              <Button
+                                size="sm"
+                                disabled={Boolean(actionByItem[item.id])}
+                                onClick={() => void onUnlock(item.id)}
+                              >
+                                {actionByItem[item.id] ? "Comprando..." : "Desbloquear"}
+                              </Button>
                             )}
                           </div>
                         </article>
@@ -293,6 +329,23 @@ const Shop = () => {
                 </div>
               ))}
             </section>
+
+            <Dialog
+              open={feedbackModal.open}
+              onOpenChange={(open) => setFeedbackModal((current) => ({ ...current, open }))}
+            >
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>{feedbackModal.title}</DialogTitle>
+                  <DialogDescription>{feedbackModal.description}</DialogDescription>
+                </DialogHeader>
+                <DialogFooter>
+                  <Button type="button" onClick={() => setFeedbackModal((current) => ({ ...current, open: false }))}>
+                    Entendido
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </>
         )}
       </main>

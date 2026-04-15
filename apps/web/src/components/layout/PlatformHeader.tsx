@@ -22,16 +22,13 @@ const learnerNavItems = [
 ] as const;
 
 const instructorNavItems = [
-  { to: "/dashboard", label: "Inicio", icon: Compass },
-  { to: "/courses", label: "Rutas", icon: Layers3 },
-  { to: "/community", label: "Comunidad", icon: Terminal },
+  { to: "/monitor/dashboard", label: "Inicio", icon: Compass },
   { to: "/live/monitorias", label: "Monitorias", icon: Video },
 ] as const;
 
 const adminNavItems = [
-  { to: "/dashboard", label: "Inicio", icon: Compass },
-  { to: "/courses", label: "Rutas", icon: Layers3 },
   { to: "/community", label: "Comunidad", icon: Terminal },
+  { to: "/courses", label: "Rutas", icon: Layers3 },
   { to: "/live/monitorias", label: "Monitorias", icon: Video },
   { to: "/admin/dashboard", label: "Admin", icon: ShieldCheck },
 ] as const;
@@ -83,6 +80,7 @@ const PlatformHeader = ({ user }: { user?: HeaderUser | null }) => {
         </nav>
 
         <ProfileButton
+          role={user?.role}
           username={user?.username}
           avatarPreset={user?.avatarPreset}
           equippedIcon={user?.equippedIcon}

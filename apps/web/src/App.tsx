@@ -13,7 +13,9 @@ import Dashboard from "./pages/Dashboard.tsx";
 import Community from "./pages/Community.tsx";
 import CommunityPostPage from "./pages/CommunityPost.tsx";
 import Courses from "./pages/Courses.tsx";
+import CourseInfo from "./pages/CourseInfo.tsx";
 import CourseWorkspace from "./pages/CourseWorkspace.tsx";
+import CourseWorkspaceErrorBoundary from "@/components/courses/CourseWorkspaceErrorBoundary";
 import LiveMentoring from "./pages/LiveMentoring.tsx";
 import LiveMentoringErrorBoundary from "@/components/live/LiveMentoringErrorBoundary";
 import Profile from "./pages/Profile.tsx";
@@ -21,9 +23,9 @@ import PublicProfilePage from "./pages/PublicProfile.tsx";
 import Rankings from "./pages/Rankings.tsx";
 import Shop from "./pages/Shop.tsx";
 import AdminDashboard from "./pages/AdminDashboard.tsx";
-import MonitorLogin from "./pages/MonitorLogin.tsx";
 import MonitorDashboard from "./pages/MonitorDashboard.tsx";
 import NotFound from "./pages/NotFound.tsx";
+import ContentManagement from "./pages/ContentManagement.tsx";
 import { isBillingRequired } from "@/lib/billing";
 import RequireLearnerRole from "@/components/auth/RequireLearnerRole";
 
@@ -58,7 +60,7 @@ const App = () => (
             path="/community"
             element={
               <RequireNoPendingBilling>
-                <RequireLearnerRole target="/community">
+                <RequireLearnerRole target="/community" allowAdmin>
                   <Community />
                 </RequireLearnerRole>
               </RequireNoPendingBilling>
@@ -68,7 +70,7 @@ const App = () => (
             path="/community/posts/:postID"
             element={
               <RequireNoPendingBilling>
-                <RequireLearnerRole target="/community/posts/:postID">
+                <RequireLearnerRole target="/community/posts/:postID" allowAdmin>
                   <CommunityPostPage />
                 </RequireLearnerRole>
               </RequireNoPendingBilling>
@@ -78,8 +80,18 @@ const App = () => (
             path="/courses"
             element={
               <RequireNoPendingBilling>
-                <RequireLearnerRole target="/courses">
+                <RequireLearnerRole target="/courses" allowAdmin>
                   <Courses />
+                </RequireLearnerRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/courses/:courseID/info"
+            element={
+              <RequireNoPendingBilling>
+                <RequireLearnerRole target="/courses/:courseID/info" allowAdmin>
+                  <CourseInfo />
                 </RequireLearnerRole>
               </RequireNoPendingBilling>
             }
@@ -88,8 +100,10 @@ const App = () => (
             path="/courses/:courseID"
             element={
               <RequireNoPendingBilling>
-                <RequireLearnerRole target="/courses/:courseID">
-                  <CourseWorkspace />
+                <RequireLearnerRole target="/courses/:courseID" allowAdmin>
+                  <CourseWorkspaceErrorBoundary>
+                    <CourseWorkspace />
+                  </CourseWorkspaceErrorBoundary>
                 </RequireLearnerRole>
               </RequireNoPendingBilling>
             }
@@ -128,7 +142,7 @@ const App = () => (
             path="/profile"
             element={
               <RequireNoPendingBilling>
-                <RequireLearnerRole target="/profile">
+                <RequireLearnerRole target="/profile" allowAdmin allowInstructor>
                   <Profile />
                 </RequireLearnerRole>
               </RequireNoPendingBilling>
@@ -139,7 +153,7 @@ const App = () => (
             path="/profiles/:username"
             element={
               <RequireNoPendingBilling>
-                <RequireLearnerRole target="/profiles/:username">
+                <RequireLearnerRole target="/profiles/:username" allowAdmin>
                   <PublicProfilePage />
                 </RequireLearnerRole>
               </RequireNoPendingBilling>
@@ -149,16 +163,17 @@ const App = () => (
             path="/profiles/id/:userID"
             element={
               <RequireNoPendingBilling>
-                <RequireLearnerRole target="/profiles/id/:userID">
+                <RequireLearnerRole target="/profiles/id/:userID" allowAdmin>
                   <PublicProfilePage />
                 </RequireLearnerRole>
               </RequireNoPendingBilling>
             }
           />
           <Route path="/login" element={<Login />} />
-          <Route path="/monitor/login" element={<MonitorLogin />} />
+          <Route path="/monitor/login" element={<Navigate to="/login" replace />} />
           <Route path="/monitor/dashboard" element={<RequireNoPendingBilling><MonitorDashboard /></RequireNoPendingBilling>} />
           <Route path="/register" element={<Register />} />
+          <Route path="/instructor/content" element={<RequireNoPendingBilling><ContentManagement /></RequireNoPendingBilling>} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/billing" element={<Billing />} />

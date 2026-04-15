@@ -20,7 +20,7 @@ declare global {
   }
 }
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 const Register = () => {
@@ -258,12 +258,6 @@ const Register = () => {
                 </button>
               </div>
               <p className="text-xs text-muted-foreground">{STRONG_PASSWORD_HINT}</p>
-
-              <div className="pt-1 text-right">
-                <Link to="/forgot-password" className="text-xs text-muted-foreground hover:text-foreground">
-                  ¿Has olvidado tu contraseña?
-                </Link>
-              </div>
             </div>
 
             {error ? <p className="text-sm text-destructive">{error}</p> : null}

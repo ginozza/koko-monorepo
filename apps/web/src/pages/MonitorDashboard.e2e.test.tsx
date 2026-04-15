@@ -16,7 +16,7 @@ describe("MonitorDashboard e2e role guard", () => {
     vi.restoreAllMocks();
   });
 
-  it("redirects learner role to login", async () => {
+  it("redirects learner role to learner dashboard", async () => {
     const calledUrls: string[] = [];
 
     vi.spyOn(global, "fetch").mockImplementation((input, init) => {
@@ -39,13 +39,13 @@ describe("MonitorDashboard e2e role guard", () => {
       <MemoryRouter initialEntries={["/monitor/dashboard"]}>
         <Routes>
           <Route path="/monitor/dashboard" element={<MonitorDashboard />} />
-          <Route path="/login" element={<div>Login general page</div>} />
+          <Route path="/dashboard" element={<div>Learner dashboard page</div>} />
         </Routes>
       </MemoryRouter>,
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Login general page")).toBeInTheDocument();
+      expect(screen.getByText("Learner dashboard page")).toBeInTheDocument();
     });
     expect(calledUrls.some((entry) => entry.includes("POST:http://localhost:8080/telemetry/access-attempts"))).toBe(true);
   });

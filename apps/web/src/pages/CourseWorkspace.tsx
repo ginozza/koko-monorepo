@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
-import { toast } from "@/hooks/use-toast";
 import ActivityRenderer from "@/components/courses/ActivityRenderer";
 import { countCourseSteps, getCourseByID } from "@/lib/courseCatalog";
 import PlatformHeader from "@/components/layout/PlatformHeader";
@@ -20,7 +19,7 @@ type SessionUser = {
   avatarPreset?: number;
 };
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 type ViewMode = "page" | "exam";
 
@@ -103,6 +102,12 @@ const CourseWorkspace = () => {
         setViewMode(progress.viewMode === "exam" ? "exam" : "page");
         setActivityScores(progress.activityScores || {});
         setCourseCompleted(Boolean(progress.completed));
+      } catch {
+        setClassIndex(0);
+        setPageIndex(0);
+        setViewMode("page");
+        setActivityScores({});
+        setCourseCompleted(false);
       } finally {
         setHydratingProgress(false);
         skipFirstPersistRef.current = true;
@@ -139,6 +144,8 @@ const CourseWorkspace = () => {
             completed: courseCompleted,
           }),
         });
+      } catch {
+        // Keep local progress and retry on next state change.
       } finally {
         setSavingProgress(false);
       }
@@ -236,16 +243,17 @@ const CourseWorkspace = () => {
       testCases: Array<{ input: string; expected: string; actual: string; passed: boolean }>;
     };
 
-    if (payload.result.passed) {
-      toast({
-        title: "Laboratorio aprobado",
-        description: `XP ganado: ${payload.result.xpAwarded}`,
-      });
+    if (!payload?.result) {
+      throw new Error("Respuesta inválida del evaluador");
     }
+
+    const feedbackWithXP = payload.result.passed && payload.result.xpAwarded > 0
+      ? `${payload.result.feedback} XP ganado: ${payload.result.xpAwarded}.`
+      : payload.result.feedback;
 
     return {
       score: payload.result.score,
-      feedback: payload.result.feedback,
+      feedback: feedbackWithXP,
       testCases: payload.testCases || [],
     };
   };
@@ -356,7 +364,7 @@ const CourseWorkspace = () => {
             <CardHeader>
               <CardTitle className="text-xl">Curso guiado bloqueado para plan base</CardTitle>
               <CardDescription>
-                Este curso premium requiere plan guiado para videos completos, laboratorios y examenes.
+                Este contenido esta disponible en el plan guiado. Actualiza tu membresia para continuar.
               </CardDescription>
             </CardHeader>
             <CardContent>

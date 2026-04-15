@@ -1,10 +1,17 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 type SessionUser = {
   role?: string;
+};
+
+type RequireLearnerRoleProps = {
+  children: JSX.Element;
+  target: string;
+  allowAdmin?: boolean;
+  allowInstructor?: boolean;
 };
 
 const reportDeniedAccess = async (target: string, reason: string) => {
@@ -25,7 +32,7 @@ const reportDeniedAccess = async (target: string, reason: string) => {
   }
 };
 
-const RequireLearnerRole = ({ children, target }: { children: JSX.Element; target: string }) => {
+const RequireLearnerRole = ({ children, target, allowAdmin = false, allowInstructor = false }: RequireLearnerRoleProps) => {
   const navigate = useNavigate();
   const [allowed, setAllowed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -45,11 +52,22 @@ const RequireLearnerRole = ({ children, target }: { children: JSX.Element; targe
 
         const payload = (await response.json()) as SessionUser;
         const role = payload.role || "";
+
+        if (role === "admin" && allowAdmin) {
+          setAllowed(true);
+          return;
+        }
+
+        if (role === "instructor" && allowInstructor) {
+          setAllowed(true);
+          return;
+        }
+
         const isMonitorRole = role === "instructor" || role === "admin";
 
         if (isMonitorRole) {
           await reportDeniedAccess(target, `monitor_blocked_from_learner_route:${role}`);
-          navigate("/monitor/dashboard", { replace: true });
+          navigate(role === "admin" ? "/admin/dashboard" : "/monitor/dashboard", { replace: true });
           return;
         }
 
@@ -62,7 +80,7 @@ const RequireLearnerRole = ({ children, target }: { children: JSX.Element; targe
     };
 
     void checkRole();
-  }, [navigate, target]);
+  }, [allowAdmin, allowInstructor, navigate, target]);
 
   if (loading) {
     return <div className="p-6 text-sm text-muted-foreground">Validando acceso...</div>;

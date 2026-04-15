@@ -90,4 +90,70 @@ describe("RequireLearnerRole e2e", () => {
       expect(screen.getByText("Dashboard usuario")).toBeInTheDocument();
     });
   });
+
+  it("allows admin role when allowAdmin is enabled", async () => {
+    vi.spyOn(global, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+
+      if (url.endsWith("/auth/me") && method === "GET") {
+        return apiResponse({ role: "admin" });
+      }
+
+      return apiResponse({}, false, 404);
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/community"]}>
+        <Routes>
+          <Route
+            path="/community"
+            element={
+              <RequireLearnerRole target="/community" allowAdmin>
+                <div>Comunidad admin</div>
+              </RequireLearnerRole>
+            }
+          />
+          <Route path="/admin/dashboard" element={<div>Admin dashboard page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Comunidad admin")).toBeInTheDocument();
+    });
+  });
+
+  it("allows instructor role when allowInstructor is enabled", async () => {
+    vi.spyOn(global, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+
+      if (url.endsWith("/auth/me") && method === "GET") {
+        return apiResponse({ role: "instructor" });
+      }
+
+      return apiResponse({}, false, 404);
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/profile"]}>
+        <Routes>
+          <Route
+            path="/profile"
+            element={
+              <RequireLearnerRole target="/profile" allowInstructor>
+                <div>Perfil monitor</div>
+              </RequireLearnerRole>
+            }
+          />
+          <Route path="/monitor/dashboard" element={<div>Monitor dashboard page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Perfil monitor")).toBeInTheDocument();
+    });
+  });
 });

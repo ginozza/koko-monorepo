@@ -2,6 +2,7 @@ package repository
 
 import (
 	"database/sql"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -38,11 +39,26 @@ type MemoryStore struct {
 	xpConfig         domain.XPConfig
 	proposals        map[string]domain.ContentProposal
 	authRateLimit    domain.AuthRateLimitConfig
+	executionEvents  map[string][]time.Time
 }
 
 type passwordResetRecord struct {
 	UserID    string
 	ExpiresAt time.Time
+}
+
+func seedCredential(emailEnvKey, passwordEnvKey, fallbackEmail string) (string, string) {
+	email := strings.TrimSpace(os.Getenv(emailEnvKey))
+	if email == "" {
+		email = fallbackEmail
+	}
+
+	password := os.Getenv(passwordEnvKey)
+	if strings.TrimSpace(password) == "" {
+		password = ""
+	}
+
+	return email, password
 }
 
 func NewMemoryStore() *MemoryStore {
@@ -66,6 +82,7 @@ func NewMemoryStore() *MemoryStore {
 		auditLogs:        []domain.AuditLog{},
 		payments:         []domain.PaymentEvent{},
 		proposals:        make(map[string]domain.ContentProposal),
+		executionEvents:  make(map[string][]time.Time),
 	}
 	s.seed()
 	return s
@@ -89,13 +106,18 @@ func (s *MemoryStore) seed() {
 		MaxEvents:     20,
 	}
 
+	adminEmail, adminPassword := seedCredential("SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD", "u-admin@seed.local")
+	instructorEmail, instructorPassword := seedCredential("SEED_INSTRUCTOR_EMAIL", "SEED_INSTRUCTOR_PASSWORD", "u-instructor@seed.local")
+	baseEmail, basePassword := seedCredential("SEED_BASE_EMAIL", "SEED_BASE_PASSWORD", "u-base@seed.local")
+	guidedEmail, guidedPassword := seedCredential("SEED_GUIDED_EMAIL", "SEED_GUIDED_PASSWORD", "u-guided@seed.local")
+	juanEmail, juanPassword := seedCredential("SEED_JUAN_EMAIL", "SEED_JUAN_PASSWORD", "u-juan@seed.local")
+
 	seedUsers := []domain.User{
-		{ID: "u-admin", Name: "Admin BAJONIVEL", Username: "nucleocatedratico", University: "Universidad Nacional de Colombia", Bio: "Arquitecto de plataforma y control de calidad académica.", Links: []string{"https://bajonivel.dev"}, Email: "admin@bajonivel.dev", AvatarPreset: 0, Password: "admin123", Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1200, DomainXP: map[string]int{"compilers": 500, "operating-systems": 400, "ai": 300}, Level: 5, Streak: 21, Achievements: []string{"Arquitecto de Rutas", "Control del Kernel"}},
-		{ID: "u-admin-juan", Name: "Juan Simancas", Username: "juansadmin", University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, Email: "REDACTED_EMAIL", AvatarPreset: 4, Password: "eJOIs;918U3W", Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1800, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
-		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, Email: "instructor@bajonivel.dev", AvatarPreset: 1, Password: "instructor123", Role: domain.RoleInstructor, Plan: domain.PlanGuided, MonitorCourseIDs: []string{"os-guided-video", "compilers-base-text"}, HoursTaught: 68, GlobalXP: 980, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
-		{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, Email: "user@bajonivel.dev", AvatarPreset: 2, Password: "user123", Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 210, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
-		{ID: "u-guided", Name: "Estudiante Guided", Username: "pinguinodinamico", University: "Universidad de los Andes", Bio: "Enfocado en laboratorios guiados con feedback de monitoría.", Links: []string{"https://huggingface.co"}, Email: "guided@bajonivel.dev", AvatarPreset: 3, Password: "guided123", Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 460, DomainXP: map[string]int{"compilers": 200, "operating-systems": 150, "ai": 110}, Level: 2, Streak: 9, Achievements: []string{"Ciclo de Estudio 7d"}},
-		{ID: "u-juan", Name: "Juan Simancas", Username: "juansimancas007", University: "Universidad de los Andes", Bio: "Perfil de pruebas para validar tienda, badges e iconos.", Links: []string{"https://github.com/juansimancas007"}, Email: "juansimancas007@bajonivel.dev", AvatarPreset: 4, Password: "juan123", Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 3500, DomainXP: map[string]int{"compilers": 900, "operating-systems": 800, "ai": 700}, Level: 12, Streak: 12, Achievements: []string{"Tester de Cosmeticos"}, EquippedIcon: ""},
+		{ID: "u-admin", Name: "Juan Simancas", Username: "juansadmin", University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, Email: adminEmail, AvatarPreset: 4, Password: adminPassword, Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1800, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
+		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, Email: instructorEmail, AvatarPreset: 1, Password: instructorPassword, Role: domain.RoleInstructor, Plan: domain.PlanGuided, MonitorCourseIDs: []string{"os-guided-video", "compilers-base-text"}, HoursTaught: 68, GlobalXP: 980, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}, ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
+		{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, Email: baseEmail, AvatarPreset: 2, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 210, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
+		{ID: "u-guided", Name: "Estudiante Guided", Username: "pinguinodinamico", University: "Universidad de los Andes", Bio: "Enfocado en laboratorios guiados con feedback de monitoría.", Links: []string{"https://huggingface.co"}, Email: guidedEmail, AvatarPreset: 3, Password: guidedPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 460, DomainXP: map[string]int{"compilers": 200, "operating-systems": 150, "ai": 110}, Level: 2, Streak: 9, Achievements: []string{"Ciclo de Estudio 7d"}, ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
+		{ID: "u-juan", Name: "Juan Simancas", Username: "juansimancas007", University: "Universidad de los Andes", Bio: "Perfil de pruebas para validar tienda, badges e iconos.", Links: []string{"https://github.com/juansimancas007"}, Email: juanEmail, AvatarPreset: 4, Password: juanPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 3500, DomainXP: map[string]int{"compilers": 900, "operating-systems": 800, "ai": 700}, Level: 12, Streak: 12, Achievements: []string{"Tester de Cosmeticos"}, EquippedIcon: "", ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
 	}
 
 	for _, user := range seedUsers {
@@ -361,133 +383,163 @@ func (s *MemoryStore) seed() {
 	}
 
 	for _, l := range lessons {
+		if len(l.MonitorIDs) == 0 {
+			l.MonitorIDs = []string{"u-instructor"}
+		}
 		s.lessons[l.ID] = l
 	}
 
 	content := []domain.ContentItem{
 		{
-			ID:        "content-ex-lexer",
-			LessonID:  "lesson-comp-lex-1",
-			Type:      domain.ContentExercise,
-			Title:     "Ejercicio: contador de tokens",
-			Statement: "Lee una linea y devuelve la cantidad de tokens separados por espacios (ignora espacios repetidos).",
-			Language:  "python",
-			TestCases: []domain.TestCase{{Input: "int x = 10;\n", ExpectedOutput: "4"}, {Input: "while (x < y)\n", ExpectedOutput: "4"}},
-			XPReward:  70,
+			ID:                      "content-ex-lexer",
+			LessonID:                "lesson-comp-lex-1",
+			Type:                    domain.ContentExercise,
+			Title:                   "Ejercicio: contador de tokens",
+			Statement:               "Lee una linea y devuelve la cantidad de tokens separados por espacios (ignora espacios repetidos).",
+			Language:                "python",
+			TestCases:               []domain.TestCase{{Input: "int x = 10;\n", ExpectedOutput: "4"}, {Input: "while (x < y)\n", ExpectedOutput: "4"}},
+			XPReward:                70,
+			ExecutionTimeoutSeconds: 4,
+			ConsumesExecutionQuota:  false,
 		},
 		{
-			ID:        "content-lab-lexer-rust",
-			LessonID:  "lesson-comp-lex-1",
-			Type:      domain.ContentLab,
-			Title:     "Lab: normalizacion de entrada",
-			Statement: "Lee una linea y devuelve la misma linea sin espacios al inicio/final en mayusculas.",
-			Language:  "rust",
-			TestCases: []domain.TestCase{{Input: "  token  \n", ExpectedOutput: "TOKEN"}, {Input: " parser\n", ExpectedOutput: "PARSER"}},
-			XPReward:  90,
+			ID:                      "content-lab-lexer-rust",
+			LessonID:                "lesson-comp-lex-1",
+			Type:                    domain.ContentLab,
+			Title:                   "Lab: normalizacion de entrada",
+			Statement:               "Lee una linea y devuelve la misma linea sin espacios al inicio/final en mayusculas.",
+			Language:                "rust",
+			TestCases:               []domain.TestCase{{Input: "  token  \n", ExpectedOutput: "TOKEN"}, {Input: " parser\n", ExpectedOutput: "PARSER"}},
+			XPReward:                90,
+			ExecutionTimeoutSeconds: 5,
+			ConsumesExecutionQuota:  true,
 		},
 		{
-			ID:        "content-exam-lr",
-			LessonID:  "lesson-comp-parse-1",
-			Type:      domain.ContentExam,
-			Title:     "Examen: balance de parentesis",
-			Statement: "Recibe una cadena con parentesis y devuelve BALANCED o ERROR segun corresponda.",
-			Language:  "cpp",
-			TestCases: []domain.TestCase{{Input: "(()())\n", ExpectedOutput: "BALANCED"}, {Input: "(()\n", ExpectedOutput: "ERROR"}},
-			XPReward:  120,
+			ID:                      "content-exam-lr",
+			LessonID:                "lesson-comp-parse-1",
+			Type:                    domain.ContentExam,
+			Title:                   "Examen: balance de parentesis",
+			Statement:               "Recibe una cadena con parentesis y devuelve BALANCED o ERROR segun corresponda.",
+			Language:                "cpp",
+			TestCases:               []domain.TestCase{{Input: "(()())\n", ExpectedOutput: "BALANCED"}, {Input: "(()\n", ExpectedOutput: "ERROR"}},
+			XPReward:                120,
+			ExecutionTimeoutSeconds: 6,
+			ConsumesExecutionQuota:  true,
 		},
 		{
-			ID:        "content-project-parser",
-			LessonID:  "lesson-comp-parse-1",
-			Type:      domain.ContentProject,
-			Title:     "Proyecto: evaluador de suma",
-			Statement: "Lee dos enteros y devuelve su suma. Este microproyecto evalua integracion scanner-parser-semantica.",
-			Language:  "c",
-			TestCases: []domain.TestCase{{Input: "4 9\n", ExpectedOutput: "13"}, {Input: "-3 1\n", ExpectedOutput: "-2"}},
-			XPReward:  200,
+			ID:                      "content-project-parser",
+			LessonID:                "lesson-comp-parse-1",
+			Type:                    domain.ContentProject,
+			Title:                   "Proyecto: evaluador de suma",
+			Statement:               "Lee dos enteros y devuelve su suma. Este microproyecto evalua integracion scanner-parser-semantica.",
+			Language:                "c",
+			TestCases:               []domain.TestCase{{Input: "4 9\n", ExpectedOutput: "13"}, {Input: "-3 1\n", ExpectedOutput: "-2"}},
+			XPReward:                200,
+			ExecutionTimeoutSeconds: 7,
+			ConsumesExecutionQuota:  true,
 		},
 		{
-			ID:        "content-lab-fork-c",
-			LessonID:  "lesson-os-proc-1",
-			Type:      domain.ContentLab,
-			Title:     "Lab: eco de procesos",
-			Statement: "Lee una palabra y devuelvela invertida.",
-			Language:  "c",
-			TestCases: []domain.TestCase{{Input: "kernel\n", ExpectedOutput: "lenrek"}, {Input: "pipe\n", ExpectedOutput: "epip"}},
-			XPReward:  90,
+			ID:                      "content-lab-fork-c",
+			LessonID:                "lesson-os-proc-1",
+			Type:                    domain.ContentLab,
+			Title:                   "Lab: eco de procesos",
+			Statement:               "Lee una palabra y devuelvela invertida.",
+			Language:                "c",
+			TestCases:               []domain.TestCase{{Input: "kernel\n", ExpectedOutput: "lenrek"}, {Input: "pipe\n", ExpectedOutput: "epip"}},
+			XPReward:                90,
+			ExecutionTimeoutSeconds: 5,
+			ConsumesExecutionQuota:  true,
 		},
 		{
-			ID:        "content-project-ipc",
-			LessonID:  "lesson-os-proc-1",
-			Type:      domain.ContentProject,
-			Title:     "Proyecto: checksum IPC",
-			Statement: "Lee una linea y devuelve la suma ASCII de todos sus caracteres.",
-			Language:  "python",
-			TestCases: []domain.TestCase{{Input: "abc\n", ExpectedOutput: "294"}, {Input: "A\n", ExpectedOutput: "65"}},
-			XPReward:  200,
+			ID:                      "content-project-ipc",
+			LessonID:                "lesson-os-proc-1",
+			Type:                    domain.ContentProject,
+			Title:                   "Proyecto: checksum IPC",
+			Statement:               "Lee una linea y devuelve la suma ASCII de todos sus caracteres.",
+			Language:                "python",
+			TestCases:               []domain.TestCase{{Input: "abc\n", ExpectedOutput: "294"}, {Input: "A\n", ExpectedOutput: "65"}},
+			XPReward:                200,
+			ExecutionTimeoutSeconds: 7,
+			ConsumesExecutionQuota:  true,
 		},
 		{
-			ID:        "content-ex-threads",
-			LessonID:  "lesson-os-conc-1",
-			Type:      domain.ContentExercise,
-			Title:     "Ejercicio: suma concurrente validada",
-			Statement: "Lee N y luego N enteros. Devuelve la suma total.",
-			Language:  "cpp",
-			TestCases: []domain.TestCase{{Input: "5\n1 2 3 4 5\n", ExpectedOutput: "15"}, {Input: "3\n10 -2 7\n", ExpectedOutput: "15"}},
-			XPReward:  70,
+			ID:                      "content-ex-threads",
+			LessonID:                "lesson-os-conc-1",
+			Type:                    domain.ContentExercise,
+			Title:                   "Ejercicio: suma concurrente validada",
+			Statement:               "Lee N y luego N enteros. Devuelve la suma total.",
+			Language:                "cpp",
+			TestCases:               []domain.TestCase{{Input: "5\n1 2 3 4 5\n", ExpectedOutput: "15"}, {Input: "3\n10 -2 7\n", ExpectedOutput: "15"}},
+			XPReward:                70,
+			ExecutionTimeoutSeconds: 6,
+			ConsumesExecutionQuota:  false,
 		},
 		{
-			ID:        "content-exam-gradient",
-			LessonID:  "lesson-ai-math-1",
-			Type:      domain.ContentExam,
-			Title:     "Examen: derivada de f(x)=x^2",
-			Statement: "Lee un entero x y devuelve la derivada 2*x.",
-			Language:  "python",
-			TestCases: []domain.TestCase{{Input: "7\n", ExpectedOutput: "14"}, {Input: "-4\n", ExpectedOutput: "-8"}},
-			XPReward:  120,
+			ID:                      "content-exam-gradient",
+			LessonID:                "lesson-ai-math-1",
+			Type:                    domain.ContentExam,
+			Title:                   "Examen: derivada de f(x)=x^2",
+			Statement:               "Lee un entero x y devuelve la derivada 2*x.",
+			Language:                "python",
+			TestCases:               []domain.TestCase{{Input: "7\n", ExpectedOutput: "14"}, {Input: "-4\n", ExpectedOutput: "-8"}},
+			XPReward:                120,
+			ExecutionTimeoutSeconds: 4,
+			ConsumesExecutionQuota:  false,
 		},
 		{
-			ID:        "content-project-perceptron",
-			LessonID:  "lesson-ai-models-1",
-			Type:      domain.ContentProject,
-			Title:     "Proyecto: clasificador lineal",
-			Statement: "Lee w1 w2 b x1 x2 y devuelve 1 si w1*x1 + w2*x2 + b >= 0, de lo contrario 0.",
-			Language:  "rust",
-			TestCases: []domain.TestCase{{Input: "1 1 -1 1 1\n", ExpectedOutput: "1"}, {Input: "1 -1 0 2 5\n", ExpectedOutput: "0"}},
-			XPReward:  200,
+			ID:                      "content-project-perceptron",
+			LessonID:                "lesson-ai-models-1",
+			Type:                    domain.ContentProject,
+			Title:                   "Proyecto: clasificador lineal",
+			Statement:               "Lee w1 w2 b x1 x2 y devuelve 1 si w1*x1 + w2*x2 + b >= 0, de lo contrario 0.",
+			Language:                "rust",
+			TestCases:               []domain.TestCase{{Input: "1 1 -1 1 1\n", ExpectedOutput: "1"}, {Input: "1 -1 0 2 5\n", ExpectedOutput: "0"}},
+			XPReward:                200,
+			ExecutionTimeoutSeconds: 8,
+			ConsumesExecutionQuota:  false,
 		},
 		{
-			ID:        "content-lab-metrics-cpp",
-			LessonID:  "lesson-ai-models-1",
-			Type:      domain.ContentLab,
-			Title:     "Lab: precision basica",
-			Statement: "Lee TP FP y devuelve precision = TP/(TP+FP) con dos decimales.",
-			Language:  "cpp",
-			TestCases: []domain.TestCase{{Input: "8 2\n", ExpectedOutput: "0.80"}, {Input: "3 1\n", ExpectedOutput: "0.75"}},
-			XPReward:  90,
+			ID:                      "content-lab-metrics-cpp",
+			LessonID:                "lesson-ai-models-1",
+			Type:                    domain.ContentLab,
+			Title:                   "Lab: precision basica",
+			Statement:               "Lee TP FP y devuelve precision = TP/(TP+FP) con dos decimales.",
+			Language:                "cpp",
+			TestCases:               []domain.TestCase{{Input: "8 2\n", ExpectedOutput: "0.80"}, {Input: "3 1\n", ExpectedOutput: "0.75"}},
+			XPReward:                90,
+			ExecutionTimeoutSeconds: 5,
+			ConsumesExecutionQuota:  false,
 		},
 		{
-			ID:        "content-guided-lab-lr",
-			LessonID:  "lesson-gc-comp-1",
-			Type:      domain.ContentLab,
-			Title:     "Lab guiado: conflicto shift/reduce",
-			Statement: "Lee una cadena de parentesis y devuelve SHIFT si inicia con '(' y REDUCE si inicia con ')'.",
-			Language:  "python",
-			TestCases: []domain.TestCase{{Input: "(()\n", ExpectedOutput: "SHIFT"}, {Input: ")()\n", ExpectedOutput: "REDUCE"}},
-			XPReward:  90,
+			ID:                      "content-guided-lab-lr",
+			LessonID:                "lesson-gc-comp-1",
+			Type:                    domain.ContentLab,
+			Title:                   "Lab guiado: conflicto shift/reduce",
+			Statement:               "Lee una cadena de parentesis y devuelve SHIFT si inicia con '(' y REDUCE si inicia con ')'.",
+			Language:                "python",
+			TestCases:               []domain.TestCase{{Input: "(()\n", ExpectedOutput: "SHIFT"}, {Input: ")()\n", ExpectedOutput: "REDUCE"}},
+			XPReward:                90,
+			ExecutionTimeoutSeconds: 5,
+			ConsumesExecutionQuota:  true,
 		},
 		{
-			ID:        "content-guided-lab-scheduler",
-			LessonID:  "lesson-gc-os-1",
-			Type:      domain.ContentLab,
-			Title:     "Lab guiado: prioridad de tareas",
-			Statement: "Lee p1 p2 y devuelve HIGH si p1<p2, LOW en caso contrario.",
-			Language:  "c",
-			TestCases: []domain.TestCase{{Input: "1 5\n", ExpectedOutput: "HIGH"}, {Input: "8 2\n", ExpectedOutput: "LOW"}},
-			XPReward:  90,
+			ID:                      "content-guided-lab-scheduler",
+			LessonID:                "lesson-gc-os-1",
+			Type:                    domain.ContentLab,
+			Title:                   "Lab guiado: prioridad de tareas",
+			Statement:               "Lee p1 p2 y devuelve HIGH si p1<p2, LOW en caso contrario.",
+			Language:                "c",
+			TestCases:               []domain.TestCase{{Input: "1 5\n", ExpectedOutput: "HIGH"}, {Input: "8 2\n", ExpectedOutput: "LOW"}},
+			XPReward:                90,
+			ExecutionTimeoutSeconds: 5,
+			ConsumesExecutionQuota:  true,
 		},
 	}
 
 	for _, c := range content {
+		if len(c.MonitorIDs) == 0 {
+			c.MonitorIDs = []string{"u-instructor"}
+		}
 		s.contents[c.ID] = c
 	}
 
@@ -587,6 +639,69 @@ func (s *MemoryStore) SaveUser(user domain.User) {
 	if err := s.persistUser(user); err != nil {
 		logPersistenceError("save_user", err)
 	}
+}
+
+func (s *MemoryStore) RefillExecutionCredits(userID string, now time.Time, maxCredits int, refillAmount int, refillInterval time.Duration) (domain.User, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	user, ok := s.users[userID]
+	if !ok {
+		return domain.User{}, false
+	}
+
+	if maxCredits <= 0 {
+		maxCredits = 9
+	}
+	if refillAmount <= 0 {
+		refillAmount = 2
+	}
+	if refillInterval <= 0 {
+		refillInterval = 12 * time.Hour
+	}
+
+	last := user.ExecutionCreditsAt
+	if last.IsZero() {
+		last = now
+	}
+
+	elapsed := now.Sub(last)
+	if elapsed >= refillInterval {
+		steps := int(elapsed / refillInterval)
+		user.ExecutionCredits += steps * refillAmount
+		if user.ExecutionCredits > maxCredits {
+			user.ExecutionCredits = maxCredits
+		}
+		user.ExecutionCreditsAt = last.Add(time.Duration(steps) * refillInterval)
+	}
+
+	s.users[userID] = user
+	if err := s.persistUser(user); err != nil {
+		logPersistenceError("refill_execution_credits", err)
+	}
+
+	return user, true
+}
+
+func (s *MemoryStore) ConsumeExecutionCredit(userID string, now time.Time, maxCredits int, refillAmount int, refillInterval time.Duration) (domain.User, bool, bool) {
+	user, ok := s.RefillExecutionCredits(userID, now, maxCredits, refillAmount, refillInterval)
+	if !ok {
+		return domain.User{}, false, false
+	}
+
+	if user.ExecutionCredits <= 0 {
+		return user, true, false
+	}
+
+	user.ExecutionCredits--
+	user.ExecutionCreditsAt = now
+	s.mu.Lock()
+	s.users[user.ID] = user
+	s.mu.Unlock()
+	if err := s.persistUser(user); err != nil {
+		logPersistenceError("consume_execution_credit", err)
+	}
+	return user, true, true
 }
 
 func (s *MemoryStore) GetUserByUsername(username string) (domain.User, bool) {
@@ -695,6 +810,20 @@ func (s *MemoryStore) UpsertLearningPath(item domain.LearningPath) {
 	s.learningPaths[item.ID] = item
 }
 
+func (s *MemoryStore) DeleteLearningPath(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return false
+	}
+	if _, ok := s.learningPaths[id]; !ok {
+		return false
+	}
+	delete(s.learningPaths, id)
+	return true
+}
+
 func (s *MemoryStore) ListGuidedCourses() []domain.GuidedCourse {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -726,6 +855,20 @@ func (s *MemoryStore) UpsertGuidedCourse(item domain.GuidedCourse) {
 	s.guidedCourses[item.ID] = item
 }
 
+func (s *MemoryStore) DeleteGuidedCourse(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return false
+	}
+	if _, ok := s.guidedCourses[id]; !ok {
+		return false
+	}
+	delete(s.guidedCourses, id)
+	return true
+}
+
 func (s *MemoryStore) GetModule(id string) (domain.Module, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -740,6 +883,20 @@ func (s *MemoryStore) UpsertModule(item domain.Module) {
 		item.ID = "mod-" + uuid.NewString()[:8]
 	}
 	s.modules[item.ID] = item
+}
+
+func (s *MemoryStore) DeleteModule(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return false
+	}
+	if _, ok := s.modules[id]; !ok {
+		return false
+	}
+	delete(s.modules, id)
+	return true
 }
 
 func (s *MemoryStore) GetLesson(id string) (domain.Lesson, bool) {
@@ -758,6 +915,20 @@ func (s *MemoryStore) UpsertLesson(item domain.Lesson) {
 	s.lessons[item.ID] = item
 }
 
+func (s *MemoryStore) DeleteLesson(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return false
+	}
+	if _, ok := s.lessons[id]; !ok {
+		return false
+	}
+	delete(s.lessons, id)
+	return true
+}
+
 func (s *MemoryStore) GetContent(id string) (domain.ContentItem, bool) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -772,6 +943,20 @@ func (s *MemoryStore) UpsertContent(item domain.ContentItem) {
 		item.ID = "content-" + uuid.NewString()[:8]
 	}
 	s.contents[item.ID] = item
+}
+
+func (s *MemoryStore) DeleteContent(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return false
+	}
+	if _, ok := s.contents[id]; !ok {
+		return false
+	}
+	delete(s.contents, id)
+	return true
 }
 
 func (s *MemoryStore) GetProgress(userID string) domain.Progress {
@@ -1020,6 +1205,45 @@ func (s *MemoryStore) ListLiveMessages(roomID string, limit int) []domain.LiveMe
 	result := make([]domain.LiveMessage, limit)
 	copy(result, items[start:])
 	return result
+}
+
+func (s *MemoryStore) RegisterExecutionAttempt(userID string, now time.Time, window time.Duration, maxEvents int) (bool, time.Duration, int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if maxEvents <= 0 {
+		maxEvents = 20
+	}
+	if window <= 0 {
+		window = 60 * time.Second
+	}
+
+	events := s.executionEvents[userID]
+	cutoff := now.Add(-window)
+	pruned := events[:0]
+	for _, ts := range events {
+		if ts.After(cutoff) {
+			pruned = append(pruned, ts)
+		}
+	}
+	events = pruned
+
+	if len(events) >= maxEvents {
+		retryAfter := window - now.Sub(events[0])
+		if retryAfter < 0 {
+			retryAfter = 0
+		}
+		s.executionEvents[userID] = events
+		return false, retryAfter, 0
+	}
+
+	events = append(events, now)
+	s.executionEvents[userID] = events
+	remaining := maxEvents - len(events)
+	if remaining < 0 {
+		remaining = 0
+	}
+	return true, 0, remaining
 }
 
 func (s *MemoryStore) ListPosts(includeHidden bool) []domain.CommunityPost {

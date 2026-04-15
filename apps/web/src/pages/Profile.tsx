@@ -19,6 +19,7 @@ import { Textarea } from "@/components/ui/textarea";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import SkillHexagon from "@/components/profile/SkillHexagon";
+import MonitorHeader from "@/components/layout/MonitorHeader";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import { baseAvatarPresetIDs } from "@/lib/avatarGallery";
 import { clearBillingState, setSelectedBillingPlan } from "@/lib/billing";
@@ -26,7 +27,7 @@ import { CosmeticKind, getCosmeticVisual } from "@/lib/cosmetics";
 import { courseCatalog } from "@/lib/courseCatalog";
 import { toast } from "@/hooks/use-toast";
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 const usernameRegex = /^[a-z0-9._-]{3,40}$/;
 
@@ -34,6 +35,7 @@ type SessionUser = {
   id: string;
   name: string;
   username: string;
+  role?: string;
   university?: string;
   bio?: string;
   links?: string[];
@@ -186,6 +188,7 @@ const Profile = () => {
   }, [shopState]);
 
   const equippedBadges = useMemo(() => shopState?.equipped.badges || [], [shopState?.equipped.badges]);
+  const isStaffProfile = user?.role === "instructor" || user?.role === "admin";
 
   const skillPoints = useMemo(() => {
     const domainXp = progress?.domainXp || {};
@@ -413,7 +416,7 @@ const Profile = () => {
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={user} />
+      {isStaffProfile ? <MonitorHeader user={user} /> : <PlatformHeader user={user} />}
 
       <main className="bn-container py-8 md:py-10">
         <section className="bn-hero-block mb-7 grid gap-8 lg:grid-cols-[1.3fr_1fr]">
@@ -423,7 +426,9 @@ const Profile = () => {
             </p>
             <h1 className="text-3xl font-bold md:text-5xl">Perfil</h1>
             <p className="mt-2 text-sm text-muted-foreground md:text-base">
-              Ajusta tu identidad académica, visual y de membresía en un solo lugar.
+              {isStaffProfile
+                ? "Ajusta tu identidad académica y datos de perfil en un solo lugar."
+                : "Ajusta tu identidad académica, visual y de membresía en un solo lugar."}
             </p>
           </div>
 
@@ -441,23 +446,27 @@ const Profile = () => {
                 <p className="text-sm font-semibold text-foreground">@{usernameDraft || "estudiante"}</p>
                 <p className="text-xs text-muted-foreground">{emailDraft || "correo pendiente"}</p>
                 <p className="text-xs text-muted-foreground">{universityDraft || "Universidad no especificada"}</p>
-                <div className="mt-1 flex flex-wrap gap-1">
-                  {equippedBadges.length > 0
-                    ? equippedBadges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
-                    : <span className="text-[11px] text-muted-foreground">Sin badges</span>}
+                {!isStaffProfile ? (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {equippedBadges.length > 0
+                      ? equippedBadges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
+                      : <span className="text-[11px] text-muted-foreground">Sin badges</span>}
+                  </div>
+                ) : null}
+              </div>
+            </div>
+            {!isStaffProfile ? (
+              <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
+                <div className="rounded-xl bg-background/50 p-2">
+                  <p className="text-muted-foreground">XP Global</p>
+                  <p className="text-lg font-semibold text-foreground">{progress?.globalXp || 0}</p>
+                </div>
+                <div className="rounded-xl bg-background/50 p-2">
+                  <p className="text-muted-foreground">Nivel</p>
+                  <p className="text-lg font-semibold text-foreground">{progress?.level || 1}</p>
                 </div>
               </div>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-xl bg-background/50 p-2">
-                <p className="text-muted-foreground">XP Global</p>
-                <p className="text-lg font-semibold text-foreground">{progress?.globalXp || 0}</p>
-              </div>
-              <div className="rounded-xl bg-background/50 p-2">
-                <p className="text-muted-foreground">Nivel</p>
-                <p className="text-lg font-semibold text-foreground">{progress?.level || 1}</p>
-              </div>
-            </div>
+            ) : null}
           </div>
         </section>
 
@@ -618,102 +627,106 @@ const Profile = () => {
               </form>
             </article>
 
-            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
-              <h2 className="mb-1 text-xl font-bold text-foreground">Membresía</h2>
-              <p className="text-sm text-muted-foreground">
-                {user?.plan === "guided"
-                  ? "Tu cuenta tiene acceso al Plan Guiado."
-                  : "Actualmente estás en Plan Base. Puedes mejorar cuando quieras."}
-              </p>
+            {!isStaffProfile ? (
+              <>
+                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
+                  <h2 className="mb-1 text-xl font-bold text-foreground">Membresía</h2>
+                  <p className="text-sm text-muted-foreground">
+                    {user?.plan === "guided"
+                      ? "Tu cuenta tiene acceso al Plan Guiado."
+                      : "Actualmente estás en Plan Base. Puedes mejorar cuando quieras."}
+                  </p>
 
-              <div className="mt-4 rounded-xl bg-background/55 p-3 text-sm">
-                <p className="text-muted-foreground">Plan actual</p>
-                <p className="text-base font-semibold text-foreground">{user?.plan === "guided" ? "Plan Guiado" : "Plan Base"}</p>
-              </div>
+                  <div className="mt-4 rounded-xl bg-background/55 p-3 text-sm">
+                    <p className="text-muted-foreground">Plan actual</p>
+                    <p className="text-base font-semibold text-foreground">{user?.plan === "guided" ? "Plan Guiado" : "Plan Base"}</p>
+                  </div>
 
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button type="button" onClick={onUpgradeMembership} disabled={user?.plan === "guided"}>
-                  {user?.plan === "guided" ? "Plan guiado activo" : "Mejorar membresía"}
-                </Button>
-
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button type="button" variant="destructive" disabled={updatingMembership || user?.plan !== "guided"}>
-                      {updatingMembership ? "Actualizando..." : "Cancelar membresía"}
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button type="button" onClick={onUpgradeMembership} disabled={user?.plan === "guided"}>
+                      {user?.plan === "guided" ? "Plan guiado activo" : "Mejorar membresía"}
                     </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>¿Cancelar membresía guiada?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        Se cambiará tu plan a Base. Podrás volver a mejorar tu membresía cuando quieras.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Volver</AlertDialogCancel>
-                      <AlertDialogAction onClick={() => void onCancelMembership()}>
-                        Confirmar cancelación
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              </div>
 
-              <div className="mt-6 rounded-xl border border-border/30 bg-background/50 p-3">
-                <p className="mb-2 text-sm font-semibold text-foreground">Badges activas</p>
-                <p className="mb-2 text-xs text-muted-foreground">Las badges se equipan automáticamente al desbloquearse.</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {equippedBadges.length > 0
-                    ? equippedBadges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
-                    : <span className="text-xs text-muted-foreground">Sin badges desbloqueadas aún.</span>}
-                </div>
-                <Button asChild size="sm" variant="secondary" className="mt-3">
-                  <Link to="/shop">Abrir tienda XP</Link>
-                </Button>
-              </div>
-            </article>
+                    <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button type="button" variant="destructive" disabled={updatingMembership || user?.plan !== "guided"}>
+                          {updatingMembership ? "Actualizando..." : "Cancelar membresía"}
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>¿Cancelar membresía guiada?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Se cambiará tu plan a Base. Podrás volver a mejorar tu membresía cuando quieras.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Volver</AlertDialogCancel>
+                          <AlertDialogAction onClick={() => void onCancelMembership()}>
+                            Confirmar cancelación
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
 
-            <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 lg:col-span-12">
-              <article className="rounded-2xl bg-background/40 p-4">
-                <p className="text-xs text-muted-foreground">XP Global</p>
-                <p className="text-2xl font-semibold text-foreground">{progress?.globalXp || 0}</p>
-              </article>
-              <article className="rounded-2xl bg-background/40 p-4">
-                <p className="text-xs text-muted-foreground">Nivel</p>
-                <p className="text-2xl font-semibold text-foreground">{progress?.level || 1}</p>
-              </article>
-              <article className="rounded-2xl bg-background/40 p-4">
-                <p className="text-xs text-muted-foreground">Racha</p>
-                <p className="text-2xl font-semibold text-foreground">{progress?.streak || 0} días</p>
-              </article>
-              <article className="rounded-2xl bg-background/40 p-4">
-                <p className="text-xs text-muted-foreground">Logros</p>
-                <p className="text-2xl font-semibold text-foreground">{progress?.achievements?.length || 0}</p>
-              </article>
-            </section>
+                  <div className="mt-6 rounded-xl border border-border/30 bg-background/50 p-3">
+                    <p className="mb-2 text-sm font-semibold text-foreground">Badges activas</p>
+                    <p className="mb-2 text-xs text-muted-foreground">Las badges se equipan automáticamente al desbloquearse.</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {equippedBadges.length > 0
+                        ? equippedBadges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
+                        : <span className="text-xs text-muted-foreground">Sin badges desbloqueadas aún.</span>}
+                    </div>
+                    <Button asChild size="sm" variant="secondary" className="mt-3">
+                      <Link to="/shop">Abrir tienda XP</Link>
+                    </Button>
+                  </div>
+                </article>
 
-            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
-              <h2 className="mb-1 text-xl font-bold text-foreground">Árbol de habilidades</h2>
-              <p className="mb-4 text-sm text-muted-foreground">Hexágono de evolución técnica por dominio y consistencia.</p>
-              <SkillHexagon points={skillPoints} />
-            </article>
+                <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 lg:col-span-12">
+                  <article className="rounded-2xl bg-background/40 p-4">
+                    <p className="text-xs text-muted-foreground">XP Global</p>
+                    <p className="text-2xl font-semibold text-foreground">{progress?.globalXp || 0}</p>
+                  </article>
+                  <article className="rounded-2xl bg-background/40 p-4">
+                    <p className="text-xs text-muted-foreground">Nivel</p>
+                    <p className="text-2xl font-semibold text-foreground">{progress?.level || 1}</p>
+                  </article>
+                  <article className="rounded-2xl bg-background/40 p-4">
+                    <p className="text-xs text-muted-foreground">Racha</p>
+                    <p className="text-2xl font-semibold text-foreground">{progress?.streak || 0} días</p>
+                  </article>
+                  <article className="rounded-2xl bg-background/40 p-4">
+                    <p className="text-xs text-muted-foreground">Logros</p>
+                    <p className="text-2xl font-semibold text-foreground">{progress?.achievements?.length || 0}</p>
+                  </article>
+                </section>
 
-            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
-              <h2 className="mb-1 text-xl font-bold text-foreground">Cursos inscritos actuales</h2>
-              <p className="mb-4 text-sm text-muted-foreground">Rutas activas con avance reciente.</p>
-              {enrolledCourses.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No tienes cursos activos en este momento.</p>
-              ) : (
-                <div className="space-y-2">
-                  {enrolledCourses.map((item) => (
-                    <article key={item.courseId} className="rounded-xl bg-background/50 p-3">
-                      <p className="text-sm font-medium text-foreground">{item.title}</p>
-                      <p className="text-xs text-muted-foreground">Último avance: {new Date(item.updatedAt).toLocaleString("es-CO")}</p>
-                    </article>
-                  ))}
-                </div>
-              )}
-            </article>
+                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
+                  <h2 className="mb-1 text-xl font-bold text-foreground">Árbol de habilidades</h2>
+                  <p className="mb-4 text-sm text-muted-foreground">Hexágono de evolución técnica por dominio y consistencia.</p>
+                  <SkillHexagon points={skillPoints} />
+                </article>
+
+                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
+                  <h2 className="mb-1 text-xl font-bold text-foreground">Cursos inscritos actuales</h2>
+                  <p className="mb-4 text-sm text-muted-foreground">Rutas activas con avance reciente.</p>
+                  {enrolledCourses.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No tienes cursos activos en este momento.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {enrolledCourses.map((item) => (
+                        <article key={item.courseId} className="rounded-xl bg-background/50 p-3">
+                          <p className="text-sm font-medium text-foreground">{item.title}</p>
+                          <p className="text-xs text-muted-foreground">Último avance: {new Date(item.updatedAt).toLocaleString("es-CO")}</p>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </article>
+              </>
+            ) : null}
           </section>
         )}
       </main>

@@ -7,7 +7,7 @@ type SessionUser = {
   role?: string;
 };
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 const reportDeniedAccess = async (reason: string) => {
   try {
@@ -41,7 +41,7 @@ const MonitorDashboard = () => {
         });
 
         if (!response.ok) {
-          navigate("/monitor/login", { replace: true });
+          navigate("/login", { replace: true });
           return;
         }
 
@@ -50,13 +50,13 @@ const MonitorDashboard = () => {
 
         if (!isMonitor) {
           await reportDeniedAccess(`learner_blocked:${payload.role || "unknown"}`);
-          navigate("/login", { replace: true });
+          navigate("/dashboard", { replace: true });
           return;
         }
 
         setAllowed(true);
       } catch {
-        navigate("/monitor/login", { replace: true });
+        navigate("/login", { replace: true });
       } finally {
         setLoading(false);
       }

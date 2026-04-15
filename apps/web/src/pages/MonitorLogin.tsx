@@ -12,7 +12,7 @@ type LoginPayload = {
   };
 };
 
-const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
 const MonitorLogin = () => {
   const navigate = useNavigate();
@@ -98,7 +98,10 @@ const MonitorLogin = () => {
               BAJO<span className="text-primary">NIVEL</span>
             </span>
           </Link>
-          <Link to="/login" className="text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground">
+          <Link
+            to="/login"
+            className="text-xs font-semibold text-muted-foreground/80 transition-colors hover:text-foreground/90"
+          >
             Estudiantes
           </Link>
         </div>
@@ -107,7 +110,7 @@ const MonitorLogin = () => {
       <main className="container mx-auto flex h-[calc(100vh-4rem)] items-center justify-center px-4 py-4 md:px-8">
         <div className="w-full max-w-md rounded-xl border border-border/60 bg-card/40 p-6 shadow-xl shadow-primary/5">
           <div className="mb-6">
-            <h1 className="text-2xl font-bold text-foreground">Bienvenido de nuevo, monitor</h1>
+            <h1 className="text-2xl font-bold text-foreground">¡Bienvenido de vuelta!</h1>
           </div>
 
           <form className="space-y-4" onSubmit={onSubmit} noValidate>

@@ -140,8 +140,10 @@ describe("Dashboard e2e role flows", () => {
         return apiResponse([
           {
             id: "proposal-1",
+            operation: "update",
+            entityId: "content-so-fairness",
             target: "content",
-            title: "Propuesta Contenido: Lab fairness",
+            title: "Solicitud LMS Editar Contenido: Lab fairness",
             summary: "Agregar ejercicios sobre fairness.",
             status: "pending",
             updatedAt: "2026-04-12T12:00:00Z",
@@ -164,7 +166,7 @@ describe("Dashboard e2e role flows", () => {
 
     await screen.findByText("Cola de revision");
     expect(screen.getByText("Accesos del monitor")).toBeInTheDocument();
-    expect(screen.getByText("Flujo de propuestas academicas")).toBeInTheDocument();
+    expect(screen.getByText("Solicitudes LMS de contenido")).toBeInTheDocument();
     expect(screen.queryByText("Top rankings")).not.toBeInTheDocument();
     expect(screen.queryByText("Gastar XP en tienda")).not.toBeInTheDocument();
 
@@ -174,10 +176,13 @@ describe("Dashboard e2e role flows", () => {
     fireEvent.change(screen.getByPlaceholderText("Titulo de la propuesta"), {
       target: { value: "Lab fairness scheduler" },
     });
-    fireEvent.change(screen.getByPlaceholderText("Resume objetivo, alcance y criterio de evaluacion."), {
+    fireEvent.change(screen.getByPlaceholderText("IDs monitor separados por coma (ej: u-instructor,monitor.comp)"), {
+      target: { value: "u-instructor,monitor-ops" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Resume objetivo, alcance y criterio de aprobacion para la solicitud LMS."), {
       target: { value: "Propuesta para laboratorio de fairness con casos comparativos." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Enviar propuesta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar solicitud LMS" }));
 
     await waitFor(() => {
       expect(calledUrls.some((url) => url.includes("/instructor/proposals"))).toBe(true);
