@@ -29,6 +29,7 @@ type MemoryStore struct {
 	contentCatalog            []byte
 	contentCatalogVersions    []domain.ContentCatalogVersion
 	nextContentCatalogVersion int
+	publishedContentCatalogVersion int
 	progress                  map[string]domain.Progress
 	courseProgress            map[string]domain.CourseProgress
 	posts                     map[string]domain.CommunityPost
@@ -78,6 +79,7 @@ func NewMemoryStore() *MemoryStore {
 		contentCatalog:            nil,
 		contentCatalogVersions:    []domain.ContentCatalogVersion{},
 		nextContentCatalogVersion: 1,
+		publishedContentCatalogVersion: 0,
 		progress:                  make(map[string]domain.Progress),
 		courseProgress:            make(map[string]domain.CourseProgress),
 		posts:                     make(map[string]domain.CommunityPost),
@@ -1057,6 +1059,38 @@ func (s *MemoryStore) GetContentCatalogVersion(version int) (domain.ContentCatal
 		}
 	}
 	return domain.ContentCatalogVersion{}, false
+}
+
+func (s *MemoryStore) SetPublishedContentCatalogVersion(version int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	exists := false
+	for _, item := range s.contentCatalogVersions {
+		if item.Version == version {
+			exists = true
+			break
+		}
+	}
+	if !exists {
+		return false
+	}
+
+	s.publishedContentCatalogVersion = version
+	if err := s.persistContentCatalogState(); err != nil {
+		logPersistenceError("set_published_content_catalog_version", err)
+	}
+
+	return true
+}
+
+func (s *MemoryStore) GetContentCatalogState() domain.ContentCatalogState {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return domain.ContentCatalogState{
+		LatestVersion:    s.nextContentCatalogVersion - 1,
+		PublishedVersion: s.publishedContentCatalogVersion,
+	}
 }
 
 func (s *MemoryStore) GetProgress(userID string) domain.Progress {

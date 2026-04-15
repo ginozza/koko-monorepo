@@ -297,6 +297,15 @@ ALTER TABLE lms_content_catalog_versions ADD COLUMN IF NOT EXISTS created_at TIM
 
 CREATE INDEX IF NOT EXISTS idx_lms_content_catalog_versions_created_at
 ON lms_content_catalog_versions(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS lms_content_catalog_state (
+	id TEXT PRIMARY KEY,
+	published_version INT NOT NULL DEFAULT 0,
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE lms_content_catalog_state ADD COLUMN IF NOT EXISTS published_version INT NOT NULL DEFAULT 0;
+ALTER TABLE lms_content_catalog_state ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 `)
 	return err
 }
@@ -315,6 +324,9 @@ func (s *MemoryStore) hydrateOrSeedPersistence() error {
 	}
 
 	if err := s.loadContentCatalogLocked(); err != nil {
+		return err
+	}
+	if err := s.loadContentCatalogStateLocked(); err != nil {
 		return err
 	}
 	if err := s.loadContentCatalogVersionsLocked(); err != nil {
@@ -652,6 +664,24 @@ LIMIT 200
 	return nil
 }
 
+func (s *MemoryStore) loadContentCatalogStateLocked() error {
+	if s.db == nil {
+		return nil
+	}
+
+	var publishedVersion int
+	if err := s.db.QueryRow(`SELECT published_version FROM lms_content_catalog_state WHERE id = 'default'`).Scan(&publishedVersion); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			s.publishedContentCatalogVersion = 0
+			return nil
+		}
+		return err
+	}
+
+	s.publishedContentCatalogVersion = publishedVersion
+	return nil
+}
+
 func (s *MemoryStore) persistCommunitySnapshotLocked() error {
 	for _, post := range s.posts {
 		if err := persistPostWithDB(s.db, post); err != nil {
@@ -918,6 +948,14 @@ func (s *MemoryStore) persistContentCatalogVersion(item domain.ContentCatalogVer
 	return nil
 }
 
+func (s *MemoryStore) persistContentCatalogState() error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	return persistContentCatalogStateWithDB(db, s.publishedContentCatalogVersion)
+}
+
 func (s *MemoryStore) persistUser(user domain.User) error {
 	db := s.db
 	if db == nil {
@@ -1162,6 +1200,17 @@ RETURNING version
 `, item.ActorID, string(item.Payload), item.CreatedAt).Scan(&version)
 
 	return version, err
+}
+
+func persistContentCatalogStateWithDB(db *sql.DB, publishedVersion int) error {
+	_, err := db.Exec(`
+INSERT INTO lms_content_catalog_state (id, published_version, updated_at)
+VALUES ('default', $1, NOW())
+ON CONFLICT (id) DO UPDATE SET
+	published_version = EXCLUDED.published_version,
+	updated_at = EXCLUDED.updated_at
+`, publishedVersion)
+	return err
 }
 
 func decodeJSONStringArray(raw []byte) []string {

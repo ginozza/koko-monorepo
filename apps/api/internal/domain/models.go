@@ -362,3 +362,8 @@ type ContentCatalogVersion struct {
 	CreatedAt time.Time       `json:"createdAt"`
 	Payload   json.RawMessage `json:"payload,omitempty"`
 }
+
+type ContentCatalogState struct {
+	LatestVersion    int `json:"latestVersion"`
+	PublishedVersion int `json:"publishedVersion"`
+}

@@ -1175,6 +1175,52 @@ func (h *Handler) AdminListContentCatalogVersions(w http.ResponseWriter, r *http
 	writeJSON(w, http.StatusOK, h.service.ListContentCatalogVersions(limit))
 }
 
+func (h *Handler) AdminGetContentCatalogState(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.service.GetContentCatalogState())
+}
+
+func (h *Handler) AdminPublishContentCatalogVersion(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	var req struct {
+		Version int `json:"version"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	if err := h.service.PublishContentCatalogVersion(user.ID, req.Version); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *Handler) AdminRollbackContentCatalogVersion(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	var req struct {
+		Version int `json:"version"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	if err := h.service.RollbackContentCatalogVersion(user.ID, req.Version); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
 func (h *Handler) AdminCompareContentCatalogVersions(w http.ResponseWriter, r *http.Request) {
 	baseVersion, err := strconv.Atoi(strings.TrimSpace(r.URL.Query().Get("base")))
 	if err != nil || baseVersion <= 0 {

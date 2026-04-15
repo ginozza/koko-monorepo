@@ -134,6 +134,11 @@ type CatalogVersion = {
   createdAt: string;
 };
 
+type CatalogState = {
+  latestVersion: number;
+  publishedVersion: number;
+};
+
 type CatalogComparison = {
   baseVersion: number;
   targetVersion: number;
@@ -246,6 +251,7 @@ const AdminDashboard = () => {
   const [reportHistory, setReportHistory] = useState<ReportHistoryItem[]>([]);
   const [proposals, setProposals] = useState<ContentProposal[]>([]);
   const [catalogVersions, setCatalogVersions] = useState<CatalogVersion[]>([]);
+  const [catalogState, setCatalogState] = useState<CatalogState | null>(null);
   const [monitors, setMonitors] = useState<AdminUser[]>([]);
   const [monitorMetrics, setMonitorMetrics] = useState<MonitorPerformance[]>([]);
   const [authRateLimit, setAuthRateLimit] = useState<AuthRateLimitConfig>({
@@ -277,6 +283,8 @@ const AdminDashboard = () => {
   const [proposalError, setProposalError] = useState("");
   const [catalogDiffError, setCatalogDiffError] = useState("");
   const [catalogDiffLoading, setCatalogDiffLoading] = useState(false);
+  const [catalogActionLoading, setCatalogActionLoading] = useState(false);
+  const [catalogActionFeedback, setCatalogActionFeedback] = useState("");
   const [catalogComparison, setCatalogComparison] = useState<CatalogComparison | null>(null);
   const [selectedBaseVersion, setSelectedBaseVersion] = useState<number | null>(null);
   const [selectedTargetVersion, setSelectedTargetVersion] = useState<number | null>(null);
@@ -297,6 +305,7 @@ const AdminDashboard = () => {
         historyResponse,
         proposalsResponse,
         catalogVersionsResponse,
+        catalogStateResponse,
         rateLimitResponse,
       ] = await Promise.all([
         fetch(`${API_URL}/admin/metrics`, { method: "GET", credentials: "include" }),
@@ -309,6 +318,7 @@ const AdminDashboard = () => {
         fetch(`${API_URL}/instructor/reports/history?status=all&days=30&page=1&pageSize=8`, { method: "GET", credentials: "include" }),
         fetch(`${API_URL}/admin/proposals?status=all`, { method: "GET", credentials: "include" }),
         fetch(`${API_URL}/admin/content/catalog/versions?limit=30`, { method: "GET", credentials: "include" }),
+        fetch(`${API_URL}/admin/content/catalog/state`, { method: "GET", credentials: "include" }),
         fetch(`${API_URL}/admin/rate-limit/auth`, { method: "GET", credentials: "include" }),
       ]);
 
@@ -341,6 +351,9 @@ const AdminDashboard = () => {
       }
       if (catalogVersionsResponse.ok) {
         setCatalogVersions(((await catalogVersionsResponse.json()) as CatalogVersion[]) || []);
+      }
+      if (catalogStateResponse.ok) {
+        setCatalogState((await catalogStateResponse.json()) as CatalogState);
       }
       if (rateLimitResponse.ok) {
         setAuthRateLimit((await rateLimitResponse.json()) as AuthRateLimitConfig);
@@ -392,6 +405,47 @@ const AdminDashboard = () => {
       setCatalogDiffLoading(false);
     }
   }, [selectedBaseVersion, selectedTargetVersion]);
+
+  const applyCatalogVersionAction = useCallback(async (endpoint: "publish" | "rollback", version: number, successMessage: string) => {
+    setCatalogDiffError("");
+    setCatalogActionFeedback("");
+    setCatalogActionLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/admin/content/catalog/${endpoint}`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ version }),
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: string };
+        setCatalogDiffError(payload.error || "No fue posible actualizar el estado publicado del catalogo.");
+        return;
+      }
+
+      setCatalogActionFeedback(successMessage);
+      await refreshAdminData();
+    } finally {
+      setCatalogActionLoading(false);
+    }
+  }, [refreshAdminData]);
+
+  const onPublishTargetVersion = async () => {
+    if (!selectedTargetVersion) {
+      setCatalogDiffError("Selecciona una version objetivo para publicar.");
+      return;
+    }
+    await applyCatalogVersionAction("publish", selectedTargetVersion, `Version v${selectedTargetVersion} publicada correctamente.`);
+  };
+
+  const onRollbackBaseVersion = async () => {
+    if (!selectedBaseVersion) {
+      setCatalogDiffError("Selecciona una version base para ejecutar rollback.");
+      return;
+    }
+    await applyCatalogVersionAction("rollback", selectedBaseVersion, `Rollback aplicado hacia v${selectedBaseVersion}.`);
+  };
 
   useEffect(() => {
     setMonitorHoursByID((current) => {
@@ -966,6 +1020,40 @@ const AdminDashboard = () => {
                 <Database className="h-5 w-5 text-primary" /> Versionado del catalogo LMS
               </h2>
               {catalogDiffError ? <p className="mb-3 text-sm text-destructive">{catalogDiffError}</p> : null}
+              {catalogActionFeedback ? <p className="mb-3 text-sm text-emerald-300">{catalogActionFeedback}</p> : null}
+
+              <div className="mb-3 grid gap-2 rounded-xl border border-border/25 bg-background/45 p-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <p className="uppercase tracking-[0.12em] text-muted-foreground">Version mas reciente</p>
+                  <p className="mt-1 text-base font-semibold text-foreground">v{catalogState?.latestVersion || 0}</p>
+                </div>
+                <div>
+                  <p className="uppercase tracking-[0.12em] text-muted-foreground">Version publicada</p>
+                  <p className="mt-1 text-base font-semibold text-foreground">v{catalogState?.publishedVersion || 0}</p>
+                </div>
+                <div className="sm:col-span-2 lg:col-span-2">
+                  <p className="uppercase tracking-[0.12em] text-muted-foreground">Acciones de release</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => void onPublishTargetVersion()}
+                      disabled={catalogActionLoading || !selectedTargetVersion}
+                    >
+                      {catalogActionLoading ? "Procesando..." : `Publicar v${selectedTargetVersion || ""}`}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void onRollbackBaseVersion()}
+                      disabled={catalogActionLoading || !selectedBaseVersion}
+                    >
+                      {catalogActionLoading ? "Procesando..." : `Rollback a v${selectedBaseVersion || ""}`}
+                    </Button>
+                  </div>
+                </div>
+              </div>
 
               <div className="grid gap-3 md:grid-cols-3">
                 <div>

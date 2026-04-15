@@ -2427,6 +2427,37 @@ func (s *PlatformService) ListContentCatalogVersions(limit int) []domain.Content
 	return s.repo.ListContentCatalogVersions(limit)
 }
 
+func (s *PlatformService) GetContentCatalogState() domain.ContentCatalogState {
+	return s.repo.GetContentCatalogState()
+}
+
+func (s *PlatformService) PublishContentCatalogVersion(actorID string, version int) error {
+	if version <= 0 {
+		return errors.New("invalid version")
+	}
+	if ok := s.repo.SetPublishedContentCatalogVersion(version); !ok {
+		return errors.New("version not found")
+	}
+	s.audit(actorID, "publish_content_catalog_version", "lms_catalog", fmt.Sprintf("v%d", version))
+	return nil
+}
+
+func (s *PlatformService) RollbackContentCatalogVersion(actorID string, version int) error {
+	if version <= 0 {
+		return errors.New("invalid version")
+	}
+	item, ok := s.repo.GetContentCatalogVersion(version)
+	if !ok {
+		return errors.New("version not found")
+	}
+	s.repo.ReplaceContentCatalog(item.Payload)
+	if ok := s.repo.SetPublishedContentCatalogVersion(version); !ok {
+		return errors.New("version not found")
+	}
+	s.audit(actorID, "rollback_content_catalog_version", "lms_catalog", fmt.Sprintf("v%d", version))
+	return nil
+}
+
 func (s *PlatformService) CompareContentCatalogVersions(baseVersion, targetVersion int) (ContentCatalogComparison, error) {
 	if baseVersion <= 0 || targetVersion <= 0 {
 		return ContentCatalogComparison{}, errors.New("invalid version")
