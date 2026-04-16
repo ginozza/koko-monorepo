@@ -1386,8 +1386,8 @@ func TestAdminMonitorManagementAndMetrics(t *testing.T) {
 	if err := json.NewDecoder(updateResp.Body).Decode(&updated); err != nil {
 		t.Fatalf("failed decoding update monitor response: %v", err)
 	}
-	if updated.Plan != domain.PlanBase {
-		t.Fatalf("expected updated plan base, got %q", updated.Plan)
+	if updated.Plan != "" {
+		t.Fatalf("expected empty plan for monitor, got %q", updated.Plan)
 	}
 	if updated.HoursTaught != 22 {
 		t.Fatalf("expected updated taught hours 22, got %.2f", updated.HoursTaught)
@@ -1423,6 +1423,128 @@ func TestAdminMonitorManagementAndMetrics(t *testing.T) {
 
 	if !found {
 		t.Fatalf("expected created monitor in monitor metrics response")
+	}
+
+	deleteResp := performRequest(
+		fx.router,
+		http.MethodDelete,
+		"/admin/monitors/"+created.ID,
+		adminAuth,
+		nil,
+	)
+	if deleteResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 deleting monitor account, got %d", deleteResp.Code)
+	}
+
+	listResp := performRequest(fx.router, http.MethodGet, "/admin/monitors", adminAuth, nil)
+	if listResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 listing monitors after delete, got %d", listResp.Code)
+	}
+
+	var afterDelete []domain.User
+	if err := json.NewDecoder(listResp.Body).Decode(&afterDelete); err != nil {
+		t.Fatalf("failed decoding monitors after delete: %v", err)
+	}
+	for _, item := range afterDelete {
+		if item.ID == created.ID {
+			t.Fatalf("expected monitor %s to be deleted", created.ID)
+		}
+	}
+}
+
+func TestAdminCanDeactivateAndReactivateLearner(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+
+	usersResp := performRequest(fx.router, http.MethodGet, "/admin/users", adminAuth, nil)
+	if usersResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 listing users, got %d", usersResp.Code)
+	}
+
+	var users []domain.User
+	if err := json.NewDecoder(usersResp.Body).Decode(&users); err != nil {
+		t.Fatalf("failed decoding users response: %v", err)
+	}
+
+	learnerID := ""
+	for _, user := range users {
+		if user.Role == domain.RoleUser {
+			learnerID = user.ID
+			break
+		}
+	}
+	if learnerID == "" {
+		t.Fatalf("expected at least one learner account in seed data")
+	}
+
+	deactivateResp := performRequest(
+		fx.router,
+		http.MethodPatch,
+		"/admin/users/"+learnerID+"/status",
+		adminAuth,
+		[]byte(`{"isActive":false}`),
+	)
+	if deactivateResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 deactivating learner, got %d", deactivateResp.Code)
+	}
+
+	if _, _, err := fx.service.Login("user@bajonivel.dev", "user123"); err == nil {
+		t.Fatalf("expected deactivated learner login to fail")
+	}
+
+	reactivateResp := performRequest(
+		fx.router,
+		http.MethodPatch,
+		"/admin/users/"+learnerID+"/status",
+		adminAuth,
+		[]byte(`{"isActive":true}`),
+	)
+	if reactivateResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 reactivating learner, got %d", reactivateResp.Code)
+	}
+
+	if _, _, err := fx.service.Login("user@bajonivel.dev", "user123"); err != nil {
+		t.Fatalf("expected learner login to work after reactivation, got %v", err)
+	}
+}
+
+func TestAdminCanHardDeleteNonAdminButNotAdmin(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+
+	usersResp := performRequest(fx.router, http.MethodGet, "/admin/users", adminAuth, nil)
+	if usersResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 listing users, got %d", usersResp.Code)
+	}
+
+	var users []domain.User
+	if err := json.NewDecoder(usersResp.Body).Decode(&users); err != nil {
+		t.Fatalf("failed decoding users response: %v", err)
+	}
+
+	learnerID := ""
+	for _, user := range users {
+		if user.Role == domain.RoleUser {
+			learnerID = user.ID
+			break
+		}
+	}
+	if learnerID == "" {
+		t.Fatalf("expected at least one learner account in seed data")
+	}
+
+	deleteLearnerResp := performRequest(fx.router, http.MethodDelete, "/admin/users/"+learnerID, adminAuth, nil)
+	if deleteLearnerResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 deleting learner permanently, got %d", deleteLearnerResp.Code)
+	}
+
+	if _, _, err := fx.service.Login("user@bajonivel.dev", "user123"); err == nil {
+		t.Fatalf("expected deleted learner login to fail")
+	}
+
+	deleteAdminResp := performRequest(fx.router, http.MethodDelete, "/admin/users/u-admin", adminAuth, nil)
+	if deleteAdminResp.Code != http.StatusConflict {
+		t.Fatalf("expected 409 when attempting to delete admin account, got %d", deleteAdminResp.Code)
 	}
 }
 

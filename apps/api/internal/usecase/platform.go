@@ -296,6 +296,9 @@ func (s *PlatformService) Login(email, password string) (string, domain.User, er
 	if !ok {
 		return "", domain.User{}, errors.New("invalid credentials")
 	}
+	if !user.IsActive {
+		return "", domain.User{}, errors.New("account disabled")
+	}
 
 	user = s.ensureUsername(user)
 
@@ -339,6 +342,7 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 		Password:       string(hashed),
 		Role:           domain.RoleUser,
 		Plan:           domain.PlanBase, // Usuarios normales siempre tienen plan base
+		IsActive:       true,
 		GlobalXP:       0,
 		DomainXP:       map[string]int{},
 		Level:          1,
@@ -400,6 +404,7 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 			AvatarPreset:   randomAvatarPreset(),
 			Role:           domain.RoleUser,
 			Plan:           domain.PlanBase, // Usuarios nuevos OAuth siempre tienen plan base
+			IsActive:       true,
 			GlobalXP:       0,
 			DomainXP:       map[string]int{},
 			Level:          1,
@@ -417,6 +422,9 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 		s.audit(user.ID, "oauth_signup_google", "user", user.ID)
 		created = true
 	} else {
+		if !user.IsActive {
+			return "", domain.User{}, false, errors.New("account disabled")
+		}
 		if strings.TrimSpace(user.Username) == "" {
 			resolvedUsername, resolveErr := s.resolveAvailableUsername("", email)
 			if resolveErr != nil {
@@ -543,6 +551,9 @@ func (s *PlatformService) ParseToken(tokenString string) (domain.User, error) {
 	if !exists {
 		return domain.User{}, errors.New("user not found")
 	}
+	if !user.IsActive {
+		return domain.User{}, errors.New("user inactive")
+	}
 
 	user = s.ensureUsername(user)
 
@@ -636,6 +647,9 @@ func (s *PlatformService) GetPublicProfileByUsername(usernameRaw string) (domain
 	if !ok {
 		return domain.PublicProfile{}, false
 	}
+	if !user.IsActive {
+		return domain.PublicProfile{}, false
+	}
 
 	return s.mapPublicProfile(user), true
 }
@@ -643,6 +657,9 @@ func (s *PlatformService) GetPublicProfileByUsername(usernameRaw string) (domain
 func (s *PlatformService) GetPublicProfileByID(userID string) (domain.PublicProfile, bool) {
 	user, ok := s.repo.GetUser(strings.TrimSpace(userID))
 	if !ok {
+		return domain.PublicProfile{}, false
+	}
+	if !user.IsActive {
 		return domain.PublicProfile{}, false
 	}
 
@@ -2071,6 +2088,9 @@ func (s *PlatformService) ListMonitorAccounts() []domain.User {
 		if user.Role != domain.RoleInstructor {
 			continue
 		}
+		if !user.IsActive {
+			continue
+		}
 		user = s.ensureUsername(user)
 		result = append(result, sanitizeUser(user))
 	}
@@ -2149,6 +2169,7 @@ func (s *PlatformService) CreateMonitorAccount(actorID string, req AdminCreateMo
 		Password:         string(hashed),
 		Role:             domain.RoleInstructor,
 		Plan:             "",
+		IsActive:         true,
 		MonitorCourseIDs: normalizeMonitorCourseIDs(req.CourseIDs),
 		HoursTaught:      req.HoursTaught,
 		GlobalXP:         0,
@@ -2277,6 +2298,118 @@ func (s *PlatformService) UpdateMonitorAccount(actorID, monitorID string, req Ad
 	s.audit(actorID, "update_monitor_account", "user", monitor.ID)
 
 	return sanitizeUser(monitor), nil
+}
+
+func (s *PlatformService) DeleteMonitorAccount(actorID, monitorID string) error {
+	actorID = strings.TrimSpace(actorID)
+	if actorID == "" {
+		return errors.New("user not found")
+	}
+	if _, ok := s.repo.GetUser(actorID); !ok {
+		return errors.New("user not found")
+	}
+
+	monitorID = strings.TrimSpace(monitorID)
+	if monitorID == "" {
+		return errors.New("monitor not found")
+	}
+	if monitorID == actorID {
+		return errors.New("cannot delete your own account")
+	}
+
+	monitor, ok := s.repo.GetUser(monitorID)
+	if !ok {
+		return errors.New("monitor not found")
+	}
+	if monitor.Role != domain.RoleInstructor {
+		return errors.New("user is not a monitor")
+	}
+
+	if _, updated := s.repo.SetUserActive(monitorID, false); !updated {
+		return errors.New("monitor not found")
+	}
+
+	s.audit(actorID, "deactivate_monitor_account", "user", monitorID)
+	return nil
+}
+
+func (s *PlatformService) SetUserAccountActive(actorID, targetUserID string, isActive bool) (domain.User, error) {
+	actorID = strings.TrimSpace(actorID)
+	if actorID == "" {
+		return domain.User{}, errors.New("user not found")
+	}
+	actor, ok := s.repo.GetUser(actorID)
+	if !ok {
+		return domain.User{}, errors.New("user not found")
+	}
+	if actor.Role != domain.RoleAdmin {
+		return domain.User{}, errors.New("insufficient role")
+	}
+
+	targetUserID = strings.TrimSpace(targetUserID)
+	if targetUserID == "" {
+		return domain.User{}, errors.New("target user not found")
+	}
+	target, ok := s.repo.GetUser(targetUserID)
+	if !ok {
+		return domain.User{}, errors.New("target user not found")
+	}
+	if target.ID == actorID {
+		return domain.User{}, errors.New("cannot modify your own account status")
+	}
+	if target.Role == domain.RoleAdmin {
+		return domain.User{}, errors.New("cannot modify admin account status")
+	}
+
+	updated, saved := s.repo.SetUserActive(targetUserID, isActive)
+	if !saved {
+		return domain.User{}, errors.New("target user not found")
+	}
+
+	if isActive {
+		s.audit(actorID, "activate_user_account", "user", targetUserID)
+	} else {
+		s.audit(actorID, "deactivate_user_account", "user", targetUserID)
+	}
+
+	updated = s.ensureUsername(updated)
+	return sanitizeUser(updated), nil
+}
+
+func (s *PlatformService) PermanentlyDeleteUserAccount(actorID, targetUserID string) error {
+	actorID = strings.TrimSpace(actorID)
+	if actorID == "" {
+		return errors.New("user not found")
+	}
+	actor, ok := s.repo.GetUser(actorID)
+	if !ok {
+		return errors.New("user not found")
+	}
+	if actor.Role != domain.RoleAdmin {
+		return errors.New("insufficient role")
+	}
+
+	targetUserID = strings.TrimSpace(targetUserID)
+	if targetUserID == "" {
+		return errors.New("target user not found")
+	}
+	target, ok := s.repo.GetUser(targetUserID)
+	if !ok {
+		return errors.New("target user not found")
+	}
+	if target.ID == actorID {
+		return errors.New("cannot delete your own account")
+	}
+	if target.Role == domain.RoleAdmin {
+		return errors.New("cannot delete admin account")
+	}
+
+	if deleted := s.repo.HardDeleteUser(targetUserID); !deleted {
+		return errors.New("target user not found")
+	}
+
+	s.audit(actorID, "hard_delete_user_account", "user", targetUserID)
+	return nil
 }
 
 func (s *PlatformService) ListMonitorPerformance() []MonitorPerformance {

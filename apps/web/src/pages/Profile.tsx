@@ -26,7 +26,7 @@ import { clearBillingState, setSelectedBillingPlan } from "@/lib/billing";
 import { CosmeticKind, getCosmeticVisual } from "@/lib/cosmetics";
 import { toast } from "@/hooks/use-toast";
 
-const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
+const API_URL = "/api";
 
 const usernameRegex = /^[a-z0-9._-]{3,40}$/;
 

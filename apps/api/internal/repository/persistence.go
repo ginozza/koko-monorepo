@@ -79,6 +79,7 @@ CREATE TABLE IF NOT EXISTS users (
 	password_hash TEXT NOT NULL,
 	role TEXT NOT NULL,
 	plan TEXT NOT NULL,
+	is_active BOOLEAN NOT NULL DEFAULT TRUE,
 	monitor_course_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
 	hours_taught DOUBLE PRECISION NOT NULL DEFAULT 0,
 	global_xp INT NOT NULL DEFAULT 0,
@@ -104,6 +105,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS links TEXT[] NOT NULL DEFAULT '{}'::t
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_preset INT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS plan TEXT DEFAULT ''; -- Admins/instructores sin plan (NULL/vacío)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS monitor_course_ids TEXT[] NOT NULL DEFAULT '{}'::text[];
 ALTER TABLE users ADD COLUMN IF NOT EXISTS hours_taught DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS global_xp INT NOT NULL DEFAULT 0;
@@ -404,6 +406,7 @@ SELECT
 	password_hash,
 	role,
 	plan,
+	is_active,
 	COALESCE(array_to_json(monitor_course_ids), '[]'::json),
 	hours_taught,
 	global_xp,
@@ -446,6 +449,7 @@ FROM users
 				&item.Password,
 				&roleRaw,
 				&planRaw,
+				&item.IsActive,
 				&rawMonitorCourseIDs,
 				&item.HoursTaught,
 				&item.GlobalXP,
@@ -838,18 +842,16 @@ func (s *MemoryStore) persistUsersSnapshotLocked() error {
 
 func (s *MemoryStore) ensureBootstrapUsersWithCredentialsLocked() error {
 	adminEmail, adminPassword := seedCredential("SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD", "u-admin@seed.local")
-	instructorEmail, instructorPassword := seedCredential("SEED_INSTRUCTOR_EMAIL", "SEED_INSTRUCTOR_PASSWORD", "u-instructor@seed.local")
 	baseEmail, basePassword := seedCredential("SEED_BASE_EMAIL", "SEED_BASE_PASSWORD", "u-base@seed.local")
 	adminEmailConfigured := strings.TrimSpace(os.Getenv("SEED_ADMIN_EMAIL")) != ""
 
 	bootstrap := []domain.User{
-		{ID: "u-admin", Name: "Juan Simancas", Username: "juansadmin", Email: adminEmail, Password: adminPassword, Role: domain.RoleAdmin, Plan: domain.PlanGuided, AvatarPreset: 4, University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, GlobalXP: 1800, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
-		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", Email: instructorEmail, Password: instructorPassword, Role: domain.RoleInstructor, Plan: domain.PlanGuided, AvatarPreset: 1, University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, MonitorCourseIDs: []string{"compilers-base-text", "os-guided-video"}, HoursTaught: 68, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, GlobalXP: 980, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
+		{ID: "u-admin", Name: "Juan Simancas", Username: "juansadmin", Email: adminEmail, Password: adminPassword, Role: domain.RoleAdmin, Plan: domain.PlanGuided, IsActive: true, AvatarPreset: 4, University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, GlobalXP: 1800, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
 	}
 
 	if demoSeedEnabled() {
 		bootstrap = append(bootstrap,
-			domain.User{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", Email: baseEmail, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, AvatarPreset: 2, University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, GlobalXP: 210, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
+			domain.User{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", Email: baseEmail, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, IsActive: true, AvatarPreset: 2, University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, GlobalXP: 210, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
 		)
 	}
 
@@ -1227,6 +1229,7 @@ INSERT INTO users (
 	password_hash,
 	role,
 	plan,
+	is_active,
 	monitor_course_ids,
 	hours_taught,
 	global_xp,
@@ -1244,8 +1247,8 @@ INSERT INTO users (
 )
 VALUES (
 	$1, $2, $3, $4, $5, $6, $7, $8, $9,
-	$10, $11, $12, $13, $14, $15::jsonb, $16, $17,
-	$18, $19, $20, $21, $22, $23, $24, NOW()
+	$10, $11, $12, $13, $14, $15, $16::jsonb, $17,
+	$18, $19, $20, $21, $22, $23, $24, $25, NOW()
 )
 ON CONFLICT (id) DO UPDATE SET
 	name = EXCLUDED.name,
@@ -1258,6 +1261,7 @@ ON CONFLICT (id) DO UPDATE SET
 	password_hash = EXCLUDED.password_hash,
 	role = EXCLUDED.role,
 	plan = EXCLUDED.plan,
+	is_active = EXCLUDED.is_active,
 	monitor_course_ids = EXCLUDED.monitor_course_ids,
 	hours_taught = EXCLUDED.hours_taught,
 	global_xp = EXCLUDED.global_xp,
@@ -1284,6 +1288,7 @@ ON CONFLICT (id) DO UPDATE SET
 		user.Password,
 		string(user.Role),
 		string(user.Plan),
+		user.IsActive,
 		monitorCourseIDs,
 		user.HoursTaught,
 		user.GlobalXP,

@@ -50,6 +50,7 @@ type User struct {
 	Password              string         `json:"-"`
 	Role                  Role           `json:"role"`
 	Plan                  Plan           `json:"plan"`
+	IsActive              bool           `json:"isActive"`
 	MonitorCourseIDs      []string       `json:"monitorCourseIds"`
 	HoursTaught           float64        `json:"hoursTaught"`
 	GlobalXP              int            `json:"globalXp"`

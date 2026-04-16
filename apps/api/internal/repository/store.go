@@ -141,7 +141,6 @@ func (s *MemoryStore) seed() {
 	}
 
 	adminEmail, adminPassword := seedCredential("SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD", "u-admin@seed.local")
-	instructorEmail, instructorPassword := seedCredential("SEED_INSTRUCTOR_EMAIL", "SEED_INSTRUCTOR_PASSWORD", "u-instructor@seed.local")
 	baseEmail, basePassword := seedCredential("SEED_BASE_EMAIL", "SEED_BASE_PASSWORD", "u-base@seed.local")
 	guidedEmail, guidedPassword := seedCredential("SEED_GUIDED_EMAIL", "SEED_GUIDED_PASSWORD", "u-guided@seed.local")
 	juanEmail, juanPassword := seedCredential("SEED_JUAN_EMAIL", "SEED_JUAN_PASSWORD", "u-juan@seed.local")
@@ -152,7 +151,6 @@ func (s *MemoryStore) seed() {
 
 	if demoSeedEnabled() {
 		seedUsers = append(seedUsers,
-			domain.User{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, Email: instructorEmail, AvatarPreset: 1, Password: instructorPassword, Role: domain.RoleInstructor, Plan: domain.PlanGuided, MonitorCourseIDs: []string{"os-guided-video", "compilers-base-text"}, HoursTaught: 68, GlobalXP: 980, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}, ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
 			domain.User{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, Email: baseEmail, AvatarPreset: 2, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 210, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
 			domain.User{ID: "u-guided", Name: "Estudiante Guided", Username: "pinguinodinamico", University: "Universidad de los Andes", Bio: "Enfocado en laboratorios guiados con feedback de monitoría.", Links: []string{"https://huggingface.co"}, Email: guidedEmail, AvatarPreset: 3, Password: guidedPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 460, DomainXP: map[string]int{"compilers": 200, "operating-systems": 150, "ai": 110}, Level: 2, Streak: 9, Achievements: []string{"Ciclo de Estudio 7d"}, ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
 			domain.User{ID: "u-juan", Name: "Juan Simancas", Username: "juansimancas007", University: "Universidad de los Andes", Bio: "Perfil de pruebas para validar tienda, badges e iconos.", Links: []string{"https://github.com/juansimancas007"}, Email: juanEmail, AvatarPreset: 4, Password: juanPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 3500, DomainXP: map[string]int{"compilers": 900, "operating-systems": 800, "ai": 700}, Level: 12, Streak: 12, Achievements: []string{"Tester de Cosmeticos"}, EquippedIcon: "", ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
@@ -160,6 +158,9 @@ func (s *MemoryStore) seed() {
 	}
 
 	for _, user := range seedUsers {
+		if !user.IsActive {
+			user.IsActive = true
+		}
 		if user.Password != "" {
 			if hashed, err := bcrypt.GenerateFromPassword([]byte(user.Password), bcrypt.DefaultCost); err == nil {
 				user.Password = string(hashed)
@@ -636,6 +637,9 @@ func (s *MemoryStore) Authenticate(email, password string) (domain.User, bool) {
 		return domain.User{}, false
 	}
 	user := s.users[userID]
+	if !user.IsActive {
+		return domain.User{}, false
+	}
 	if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password)); err != nil {
 		// Legacy fallback for plain-text demo records (migrate transparently).
 		if user.Password != password {
@@ -698,6 +702,98 @@ func (s *MemoryStore) SaveUser(user domain.User) {
 	if err := s.persistUser(user); err != nil {
 		logPersistenceError("save_user", err)
 	}
+}
+
+func (s *MemoryStore) DeleteUser(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return false
+	}
+
+	user, ok := s.users[id]
+	if !ok {
+		return false
+	}
+
+	user.IsActive = false
+	s.users[id] = user
+
+	if err := s.persistUser(user); err != nil {
+		logPersistenceError("deactivate_user", err)
+	}
+
+	return true
+}
+
+func (s *MemoryStore) SetUserActive(id string, isActive bool) (domain.User, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return domain.User{}, false
+	}
+
+	user, ok := s.users[id]
+	if !ok {
+		return domain.User{}, false
+	}
+
+	user.IsActive = isActive
+	s.users[id] = user
+
+	if err := s.persistUser(user); err != nil {
+		logPersistenceError("set_user_active", err)
+	}
+
+	return user, true
+}
+
+func (s *MemoryStore) HardDeleteUser(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return false
+	}
+
+	user, ok := s.users[id]
+	if !ok {
+		return false
+	}
+
+	delete(s.users, id)
+	delete(s.progress, id)
+
+	for key, item := range s.courseProgress {
+		if strings.TrimSpace(item.UserID) == id {
+			delete(s.courseProgress, key)
+		}
+	}
+
+	if emailKey := strings.ToLower(strings.TrimSpace(user.Email)); emailKey != "" {
+		if ownerID, exists := s.usersByEmail[emailKey]; exists && ownerID == id {
+			delete(s.usersByEmail, emailKey)
+		}
+	}
+
+	if usernameKey := normalizeUsernameKey(user.Username); usernameKey != "" {
+		if ownerID, exists := s.usersByUsername[usernameKey]; exists && ownerID == id {
+			delete(s.usersByUsername, usernameKey)
+		}
+	}
+
+	if s.db != nil {
+		if _, err := s.db.Exec(`DELETE FROM users WHERE id = $1`, id); err != nil {
+			logPersistenceError("hard_delete_user", err)
+		}
+	}
+
+	return true
 }
 
 func (s *MemoryStore) RefillExecutionCredits(userID string, now time.Time, maxCredits int, refillAmount int, refillInterval time.Duration) (domain.User, bool) {

@@ -1,23 +1,39 @@
 const BILLING_REQUIRED_KEY = "bn_billing_required";
 const BILLING_PLAN_KEY = "bn_billing_plan";
 
-export const setBillingRequired = (required: boolean) => {
-  if (required) {
-    localStorage.setItem(BILLING_REQUIRED_KEY, "1");
-    return;
+const readStorage = (key: string) => {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
   }
-  localStorage.removeItem(BILLING_REQUIRED_KEY);
 };
 
-export const isBillingRequired = () => localStorage.getItem(BILLING_REQUIRED_KEY) === "1";
+const writeStorage = (key: string, value: string | null) => {
+  try {
+    if (value === null) {
+      window.localStorage.removeItem(key);
+      return;
+    }
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage failures on restricted mobile browsers or private mode.
+  }
+};
+
+export const setBillingRequired = (required: boolean) => {
+  writeStorage(BILLING_REQUIRED_KEY, required ? "1" : null);
+};
+
+export const isBillingRequired = () => readStorage(BILLING_REQUIRED_KEY) === "1";
 
 export const setSelectedBillingPlan = (plan: string) => {
-  localStorage.setItem(BILLING_PLAN_KEY, plan);
+  writeStorage(BILLING_PLAN_KEY, plan);
 };
 
-export const getSelectedBillingPlan = () => localStorage.getItem(BILLING_PLAN_KEY) || "guided";
+export const getSelectedBillingPlan = () => readStorage(BILLING_PLAN_KEY) || "guided";
 
 export const clearBillingState = () => {
-  localStorage.removeItem(BILLING_REQUIRED_KEY);
-  localStorage.removeItem(BILLING_PLAN_KEY);
+  writeStorage(BILLING_REQUIRED_KEY, null);
+  writeStorage(BILLING_PLAN_KEY, null);
 };

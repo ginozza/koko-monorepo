@@ -13,8 +13,18 @@ import {
 } from "lucide-react";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
-const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
+const API_URL = "/api";
 
 type SessionUser = {
   id: string;
@@ -39,6 +49,7 @@ type AdminUser = {
   email: string;
   role: string;
   plan: string;
+  isActive?: boolean;
   monitorCourseIds?: string[];
   hoursTaught?: number;
   globalXp: number;
@@ -146,6 +157,14 @@ type CatalogComparison = {
   addedCourseIds: string[];
   removedCourseIds: string[];
   modifiedCourseIds: string[];
+};
+
+type PendingUserStatusChange = {
+  userID: string;
+  username: string;
+  kind: "status" | "hard-delete";
+  isActive?: boolean;
+  source: "monitor" | "learner";
 };
 
 const formatDate = (value: string) => new Date(value).toLocaleString("es-CO");
@@ -285,6 +304,10 @@ const AdminDashboard = () => {
   const [monitorFeedback, setMonitorFeedback] = useState("");
   const [monitorCoursesByID, setMonitorCoursesByID] = useState<Record<string, string>>({});
   const [monitorUpdateBusyByID, setMonitorUpdateBusyByID] = useState<Record<string, boolean>>({});
+  const [monitorDeleteBusyByID, setMonitorDeleteBusyByID] = useState<Record<string, boolean>>({});
+  const [userStatusBusyByID, setUserStatusBusyByID] = useState<Record<string, boolean>>({});
+  const [userDeleteBusyByID, setUserDeleteBusyByID] = useState<Record<string, boolean>>({});
+  const [pendingUserStatusChange, setPendingUserStatusChange] = useState<PendingUserStatusChange | null>(null);
 
   const [incidentError, setIncidentError] = useState("");
   const [ticketActionByID, setTicketActionByID] = useState<Record<string, boolean>>({});
@@ -705,6 +728,72 @@ const AdminDashboard = () => {
     }
   };
 
+  const onDeleteMonitor = (monitorID: string, username: string) => {
+    setPendingUserStatusChange({ userID: monitorID, username, kind: "status", isActive: false, source: "monitor" });
+  };
+
+  const onSetUserStatus = (userID: string, username: string, isActive: boolean) => {
+    setPendingUserStatusChange({ userID, username, kind: "status", isActive, source: "learner" });
+  };
+
+  const onHardDeleteUser = (userID: string, username: string, source: "monitor" | "learner") => {
+    setPendingUserStatusChange({ userID, username, kind: "hard-delete", source });
+  };
+
+  const onConfirmUserStatusChange = async () => {
+    if (!pendingUserStatusChange) {
+      return;
+    }
+
+    const { userID, username, isActive, source, kind } = pendingUserStatusChange;
+    const action = isActive ? "reactivar" : "desactivar";
+    setPendingUserStatusChange(null);
+    if (source === "monitor" && kind === "status") {
+      setMonitorDeleteBusyByID((current) => ({ ...current, [userID]: true }));
+    }
+    if (kind === "status") {
+      setUserStatusBusyByID((current) => ({ ...current, [userID]: true }));
+    } else {
+      setUserDeleteBusyByID((current) => ({ ...current, [userID]: true }));
+    }
+
+    try {
+      const response = kind === "status"
+        ? await fetch(`${API_URL}/admin/users/${userID}/status`, {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isActive }),
+        })
+        : await fetch(`${API_URL}/admin/users/${userID}`, {
+          method: "DELETE",
+          credentials: "include",
+        });
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({}))) as { error?: string };
+        setMonitorFeedback(payload.error || (kind === "status" ? `No fue posible ${action} la cuenta.` : "No fue posible borrar la cuenta permanentemente."));
+        return;
+      }
+
+      if (kind === "status") {
+        setMonitorFeedback(`Cuenta @${username} ${isActive ? "reactivada" : "desactivada"}.`);
+      } else {
+        setMonitorFeedback(`Cuenta @${username} eliminada permanentemente.`);
+      }
+      await refreshAdminData();
+    } finally {
+      if (source === "monitor" && kind === "status") {
+        setMonitorDeleteBusyByID((current) => ({ ...current, [userID]: false }));
+      }
+      if (kind === "status") {
+        setUserStatusBusyByID((current) => ({ ...current, [userID]: false }));
+      } else {
+        setUserDeleteBusyByID((current) => ({ ...current, [userID]: false }));
+      }
+    }
+  };
+
   const usersByID = useMemo(
     () => users.reduce<Record<string, AdminUser>>((acc, item) => {
       acc[item.id] = item;
@@ -721,6 +810,11 @@ const AdminDashboard = () => {
   const pendingPayments = useMemo(
     () => payments.filter((item) => item.status.toLowerCase() !== "paid").length,
     [payments],
+  );
+
+  const learners = useMemo(
+    () => users.filter((item) => item.role === "user").sort((a, b) => (a.username || "").localeCompare(b.username || "")),
+    [users],
   );
 
   const recentClientErrors = useMemo(
@@ -1226,7 +1320,6 @@ const AdminDashboard = () => {
                 </div>
 
                 <div className="mt-3">
-                  <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">Cursos asignados (multi-curso)</p>
                   <div className="mt-2 grid gap-2 sm:grid-cols-2">
                     {monitorCourseOptions.map((item) => (
                       <label key={item.id} className="flex items-center gap-2 rounded-lg border border-border/25 bg-background/60 px-2 py-1.5 text-xs text-foreground">
@@ -1281,18 +1374,103 @@ const AdminDashboard = () => {
                             />
                           </td>
                           <td className="px-3 py-2">
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => void onUpdateMonitor(item.id)}
-                              disabled={monitorUpdateBusyByID[item.id]}
-                            >
-                              {monitorUpdateBusyByID[item.id] ? "Guardando..." : "Guardar"}
-                            </Button>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                onClick={() => void onUpdateMonitor(item.id)}
+                                disabled={monitorUpdateBusyByID[item.id] || monitorDeleteBusyByID[item.id]}
+                              >
+                                {monitorUpdateBusyByID[item.id] ? "Guardando..." : "Guardar"}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => onDeleteMonitor(item.id, item.username)}
+                                disabled={monitorUpdateBusyByID[item.id] || monitorDeleteBusyByID[item.id] || userStatusBusyByID[item.id] || userDeleteBusyByID[item.id]}
+                              >
+                                {(monitorDeleteBusyByID[item.id] || userStatusBusyByID[item.id]) ? "Desactivando..." : "Desactivar"}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => onHardDeleteUser(item.id, item.username, "monitor")}
+                                disabled={monitorUpdateBusyByID[item.id] || monitorDeleteBusyByID[item.id] || userStatusBusyByID[item.id] || userDeleteBusyByID[item.id]}
+                              >
+                                {userDeleteBusyByID[item.id] ? "Borrando..." : "Borrado permanente"}
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </article>
+
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+              <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
+                <Users className="h-5 w-5 text-primary" /> Gestion de cuentas learner
+              </h2>
+              <div className="overflow-x-auto rounded-xl border border-border/30">
+                <table className="min-w-full text-left text-sm">
+                  <thead className="bg-background/60 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-3 py-2">Usuario</th>
+                      <th className="px-3 py-2">Plan</th>
+                      <th className="px-3 py-2">Estado</th>
+                      <th className="px-3 py-2">Accion</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {learners.length === 0 ? (
+                      <tr>
+                        <td className="px-3 py-3 text-muted-foreground" colSpan={4}>No hay cuentas learner registradas.</td>
+                      </tr>
+                    ) : (
+                      learners.map((item) => {
+                        const active = item.isActive !== false;
+                        return (
+                          <tr key={`learner-${item.id}`} className="border-t border-border/20 align-top">
+                            <td className="px-3 py-2">
+                              <p className="font-medium text-foreground">@{item.username}</p>
+                              <p className="text-xs text-muted-foreground">{item.email}</p>
+                            </td>
+                            <td className="px-3 py-2 text-foreground">{item.plan || "base"}</td>
+                            <td className="px-3 py-2">
+                              <span className={`rounded-full px-2 py-1 text-xs font-medium ${active ? "bg-emerald-500/20 text-emerald-300" : "bg-destructive/20 text-destructive"}`}>
+                                {active ? "Activo" : "Inactivo"}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex items-center gap-2">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant={active ? "destructive" : "outline"}
+                                  onClick={() => onSetUserStatus(item.id, item.username, !active)}
+                                  disabled={userStatusBusyByID[item.id] || userDeleteBusyByID[item.id]}
+                                >
+                                  {userStatusBusyByID[item.id] ? "Guardando..." : active ? "Desactivar" : "Reactivar"}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="destructive"
+                                  onClick={() => onHardDeleteUser(item.id, item.username, "learner")}
+                                  disabled={userStatusBusyByID[item.id] || userDeleteBusyByID[item.id]}
+                                >
+                                  {userDeleteBusyByID[item.id] ? "Borrando..." : "Borrado permanente"}
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
@@ -1462,6 +1640,42 @@ const AdminDashboard = () => {
           </section>
         )}
       </main>
+
+      <AlertDialog open={Boolean(pendingUserStatusChange)} onOpenChange={(open) => {
+        if (!open) {
+          setPendingUserStatusChange(null);
+        }
+      }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingUserStatusChange?.kind === "hard-delete"
+                ? "Borrado permanente"
+                : pendingUserStatusChange?.isActive ? "Reactivar cuenta" : "Desactivar cuenta"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingUserStatusChange?.kind === "hard-delete"
+                ? `La cuenta @${pendingUserStatusChange?.username} se eliminara de forma permanente. Esta accion no se puede deshacer.`
+                : pendingUserStatusChange?.isActive
+                ? `La cuenta @${pendingUserStatusChange?.username} volvera a poder iniciar sesion y acceder al contenido.`
+                : `La cuenta @${pendingUserStatusChange?.username} quedara inactiva y no podra iniciar sesion. Esta accion no borra datos y se puede revertir.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                void onConfirmUserStatusChange();
+              }}
+              className={pendingUserStatusChange?.isActive && pendingUserStatusChange?.kind !== "hard-delete" ? undefined : "bg-destructive text-destructive-foreground hover:bg-destructive/90"}
+            >
+              {pendingUserStatusChange?.kind === "hard-delete"
+                ? "Si, borrar permanentemente"
+                : pendingUserStatusChange?.isActive ? "Si, reactivar" : "Si, desactivar"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

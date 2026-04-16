@@ -1485,6 +1485,74 @@ func (h *Handler) AdminUpdateMonitor(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, item)
 }
 
+func (h *Handler) AdminDeleteMonitor(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+
+	err := h.service.DeleteMonitorAccount(user.ID, chi.URLParam(r, "id"))
+	if err != nil {
+		errText := strings.ToLower(strings.TrimSpace(err.Error()))
+		switch {
+		case strings.Contains(errText, "not found"):
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		case strings.Contains(errText, "cannot delete"):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func (h *Handler) AdminSetUserStatus(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+
+	var req struct {
+		IsActive bool `json:"isActive"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+
+	item, err := h.service.SetUserAccountActive(user.ID, chi.URLParam(r, "id"), req.IsActive)
+	if err != nil {
+		errText := strings.ToLower(strings.TrimSpace(err.Error()))
+		switch {
+		case strings.Contains(errText, "not found"):
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		case strings.Contains(errText, "cannot") || strings.Contains(errText, "insufficient"):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *Handler) AdminHardDeleteUser(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+
+	err := h.service.PermanentlyDeleteUserAccount(user.ID, chi.URLParam(r, "id"))
+	if err != nil {
+		errText := strings.ToLower(strings.TrimSpace(err.Error()))
+		switch {
+		case strings.Contains(errText, "not found"):
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		case strings.Contains(errText, "cannot") || strings.Contains(errText, "insufficient"):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
 func (h *Handler) AdminMonitorMetrics(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.service.ListMonitorPerformance())
 }

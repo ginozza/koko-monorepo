@@ -16,7 +16,7 @@ import MonitorHeader from "@/components/layout/MonitorHeader";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 
-const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
+const API_URL = "/api";
 
 type SessionUser = {
   id: string;
@@ -158,7 +158,7 @@ const describeAction = (
   if (item.action === "unlock_shop_item") {
     return "Desbloqueaste un cosmético en la tienda";
   }
-  return item.action.replaceAll("_", " ");
+  return item.action.split("_").join(" ");
 };
 
 const getAwardedXP = (item: ActivityEvent) => {
