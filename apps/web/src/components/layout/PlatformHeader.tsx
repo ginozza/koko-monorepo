@@ -48,10 +48,8 @@ const PlatformHeader = ({ user }: { user?: HeaderUser | null }) => {
     <header className="sticky top-0 z-40 border-b border-border/40 bg-background/75 backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
         <Link to="/" className="group flex items-center gap-2">
-          <span className="rounded-lg border border-primary/40 bg-primary/15 p-1.5 text-primary transition group-hover:scale-105">
-            <Terminal className="h-4 w-4" />
-          </span>
-          <span className="text-sm font-bold tracking-[0.2em] text-foreground md:text-base">
+          <Terminal className="h-6 w-6 text-primary" />
+          <span className="text-lg font-bold tracking-tight text-foreground">
             BAJO<span className="text-primary">NIVEL</span>
           </span>
         </Link>

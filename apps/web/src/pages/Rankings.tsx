@@ -99,7 +99,7 @@ const Rankings = () => {
             </p>
             <h1 className="text-3xl font-bold leading-tight md:text-5xl">Top global</h1>
             <p className="mt-3 max-w-xl text-sm text-muted-foreground md:text-base">
-              Sube posiciones ganando XP en laboratorios, exámenes y proyectos. La tabla se ordena por XP total, nivel y consistencia.
+              Sube posiciones ganando XP en laboratorios, exámenes y proyectos.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Button asChild>

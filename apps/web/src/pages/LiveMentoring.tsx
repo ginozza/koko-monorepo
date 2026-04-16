@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
+  Circle,
   Camera,
   CameraOff,
   ChevronLeft,
@@ -28,6 +29,7 @@ import {
   ScreenShare,
   ScreenShareOff,
   Signal,
+  Square,
   Video,
   Users,
   X,
@@ -89,6 +91,19 @@ type LiveRoomCatalogEntry = {
 type LiveKitTokenResponse = {
   token: string;
   url: string;
+};
+
+type LiveRoomRecording = {
+  id: string;
+  roomId: string;
+  startedBy: string;
+  storageProvider: string;
+  assetPath: string;
+  playbackUrl: string;
+  status: "recording" | "ready";
+  startedAt: string;
+  endedAt?: string;
+  durationSeconds: number;
 };
 
 type ParticipantMetadata = {
@@ -212,6 +227,10 @@ const LiveMentoring = () => {
   const [socketConnected, setSocketConnected] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState(0);
   const [participantPage, setParticipantPage] = useState(1);
+  const [roomRecordings, setRoomRecordings] = useState<LiveRoomRecording[]>([]);
+  const [recordingsLoading, setRecordingsLoading] = useState(false);
+  const [recordingActionBusy, setRecordingActionBusy] = useState(false);
+  const [recordingError, setRecordingError] = useState("");
 
   const selectedRoomID = searchParams.get("room")?.trim() || "";
 
@@ -355,6 +374,33 @@ const LiveMentoring = () => {
       setLoadingRooms(false);
     }
   }, []);
+
+  const loadRoomRecordings = useCallback(async () => {
+    if (!selectedRoomID || !user) {
+      setRoomRecordings([]);
+      return;
+    }
+
+    setRecordingsLoading(true);
+    try {
+      const response = await fetch(`${API_URL}/live/rooms/${selectedRoomID}/recordings`, {
+        method: "GET",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        setRoomRecordings([]);
+        return;
+      }
+
+      const payload = (await response.json()) as LiveRoomRecording[];
+      setRoomRecordings(payload || []);
+    } catch {
+      setRoomRecordings([]);
+    } finally {
+      setRecordingsLoading(false);
+    }
+  }, [selectedRoomID, user]);
 
   useEffect(() => {
     const loadSession = async () => {
@@ -545,6 +591,22 @@ const LiveMentoring = () => {
   }, [loadingSession, selectedRoomID, syncParticipantsFromRoom, updateLocalMetadata, user]);
 
   useEffect(() => {
+    if (loadingSession || !user || !selectedRoomID) {
+      setRoomRecordings([]);
+      return;
+    }
+
+    void loadRoomRecordings();
+    const handle = window.setInterval(() => {
+      void loadRoomRecordings();
+    }, 15000);
+
+    return () => {
+      window.clearInterval(handle);
+    };
+  }, [loadRoomRecordings, loadingSession, selectedRoomID, user]);
+
+  useEffect(() => {
     const onFullscreenChange = () => {
       setIsStageFullscreen(Boolean(document.fullscreenElement));
     };
@@ -695,6 +757,8 @@ const LiveMentoring = () => {
     setCameraError("");
     setShareError("");
     setConnectionError("");
+    setRecordingError("");
+    setRoomRecordings([]);
     participantMapRef.current.clear();
   };
 
@@ -717,6 +781,7 @@ const LiveMentoring = () => {
   const canShareScreen = user?.role === "admin" || user?.role === "instructor";
   const canRequestVoice = user?.role === "user";
   const isLearnerUser = user?.role === "user";
+  const canManageRecording = user?.role === "admin" || user?.role === "instructor";
 
   const toggleMic = async () => {
     const room = roomRef.current;
@@ -834,6 +899,80 @@ const LiveMentoring = () => {
     }
 
     form.reset();
+  };
+
+  const activeRecording = roomRecordings.find((item) => item.status === "recording");
+
+  const startRecording = async () => {
+    if (!canManageRecording || !selectedRoomID) {
+      return;
+    }
+
+    setRecordingActionBusy(true);
+    setRecordingError("");
+    try {
+      const response = await fetch(`${API_URL}/live/rooms/${selectedRoomID}/recordings/start`, {
+        method: "POST",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({ error: "No se pudo iniciar la grabacion." }))) as { error?: string };
+        setRecordingError(payload.error || "No se pudo iniciar la grabacion.");
+        return;
+      }
+
+      await loadRoomRecordings();
+    } catch {
+      setRecordingError("No se pudo iniciar la grabacion.");
+    } finally {
+      setRecordingActionBusy(false);
+    }
+  };
+
+  const stopRecording = async () => {
+    if (!canManageRecording || !selectedRoomID || !activeRecording) {
+      return;
+    }
+
+    setRecordingActionBusy(true);
+    setRecordingError("");
+    try {
+      const response = await fetch(`${API_URL}/live/rooms/${selectedRoomID}/recordings/${activeRecording.id}/finish`, {
+        method: "POST",
+        credentials: "include",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({}),
+      });
+
+      if (!response.ok) {
+        const payload = (await response.json().catch(() => ({ error: "No se pudo finalizar la grabacion." }))) as { error?: string };
+        setRecordingError(payload.error || "No se pudo finalizar la grabacion.");
+        return;
+      }
+
+      await loadRoomRecordings();
+    } catch {
+      setRecordingError("No se pudo finalizar la grabacion.");
+    } finally {
+      setRecordingActionBusy(false);
+    }
+  };
+
+  const recordingPlaybackURL = (item: LiveRoomRecording) => {
+    const value = (item.playbackUrl || "").trim();
+    if (!value) {
+      return "";
+    }
+    if (value.startsWith("http://") || value.startsWith("https://")) {
+      return value;
+    }
+    if (value.startsWith("/")) {
+      return `${API_URL}${value}`;
+    }
+    return `${API_URL}/${value}`;
   };
 
   const currentRoom = roomCatalog.find((item) => item.roomId === selectedRoomID);
@@ -981,6 +1120,69 @@ const LiveMentoring = () => {
             </div>
 
             {connectionError ? <p className="mb-3 text-xs text-amber-300">{connectionError}</p> : null}
+            {recordingError ? <p className="mb-3 text-xs text-amber-300">{recordingError}</p> : null}
+
+            <Card className="mb-4 border-border/60 bg-card/40">
+              <CardContent className="space-y-3 pt-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">Grabaciones de monitoria</p>
+                    <p className="text-xs text-muted-foreground">Control de sesion y videos guardados por sala.</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button type="button" variant="outline" onClick={() => void loadRoomRecordings()} disabled={recordingsLoading || recordingActionBusy}>
+                      Actualizar
+                    </Button>
+                    {canManageRecording ? (
+                      activeRecording ? (
+                        <Button type="button" variant="destructive" onClick={() => void stopRecording()} disabled={recordingActionBusy}>
+                          <Square className="mr-1.5 h-4 w-4" /> Finalizar grabacion
+                        </Button>
+                      ) : (
+                        <Button type="button" onClick={() => void startRecording()} disabled={recordingActionBusy}>
+                          <Circle className="mr-1.5 h-4 w-4" /> Iniciar grabacion
+                        </Button>
+                      )
+                    ) : null}
+                  </div>
+                </div>
+
+                {activeRecording ? (
+                  <div className="rounded border border-red-400/40 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                    Grabacion activa desde {formatClock(activeRecording.startedAt)}
+                  </div>
+                ) : null}
+
+                {recordingsLoading ? (
+                  <p className="text-xs text-muted-foreground">Cargando grabaciones...</p>
+                ) : roomRecordings.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">Aun no hay videos guardados en esta sala.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {roomRecordings.map((item) => {
+                      const playableURL = recordingPlaybackURL(item);
+                      return (
+                        <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded border border-border/50 bg-background/50 px-3 py-2">
+                          <div className="min-w-[220px] flex-1">
+                            <p className="text-xs font-semibold text-foreground">{item.id}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {item.status === "recording" ? "Grabando" : "Listo"} · Inicio {formatRelative(item.startedAt)}
+                            </p>
+                          </div>
+                          {playableURL ? (
+                            <a href={playableURL} target="_blank" rel="noreferrer" className="text-xs text-primary underline underline-offset-4">
+                              Ver video
+                            </a>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">Procesando</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
             <Card className="mb-4 border-border/60 bg-card/40">
               <CardContent className="flex flex-wrap items-center justify-between gap-2 pt-6">

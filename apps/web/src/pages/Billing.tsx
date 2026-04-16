@@ -9,6 +9,10 @@ const planPrices: Record<string, string> = {
   guided: "89,000",
 };
 
+interface UserProfile {
+  role?: string;
+}
+
 const Billing = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -16,6 +20,48 @@ const Billing = () => {
   const incomingPlan = searchParams.get("plan") || "";
   const [selectedPlan, setSelectedPlan] = useState<string>(() => getSelectedBillingPlan());
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setBillingRequired(true);
+  }, []);
+
+  useEffect(() => {
+    const checkUserRole = async () => {
+      try {
+        const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080")
+          .replace("://localhost:", `://${window.location.hostname}:`)
+          .replace("://127.0.0.1:", `://${window.location.hostname}:`);
+
+        const response = await fetch(`${API_URL}/auth/me`, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (response.ok) {
+          const user = (await response.json()) as UserProfile;
+          
+          // Si es admin o instructor, redirigir al dashboard correspondiente
+          if (user.role === "admin") {
+            clearBillingState();
+            navigate("/admin/dashboard", { replace: true });
+            return;
+          }
+          if (user.role === "instructor") {
+            clearBillingState();
+            navigate("/monitor/dashboard", { replace: true });
+            return;
+          }
+        }
+      } catch {
+        // Ignorar errores silenciosamente
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    void checkUserRole();
+  }, [navigate]);
 
   useEffect(() => {
     if (incomingPlan === "base" || incomingPlan === "guided") {
@@ -27,16 +73,20 @@ const Billing = () => {
     setSelectedBillingPlan(selectedPlan);
   }, [incomingPlan, selectedPlan]);
 
-  useEffect(() => {
-    setBillingRequired(true);
-  }, []);
-
   const continueWithPlan = () => {
     setSubmitting(true);
     clearBillingState();
     setSubmitting(false);
     navigate("/dashboard", { replace: true });
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center">
+        <div className="text-muted-foreground">Cargando...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground">

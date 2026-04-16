@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"golang.org/x/crypto/bcrypt"
@@ -28,23 +29,40 @@ func (s *MemoryStore) enablePersistence(databaseURL string) error {
 		return nil
 	}
 
-	db, err := sql.Open("pgx", databaseURL)
-	if err != nil {
-		return err
+	const attempts = 30
+	for attempt := 1; attempt <= attempts; attempt++ {
+		db, err := sql.Open("pgx", databaseURL)
+		if err != nil {
+			if attempt == attempts {
+				return err
+			}
+			time.Sleep(1 * time.Second)
+			continue
+		}
+
+		if err := db.Ping(); err != nil {
+			_ = db.Close()
+			if attempt == attempts {
+				return err
+			}
+			time.Sleep(1 * time.Second)
+			continue
+		}
+
+		if err := ensurePersistenceSchema(db); err != nil {
+			_ = db.Close()
+			if attempt == attempts {
+				return err
+			}
+			time.Sleep(1 * time.Second)
+			continue
+		}
+
+		s.db = db
+		return s.hydrateOrSeedPersistence()
 	}
 
-	if err := db.Ping(); err != nil {
-		_ = db.Close()
-		return err
-	}
-
-	if err := ensurePersistenceSchema(db); err != nil {
-		_ = db.Close()
-		return err
-	}
-
-	s.db = db
-	return s.hydrateOrSeedPersistence()
+	return errors.New("persistence unavailable")
 }
 
 func ensurePersistenceSchema(db *sql.DB) error {
@@ -85,7 +103,7 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS links TEXT[] NOT NULL DEFAULT '{}'::text[];
 ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_preset INT NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT NOT NULL DEFAULT '';
-ALTER TABLE users ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'base';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan TEXT DEFAULT ''; -- Admins/instructores sin plan (NULL/vacío)
 ALTER TABLE users ADD COLUMN IF NOT EXISTS monitor_course_ids TEXT[] NOT NULL DEFAULT '{}'::text[];
 ALTER TABLE users ADD COLUMN IF NOT EXISTS hours_taught DOUBLE PRECISION NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS global_xp INT NOT NULL DEFAULT 0;
@@ -306,6 +324,36 @@ CREATE TABLE IF NOT EXISTS lms_content_catalog_state (
 
 ALTER TABLE lms_content_catalog_state ADD COLUMN IF NOT EXISTS published_version INT NOT NULL DEFAULT 0;
 ALTER TABLE lms_content_catalog_state ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE TABLE IF NOT EXISTS live_room_recordings (
+	id TEXT PRIMARY KEY,
+	room_id TEXT NOT NULL,
+	egress_id TEXT NOT NULL DEFAULT '',
+	started_by TEXT NOT NULL,
+	storage_provider TEXT NOT NULL DEFAULT 'manual',
+	asset_path TEXT NOT NULL DEFAULT '',
+	playback_url TEXT NOT NULL DEFAULT '',
+	status TEXT NOT NULL,
+	started_at TIMESTAMPTZ NOT NULL,
+	ended_at TIMESTAMPTZ,
+	duration_seconds INT NOT NULL DEFAULT 0,
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS room_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS egress_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS started_by TEXT NOT NULL DEFAULT '';
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS storage_provider TEXT NOT NULL DEFAULT 'manual';
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS asset_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS playback_url TEXT NOT NULL DEFAULT '';
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'recording';
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS started_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS ended_at TIMESTAMPTZ;
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS duration_seconds INT NOT NULL DEFAULT 0;
+ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+CREATE INDEX IF NOT EXISTS idx_live_room_recordings_room_started_at
+ON live_room_recordings(room_id, started_at DESC);
 `)
 	return err
 }
@@ -468,138 +516,144 @@ FROM users
 	}
 
 	if postCount == 0 {
-		return s.persistCommunitySnapshotLocked()
-	}
+		if err := s.persistCommunitySnapshotLocked(); err != nil {
+			return err
+		}
+	} else {
+		posts := make(map[string]domain.CommunityPost)
+		replies := make(map[string][]domain.CommunityReply)
+		reports := make([]domain.CommunityReport, 0)
+		audits := make([]domain.AuditLog, 0)
 
-	posts := make(map[string]domain.CommunityPost)
-	replies := make(map[string][]domain.CommunityReply)
-	reports := make([]domain.CommunityReport, 0)
-	audits := make([]domain.AuditLog, 0)
-
-	postRows, err := s.db.Query(`
+		postRows, err := s.db.Query(`
 SELECT id, author_id, author_name, category, title, body, hidden, created_at
 FROM community_posts
 `)
-	if err != nil {
-		return err
-	}
-	defer postRows.Close()
-
-	for postRows.Next() {
-		var item domain.CommunityPost
-		if err := postRows.Scan(&item.ID, &item.AuthorID, &item.Author, &item.Category, &item.Title, &item.Body, &item.Hidden, &item.CreatedAt); err != nil {
+		if err != nil {
 			return err
 		}
-		posts[item.ID] = item
-	}
-	if err := postRows.Err(); err != nil {
-		return err
-	}
+		defer postRows.Close()
 
-	replyRows, err := s.db.Query(`
+		for postRows.Next() {
+			var item domain.CommunityPost
+			if err := postRows.Scan(&item.ID, &item.AuthorID, &item.Author, &item.Category, &item.Title, &item.Body, &item.Hidden, &item.CreatedAt); err != nil {
+				return err
+			}
+			posts[item.ID] = item
+		}
+		if err := postRows.Err(); err != nil {
+			return err
+		}
+
+		replyRows, err := s.db.Query(`
 SELECT id, post_id, author_id, author_name, author_avatar_preset, body, verified_by_monitor, COALESCE(verified_by, ''), verified_at, created_at
 FROM community_replies
 ORDER BY created_at ASC
 `)
-	if err != nil {
-		return err
-	}
-	defer replyRows.Close()
-
-	for replyRows.Next() {
-		var item domain.CommunityReply
-		var verifiedAt sql.NullTime
-		if err := replyRows.Scan(
-			&item.ID,
-			&item.PostID,
-			&item.AuthorID,
-			&item.Author,
-			&item.AuthorAvatarPreset,
-			&item.Body,
-			&item.VerifiedByMonitor,
-			&item.VerifiedBy,
-			&verifiedAt,
-			&item.CreatedAt,
-		); err != nil {
+		if err != nil {
 			return err
 		}
-		if verifiedAt.Valid {
-			item.VerifiedAt = &verifiedAt.Time
-		}
-		replies[item.PostID] = append(replies[item.PostID], item)
-	}
-	if err := replyRows.Err(); err != nil {
-		return err
-	}
+		defer replyRows.Close()
 
-	reportRows, err := s.db.Query(`
+		for replyRows.Next() {
+			var item domain.CommunityReply
+			var verifiedAt sql.NullTime
+			if err := replyRows.Scan(
+				&item.ID,
+				&item.PostID,
+				&item.AuthorID,
+				&item.Author,
+				&item.AuthorAvatarPreset,
+				&item.Body,
+				&item.VerifiedByMonitor,
+				&item.VerifiedBy,
+				&verifiedAt,
+				&item.CreatedAt,
+			); err != nil {
+				return err
+			}
+			if verifiedAt.Valid {
+				item.VerifiedAt = &verifiedAt.Time
+			}
+			replies[item.PostID] = append(replies[item.PostID], item)
+		}
+		if err := replyRows.Err(); err != nil {
+			return err
+		}
+
+		reportRows, err := s.db.Query(`
 SELECT id, post_id, COALESCE(reply_id, ''), reporter_id, reporter_name, reason, status, COALESCE(reviewed_by, ''), reviewed_at, created_at
 FROM community_reports
 ORDER BY created_at DESC
 `)
-	if err != nil {
-		return err
-	}
-	defer reportRows.Close()
-
-	for reportRows.Next() {
-		var item domain.CommunityReport
-		var reviewedAt sql.NullTime
-		if err := reportRows.Scan(
-			&item.ID,
-			&item.PostID,
-			&item.ReplyID,
-			&item.ReporterID,
-			&item.Reporter,
-			&item.Reason,
-			&item.Status,
-			&item.ReviewedBy,
-			&reviewedAt,
-			&item.CreatedAt,
-		); err != nil {
+		if err != nil {
 			return err
 		}
-		if reviewedAt.Valid {
-			item.ReviewedAt = &reviewedAt.Time
-		}
-		reports = append(reports, item)
-	}
-	if err := reportRows.Err(); err != nil {
-		return err
-	}
+		defer reportRows.Close()
 
-	auditRows, err := s.db.Query(`
+		for reportRows.Next() {
+			var item domain.CommunityReport
+			var reviewedAt sql.NullTime
+			if err := reportRows.Scan(
+				&item.ID,
+				&item.PostID,
+				&item.ReplyID,
+				&item.ReporterID,
+				&item.Reporter,
+				&item.Reason,
+				&item.Status,
+				&item.ReviewedBy,
+				&reviewedAt,
+				&item.CreatedAt,
+			); err != nil {
+				return err
+			}
+			if reviewedAt.Valid {
+				item.ReviewedAt = &reviewedAt.Time
+			}
+			reports = append(reports, item)
+		}
+		if err := reportRows.Err(); err != nil {
+			return err
+		}
+
+		auditRows, err := s.db.Query(`
 SELECT id, actor_id, action, entity, entity_id, meta, created_at
 FROM audit_logs
 ORDER BY created_at DESC
 `)
-	if err != nil {
-		return err
-	}
-	defer auditRows.Close()
-
-	for auditRows.Next() {
-		var item domain.AuditLog
-		var rawMeta []byte
-		if err := auditRows.Scan(&item.ID, &item.ActorID, &item.Action, &item.Entity, &item.EntityID, &rawMeta, &item.CreatedAt); err != nil {
+		if err != nil {
 			return err
 		}
-		item.Meta = map[string]string{}
-		if len(rawMeta) > 0 {
-			if err := json.Unmarshal(rawMeta, &item.Meta); err != nil {
-				item.Meta = map[string]string{}
+		defer auditRows.Close()
+
+		for auditRows.Next() {
+			var item domain.AuditLog
+			var rawMeta []byte
+			if err := auditRows.Scan(&item.ID, &item.ActorID, &item.Action, &item.Entity, &item.EntityID, &rawMeta, &item.CreatedAt); err != nil {
+				return err
 			}
+			item.Meta = map[string]string{}
+			if len(rawMeta) > 0 {
+				if err := json.Unmarshal(rawMeta, &item.Meta); err != nil {
+					item.Meta = map[string]string{}
+				}
+			}
+			audits = append(audits, item)
 		}
-		audits = append(audits, item)
-	}
-	if err := auditRows.Err(); err != nil {
-		return err
+		if err := auditRows.Err(); err != nil {
+			return err
+		}
+
+		s.posts = posts
+		s.replies = replies
+		s.reports = reports
+		s.auditLogs = audits
 	}
 
-	s.posts = posts
-	s.replies = replies
-	s.reports = reports
-	s.auditLogs = audits
+	if err := s.loadLiveRoomRecordingsLocked(); err != nil {
+		return err
+	}
 
 	return nil
 }
@@ -682,6 +736,67 @@ func (s *MemoryStore) loadContentCatalogStateLocked() error {
 	return nil
 }
 
+func (s *MemoryStore) loadLiveRoomRecordingsLocked() error {
+	if s.db == nil {
+		return nil
+	}
+
+	rows, err := s.db.Query(`
+SELECT id, room_id, egress_id, started_by, storage_provider, asset_path, playback_url, status, started_at, ended_at, duration_seconds
+FROM live_room_recordings
+ORDER BY started_at DESC
+`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+
+	recordingsByRoom := make(map[string][]domain.LiveRoomRecording)
+	activeByRoom := make(map[string]string)
+	for rows.Next() {
+		var item domain.LiveRoomRecording
+		var statusRaw string
+		var endedAt sql.NullTime
+		if err := rows.Scan(
+			&item.ID,
+			&item.RoomID,
+			&item.EgressID,
+			&item.StartedBy,
+			&item.StorageProvider,
+			&item.AssetPath,
+			&item.PlaybackURL,
+			&statusRaw,
+			&item.StartedAt,
+			&endedAt,
+			&item.DurationSeconds,
+		); err != nil {
+			return err
+		}
+
+		item.Status = domain.LiveRoomRecordingStatus(strings.TrimSpace(statusRaw))
+		if item.Status == "" {
+			item.Status = domain.LiveRoomRecordingStatusReady
+		}
+		if endedAt.Valid {
+			item.EndedAt = &endedAt.Time
+		}
+
+		recordingsByRoom[item.RoomID] = append(recordingsByRoom[item.RoomID], item)
+		if item.Status == domain.LiveRoomRecordingStatusRecording {
+			if _, exists := activeByRoom[item.RoomID]; !exists {
+				activeByRoom[item.RoomID] = item.ID
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	s.liveRecordings = recordingsByRoom
+	s.activeLiveRecordingByRoom = activeByRoom
+	return nil
+}
+
 func (s *MemoryStore) persistCommunitySnapshotLocked() error {
 	for _, post := range s.posts {
 		if err := persistPostWithDB(s.db, post); err != nil {
@@ -730,7 +845,12 @@ func (s *MemoryStore) ensureBootstrapUsersWithCredentialsLocked() error {
 	bootstrap := []domain.User{
 		{ID: "u-admin", Name: "Juan Simancas", Username: "juansadmin", Email: adminEmail, Password: adminPassword, Role: domain.RoleAdmin, Plan: domain.PlanGuided, AvatarPreset: 4, University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, GlobalXP: 1800, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
 		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", Email: instructorEmail, Password: instructorPassword, Role: domain.RoleInstructor, Plan: domain.PlanGuided, AvatarPreset: 1, University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, MonitorCourseIDs: []string{"compilers-base-text", "os-guided-video"}, HoursTaught: 68, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, GlobalXP: 980, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}},
-		{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", Email: baseEmail, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, AvatarPreset: 2, University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, GlobalXP: 210, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
+	}
+
+	if demoSeedEnabled() {
+		bootstrap = append(bootstrap,
+			domain.User{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", Email: baseEmail, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, AvatarPreset: 2, University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, GlobalXP: 210, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
+		)
 	}
 
 	for _, item := range bootstrap {
@@ -964,6 +1084,14 @@ func (s *MemoryStore) persistUser(user domain.User) error {
 	return persistUserWithDB(db, user)
 }
 
+func (s *MemoryStore) persistLiveRecording(item domain.LiveRoomRecording) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	return persistLiveRecordingWithDB(db, item)
+}
+
 func persistPostWithDB(db *sql.DB, post domain.CommunityPost) error {
 	_, err := db.Exec(`
 INSERT INTO community_posts (id, author_id, author_name, category, title, body, hidden, created_at)
@@ -1170,6 +1298,49 @@ ON CONFLICT (id) DO UPDATE SET
 		user.EquippedIcon,
 		user.MentoringSessionsUsed,
 	)
+	return err
+}
+
+func persistLiveRecordingWithDB(db *sql.DB, item domain.LiveRoomRecording) error {
+	status := strings.TrimSpace(string(item.Status))
+	if status == "" {
+		status = string(domain.LiveRoomRecordingStatusReady)
+	}
+
+	var endedAt interface{}
+	if item.EndedAt != nil {
+		endedAt = *item.EndedAt
+	}
+
+	_, err := db.Exec(`
+INSERT INTO live_room_recordings (
+	id,
+	room_id,
+	egress_id,
+	started_by,
+	storage_provider,
+	asset_path,
+	playback_url,
+	status,
+	started_at,
+	ended_at,
+	duration_seconds,
+	updated_at
+)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
+ON CONFLICT (id) DO UPDATE SET
+	room_id = EXCLUDED.room_id,
+	egress_id = EXCLUDED.egress_id,
+	started_by = EXCLUDED.started_by,
+	storage_provider = EXCLUDED.storage_provider,
+	asset_path = EXCLUDED.asset_path,
+	playback_url = EXCLUDED.playback_url,
+	status = EXCLUDED.status,
+	started_at = EXCLUDED.started_at,
+	ended_at = EXCLUDED.ended_at,
+	duration_seconds = EXCLUDED.duration_seconds,
+	updated_at = NOW()
+`, item.ID, item.RoomID, item.EgressID, item.StartedBy, item.StorageProvider, item.AssetPath, item.PlaybackURL, status, item.StartedAt, endedAt, item.DurationSeconds)
 	return err
 }
 

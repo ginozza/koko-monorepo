@@ -84,8 +84,8 @@ describe("Dashboard e2e role flows", () => {
     );
 
     await screen.findByText("Top rankings");
-    expect(screen.getByText("Gastar XP en tienda")).toBeInTheDocument();
     expect(screen.getByText("Ranking actual: #1")).toBeInTheDocument();
+    expect(screen.getByText("Actualizaste avance en Compiladores Base")).toBeInTheDocument();
   });
 
   it("shows instructor dashboard without shop and rankings", async () => {
@@ -146,7 +146,7 @@ describe("Dashboard e2e role flows", () => {
     );
 
     await screen.findByText("Cola de revision");
-    expect(screen.getByText("Accesos del monitor")).toBeInTheDocument();
+    expect(screen.queryByText("Accesos del monitor")).not.toBeInTheDocument();
     expect(screen.queryByText("Top rankings")).not.toBeInTheDocument();
     expect(screen.queryByText("Gastar XP en tienda")).not.toBeInTheDocument();
 

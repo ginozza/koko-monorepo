@@ -24,7 +24,6 @@ import PlatformHeader from "@/components/layout/PlatformHeader";
 import { baseAvatarPresetIDs } from "@/lib/avatarGallery";
 import { clearBillingState, setSelectedBillingPlan } from "@/lib/billing";
 import { CosmeticKind, getCosmeticVisual } from "@/lib/cosmetics";
-import { courseCatalog } from "@/lib/courseCatalog";
 import { toast } from "@/hooks/use-toast";
 
 const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
@@ -103,6 +102,7 @@ const Profile = () => {
   const [progress, setProgress] = useState<ProgressMe | null>(null);
   const [courses, setCourses] = useState<CourseProgress[]>([]);
   const [shopState, setShopState] = useState<ShopState | null>(null);
+  const [courseTitleByID, setCourseTitleByID] = useState<Map<string, string>>(new Map());
 
   const [nameDraft, setNameDraft] = useState("");
   const [usernameDraft, setUsernameDraft] = useState("");
@@ -166,16 +166,37 @@ const Profile = () => {
     void loadProfile();
   }, [navigate]);
 
+  useEffect(() => {
+    const loadCourseTitles = async () => {
+      try {
+        const response = await fetch(`${API_URL}/guided-courses`, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          return;
+        }
+
+        const guidedCourses = (await response.json()) as Array<{ id: string; title: string }>;
+        setCourseTitleByID(new Map(guidedCourses.map((item) => [item.id, item.title])));
+      } catch {
+        // keep fallback ids when catalog is unavailable
+      }
+    };
+
+    void loadCourseTitles();
+  }, []);
+
   const enrolledCourses = useMemo(() => {
-    const byId = new Map(courseCatalog.map((item) => [item.id, item]));
     return courses
       .filter((item) => !item.completed)
       .map((item) => ({
         ...item,
-        title: byId.get(item.courseId)?.title || item.courseId,
+        title: courseTitleByID.get(item.courseId) || item.courseId,
       }))
       .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
-  }, [courses]);
+  }, [courses, courseTitleByID]);
 
   const unlockedByKind = useMemo(() => {
     const items = shopState?.items || [];

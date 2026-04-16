@@ -83,7 +83,11 @@ func (h *Handler) Router() http.Handler {
 		r.Get("/snapshot", h.GetLiveRoomSnapshot)
 		r.Post("/messages", h.PostLiveRoomMessage)
 		r.Get("/ws", h.LiveRoomWS)
+		r.Get("/recordings", h.ListLiveRoomRecordings)
 	})
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/live/rooms/{roomID}/end", h.EndLiveRoom)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/live/rooms/{roomID}/recordings/start", h.StartLiveRoomRecording)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/live/rooms/{roomID}/recordings/{recordingID}/finish", h.FinalizeLiveRoomRecording)
 
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/reviews", h.InstructorQueue)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/reports/{id}/resolve", h.InstructorResolveReport)

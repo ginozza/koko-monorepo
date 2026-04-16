@@ -2,6 +2,7 @@ package repository
 
 import (
 	"database/sql"
+	"errors"
 	"os"
 	"sort"
 	"strings"
@@ -14,36 +15,45 @@ import (
 	"bajonivel/api/internal/domain"
 )
 
+var (
+	ErrInvalidRoomID  = errors.New("invalid room id")
+	ErrInvalidUserID  = errors.New("invalid user id")
+	ErrLiveRoomClosed = errors.New("live room closed")
+)
+
 type MemoryStore struct {
-	mu                        sync.RWMutex
-	db                        *sql.DB
-	users                     map[string]domain.User
-	usersByEmail              map[string]string
-	usersByUsername           map[string]string
-	passwordResets            map[string]passwordResetRecord
-	learningPaths             map[string]domain.LearningPath
-	guidedCourses             map[string]domain.GuidedCourse
-	modules                   map[string]domain.Module
-	lessons                   map[string]domain.Lesson
-	contents                  map[string]domain.ContentItem
-	contentCatalog            []byte
-	contentCatalogVersions    []domain.ContentCatalogVersion
-	nextContentCatalogVersion int
+	mu                             sync.RWMutex
+	db                             *sql.DB
+	users                          map[string]domain.User
+	usersByEmail                   map[string]string
+	usersByUsername                map[string]string
+	passwordResets                 map[string]passwordResetRecord
+	learningPaths                  map[string]domain.LearningPath
+	guidedCourses                  map[string]domain.GuidedCourse
+	modules                        map[string]domain.Module
+	lessons                        map[string]domain.Lesson
+	contents                       map[string]domain.ContentItem
+	contentCatalog                 []byte
+	contentCatalogVersions         []domain.ContentCatalogVersion
+	nextContentCatalogVersion      int
 	publishedContentCatalogVersion int
-	progress                  map[string]domain.Progress
-	courseProgress            map[string]domain.CourseProgress
-	posts                     map[string]domain.CommunityPost
-	replies                   map[string][]domain.CommunityReply
-	reports                   []domain.CommunityReport
-	shopCatalog               []domain.ShopItem
-	liveParticipants          map[string]map[string]domain.LiveParticipant
-	liveMessages              map[string][]domain.LiveMessage
-	auditLogs                 []domain.AuditLog
-	payments                  []domain.PaymentEvent
-	xpConfig                  domain.XPConfig
-	proposals                 map[string]domain.ContentProposal
-	authRateLimit             domain.AuthRateLimitConfig
-	executionEvents           map[string][]time.Time
+	progress                       map[string]domain.Progress
+	courseProgress                 map[string]domain.CourseProgress
+	posts                          map[string]domain.CommunityPost
+	replies                        map[string][]domain.CommunityReply
+	reports                        []domain.CommunityReport
+	shopCatalog                    []domain.ShopItem
+	liveParticipants               map[string]map[string]domain.LiveParticipant
+	liveMessages                   map[string][]domain.LiveMessage
+	liveRecordings                 map[string][]domain.LiveRoomRecording
+	activeLiveRecordingByRoom      map[string]string
+	closedLiveRooms                map[string]time.Time
+	auditLogs                      []domain.AuditLog
+	payments                       []domain.PaymentEvent
+	xpConfig                       domain.XPConfig
+	proposals                      map[string]domain.ContentProposal
+	authRateLimit                  domain.AuthRateLimitConfig
+	executionEvents                map[string][]time.Time
 }
 
 type passwordResetRecord struct {
@@ -65,32 +75,48 @@ func seedCredential(emailEnvKey, passwordEnvKey, fallbackEmail string) (string, 
 	return email, password
 }
 
+func demoSeedEnabled() bool {
+	value := strings.ToLower(strings.TrimSpace(os.Getenv("ENABLE_DEMO_SEED")))
+	if value == "" {
+		return true
+	}
+	switch value {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
+}
+
 func NewMemoryStore() *MemoryStore {
 	s := &MemoryStore{
-		users:                     make(map[string]domain.User),
-		usersByEmail:              make(map[string]string),
-		usersByUsername:           make(map[string]string),
-		passwordResets:            make(map[string]passwordResetRecord),
-		learningPaths:             make(map[string]domain.LearningPath),
-		guidedCourses:             make(map[string]domain.GuidedCourse),
-		modules:                   make(map[string]domain.Module),
-		lessons:                   make(map[string]domain.Lesson),
-		contents:                  make(map[string]domain.ContentItem),
-		contentCatalog:            nil,
-		contentCatalogVersions:    []domain.ContentCatalogVersion{},
-		nextContentCatalogVersion: 1,
+		users:                          make(map[string]domain.User),
+		usersByEmail:                   make(map[string]string),
+		usersByUsername:                make(map[string]string),
+		passwordResets:                 make(map[string]passwordResetRecord),
+		learningPaths:                  make(map[string]domain.LearningPath),
+		guidedCourses:                  make(map[string]domain.GuidedCourse),
+		modules:                        make(map[string]domain.Module),
+		lessons:                        make(map[string]domain.Lesson),
+		contents:                       make(map[string]domain.ContentItem),
+		contentCatalog:                 nil,
+		contentCatalogVersions:         []domain.ContentCatalogVersion{},
+		nextContentCatalogVersion:      1,
 		publishedContentCatalogVersion: 0,
-		progress:                  make(map[string]domain.Progress),
-		courseProgress:            make(map[string]domain.CourseProgress),
-		posts:                     make(map[string]domain.CommunityPost),
-		replies:                   make(map[string][]domain.CommunityReply),
-		reports:                   []domain.CommunityReport{},
-		liveParticipants:          make(map[string]map[string]domain.LiveParticipant),
-		liveMessages:              make(map[string][]domain.LiveMessage),
-		auditLogs:                 []domain.AuditLog{},
-		payments:                  []domain.PaymentEvent{},
-		proposals:                 make(map[string]domain.ContentProposal),
-		executionEvents:           make(map[string][]time.Time),
+		progress:                       make(map[string]domain.Progress),
+		courseProgress:                 make(map[string]domain.CourseProgress),
+		posts:                          make(map[string]domain.CommunityPost),
+		replies:                        make(map[string][]domain.CommunityReply),
+		reports:                        []domain.CommunityReport{},
+		liveParticipants:               make(map[string]map[string]domain.LiveParticipant),
+		liveMessages:                   make(map[string][]domain.LiveMessage),
+		liveRecordings:                 make(map[string][]domain.LiveRoomRecording),
+		activeLiveRecordingByRoom:      make(map[string]string),
+		closedLiveRooms:                make(map[string]time.Time),
+		auditLogs:                      []domain.AuditLog{},
+		payments:                       []domain.PaymentEvent{},
+		proposals:                      make(map[string]domain.ContentProposal),
+		executionEvents:                make(map[string][]time.Time),
 	}
 	s.seed()
 	return s
@@ -122,10 +148,15 @@ func (s *MemoryStore) seed() {
 
 	seedUsers := []domain.User{
 		{ID: "u-admin", Name: "Juan Simancas", Username: "juansadmin", University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, Email: adminEmail, AvatarPreset: 4, Password: adminPassword, Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1800, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
-		{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, Email: instructorEmail, AvatarPreset: 1, Password: instructorPassword, Role: domain.RoleInstructor, Plan: domain.PlanGuided, MonitorCourseIDs: []string{"os-guided-video", "compilers-base-text"}, HoursTaught: 68, GlobalXP: 980, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}, ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
-		{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, Email: baseEmail, AvatarPreset: 2, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 210, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
-		{ID: "u-guided", Name: "Estudiante Guided", Username: "pinguinodinamico", University: "Universidad de los Andes", Bio: "Enfocado en laboratorios guiados con feedback de monitoría.", Links: []string{"https://huggingface.co"}, Email: guidedEmail, AvatarPreset: 3, Password: guidedPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 460, DomainXP: map[string]int{"compilers": 200, "operating-systems": 150, "ai": 110}, Level: 2, Streak: 9, Achievements: []string{"Ciclo de Estudio 7d"}, ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
-		{ID: "u-juan", Name: "Juan Simancas", Username: "juansimancas007", University: "Universidad de los Andes", Bio: "Perfil de pruebas para validar tienda, badges e iconos.", Links: []string{"https://github.com/juansimancas007"}, Email: juanEmail, AvatarPreset: 4, Password: juanPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 3500, DomainXP: map[string]int{"compilers": 900, "operating-systems": 800, "ai": 700}, Level: 12, Streak: 12, Achievements: []string{"Tester de Cosmeticos"}, EquippedIcon: "", ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
+	}
+
+	if demoSeedEnabled() {
+		seedUsers = append(seedUsers,
+			domain.User{ID: "u-instructor", Name: "Instructora Sistemas", Username: "daemonmaestra", University: "Universidad de Antioquia", Bio: "Mentora en scheduling, concurrencia y laboratorios de SO.", Links: []string{"https://github.com"}, Email: instructorEmail, AvatarPreset: 1, Password: instructorPassword, Role: domain.RoleInstructor, Plan: domain.PlanGuided, MonitorCourseIDs: []string{"os-guided-video", "compilers-base-text"}, HoursTaught: 68, GlobalXP: 980, DomainXP: map[string]int{"compilers": 320, "operating-systems": 430, "ai": 230}, Level: 4, Streak: 17, Achievements: []string{"Mentoria Activa"}, ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
+			domain.User{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, Email: baseEmail, AvatarPreset: 2, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 210, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
+			domain.User{ID: "u-guided", Name: "Estudiante Guided", Username: "pinguinodinamico", University: "Universidad de los Andes", Bio: "Enfocado en laboratorios guiados con feedback de monitoría.", Links: []string{"https://huggingface.co"}, Email: guidedEmail, AvatarPreset: 3, Password: guidedPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 460, DomainXP: map[string]int{"compilers": 200, "operating-systems": 150, "ai": 110}, Level: 2, Streak: 9, Achievements: []string{"Ciclo de Estudio 7d"}, ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
+			domain.User{ID: "u-juan", Name: "Juan Simancas", Username: "juansimancas007", University: "Universidad de los Andes", Bio: "Perfil de pruebas para validar tienda, badges e iconos.", Links: []string{"https://github.com/juansimancas007"}, Email: juanEmail, AvatarPreset: 4, Password: juanPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 3500, DomainXP: map[string]int{"compilers": 900, "operating-systems": 800, "ai": 700}, Level: 12, Streak: 12, Achievements: []string{"Tester de Cosmeticos"}, EquippedIcon: "", ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
+		)
 	}
 
 	for _, user := range seedUsers {
@@ -247,6 +278,13 @@ func (s *MemoryStore) seed() {
 			Rarity:      "epic",
 			Preview:     "arc-crown",
 		},
+	}
+
+	if !demoSeedEnabled() {
+		s.reports = []domain.CommunityReport{}
+		s.auditLogs = []domain.AuditLog{}
+		s.payments = []domain.PaymentEvent{}
+		return
 	}
 
 	learningPaths := []domain.LearningPath{
@@ -1161,6 +1199,10 @@ func (s *MemoryStore) UpsertLiveParticipant(roomID string, participant domain.Li
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if _, closed := s.closedLiveRooms[roomID]; closed {
+		return
+	}
+
 	if _, ok := s.liveParticipants[roomID]; !ok {
 		s.liveParticipants[roomID] = map[string]domain.LiveParticipant{}
 	}
@@ -1244,6 +1286,252 @@ func (s *MemoryStore) RemoveLiveParticipant(roomID, userID string) {
 	}
 }
 
+func (s *MemoryStore) CloseLiveRoom(roomID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return false
+	}
+
+	_, hadParticipants := s.liveParticipants[roomID]
+	_, hadMessages := s.liveMessages[roomID]
+	_, alreadyClosed := s.closedLiveRooms[roomID]
+
+	delete(s.liveParticipants, roomID)
+	delete(s.liveMessages, roomID)
+	s.closedLiveRooms[roomID] = time.Now()
+
+	return hadParticipants || hadMessages || !alreadyClosed
+}
+
+func (s *MemoryStore) IsLiveRoomClosed(roomID string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	_, ok := s.closedLiveRooms[strings.TrimSpace(roomID)]
+	return ok
+}
+
+func (s *MemoryStore) StartLiveRoomRecording(roomID, actorID, storageProvider string) (domain.LiveRoomRecording, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	roomID = strings.TrimSpace(roomID)
+	actorID = strings.TrimSpace(actorID)
+	storageProvider = strings.TrimSpace(storageProvider)
+	if roomID == "" {
+		return domain.LiveRoomRecording{}, ErrInvalidRoomID
+	}
+	if actorID == "" {
+		return domain.LiveRoomRecording{}, ErrInvalidUserID
+	}
+	if storageProvider == "" {
+		storageProvider = "manual"
+	}
+
+	if _, closed := s.closedLiveRooms[roomID]; closed {
+		return domain.LiveRoomRecording{}, ErrLiveRoomClosed
+	}
+
+	if activeID := s.activeLiveRecordingByRoom[roomID]; activeID != "" {
+		for _, item := range s.liveRecordings[roomID] {
+			if item.ID == activeID {
+				return item, nil
+			}
+		}
+	}
+
+	now := time.Now()
+	item := domain.LiveRoomRecording{
+		ID:              "rec-" + uuid.NewString()[:8],
+		RoomID:          roomID,
+		EgressID:        "",
+		StartedBy:       actorID,
+		StorageProvider: storageProvider,
+		AssetPath:       "",
+		PlaybackURL:     "",
+		Status:          domain.LiveRoomRecordingStatusRecording,
+		StartedAt:       now,
+		EndedAt:         nil,
+		DurationSeconds: 0,
+	}
+
+	items := append([]domain.LiveRoomRecording{item}, s.liveRecordings[roomID]...)
+	s.liveRecordings[roomID] = items
+	s.activeLiveRecordingByRoom[roomID] = item.ID
+
+	if err := s.persistLiveRecording(item); err != nil {
+		logPersistenceError("start_live_room_recording", err)
+	}
+
+	return item, nil
+}
+
+func (s *MemoryStore) FinalizeLiveRoomRecording(roomID, recordingID, actorID, assetPath, playbackURL string) (domain.LiveRoomRecording, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	roomID = strings.TrimSpace(roomID)
+	recordingID = strings.TrimSpace(recordingID)
+	actorID = strings.TrimSpace(actorID)
+	assetPath = strings.TrimSpace(assetPath)
+	playbackURL = strings.TrimSpace(playbackURL)
+	if roomID == "" {
+		return domain.LiveRoomRecording{}, false
+	}
+
+	items := s.liveRecordings[roomID]
+	for idx := range items {
+		item := items[idx]
+		if recordingID != "" && item.ID != recordingID {
+			continue
+		}
+		if recordingID == "" && item.Status != domain.LiveRoomRecordingStatusRecording {
+			continue
+		}
+
+		now := time.Now()
+		if item.Status == domain.LiveRoomRecordingStatusRecording {
+			item.Status = domain.LiveRoomRecordingStatusReady
+			item.EndedAt = &now
+			item.DurationSeconds = int(now.Sub(item.StartedAt).Seconds())
+		}
+		if assetPath != "" {
+			item.AssetPath = assetPath
+		}
+		if playbackURL != "" {
+			item.PlaybackURL = playbackURL
+		}
+		if item.PlaybackURL == "" {
+			item.PlaybackURL = "/videos/live/" + item.ID + ".mp4"
+		}
+		if item.AssetPath == "" {
+			item.AssetPath = "live/rooms/" + roomID + "/" + item.ID + ".mp4"
+		}
+		if actorID != "" {
+			item.StartedBy = actorID
+		}
+
+		items[idx] = item
+		s.liveRecordings[roomID] = items
+		if s.activeLiveRecordingByRoom[roomID] == item.ID && item.Status != domain.LiveRoomRecordingStatusRecording {
+			delete(s.activeLiveRecordingByRoom, roomID)
+		}
+
+		if err := s.persistLiveRecording(item); err != nil {
+			logPersistenceError("finalize_live_room_recording", err)
+		}
+
+		return item, true
+	}
+
+	return domain.LiveRoomRecording{}, false
+}
+
+func (s *MemoryStore) SetLiveRoomRecordingEgress(roomID, recordingID, egressID, assetPath, playbackURL string) (domain.LiveRoomRecording, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	roomID = strings.TrimSpace(roomID)
+	recordingID = strings.TrimSpace(recordingID)
+	egressID = strings.TrimSpace(egressID)
+	assetPath = strings.TrimSpace(assetPath)
+	playbackURL = strings.TrimSpace(playbackURL)
+	if roomID == "" || recordingID == "" {
+		return domain.LiveRoomRecording{}, false
+	}
+
+	items := s.liveRecordings[roomID]
+	for idx := range items {
+		item := items[idx]
+		if item.ID != recordingID {
+			continue
+		}
+		if egressID != "" {
+			item.EgressID = egressID
+		}
+		if assetPath != "" {
+			item.AssetPath = assetPath
+		}
+		if playbackURL != "" {
+			item.PlaybackURL = playbackURL
+		}
+
+		items[idx] = item
+		s.liveRecordings[roomID] = items
+		if err := s.persistLiveRecording(item); err != nil {
+			logPersistenceError("set_live_room_recording_egress", err)
+		}
+		return item, true
+	}
+
+	return domain.LiveRoomRecording{}, false
+}
+
+func (s *MemoryStore) GetLiveRoomRecording(roomID, recordingID string) (domain.LiveRoomRecording, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	roomID = strings.TrimSpace(roomID)
+	recordingID = strings.TrimSpace(recordingID)
+	if roomID == "" || recordingID == "" {
+		return domain.LiveRoomRecording{}, false
+	}
+
+	for _, item := range s.liveRecordings[roomID] {
+		if item.ID == recordingID {
+			return item, true
+		}
+	}
+
+	return domain.LiveRoomRecording{}, false
+}
+
+func (s *MemoryStore) GetActiveLiveRoomRecording(roomID string) (domain.LiveRoomRecording, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return domain.LiveRoomRecording{}, false
+	}
+
+	activeID := s.activeLiveRecordingByRoom[roomID]
+	if activeID == "" {
+		return domain.LiveRoomRecording{}, false
+	}
+
+	for _, item := range s.liveRecordings[roomID] {
+		if item.ID == activeID && item.Status == domain.LiveRoomRecordingStatusRecording {
+			return item, true
+		}
+	}
+
+	return domain.LiveRoomRecording{}, false
+}
+
+func (s *MemoryStore) ListLiveRoomRecordings(roomID string, limit int) []domain.LiveRoomRecording {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	items := s.liveRecordings[strings.TrimSpace(roomID)]
+	if len(items) == 0 {
+		return []domain.LiveRoomRecording{}
+	}
+
+	if limit <= 0 || limit >= len(items) {
+		result := make([]domain.LiveRoomRecording, len(items))
+		copy(result, items)
+		return result
+	}
+
+	result := make([]domain.LiveRoomRecording, limit)
+	copy(result, items[:limit])
+	return result
+}
+
 func (s *MemoryStore) ListLiveParticipants(roomID string) []domain.LiveParticipant {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -1267,6 +1555,9 @@ func (s *MemoryStore) ListActiveLiveRooms() []domain.LiveRoomCatalogEntry {
 
 	rooms := make([]domain.LiveRoomCatalogEntry, 0, len(s.liveParticipants))
 	for roomID, participantsMap := range s.liveParticipants {
+		if _, closed := s.closedLiveRooms[roomID]; closed {
+			continue
+		}
 		if len(participantsMap) == 0 {
 			continue
 		}
@@ -1316,6 +1607,10 @@ func (s *MemoryStore) ListActiveLiveRooms() []domain.LiveRoomCatalogEntry {
 func (s *MemoryStore) AddLiveMessage(message domain.LiveMessage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if _, closed := s.closedLiveRooms[message.RoomID]; closed {
+		return
+	}
 
 	items := append(s.liveMessages[message.RoomID], message)
 	if len(items) > 100 {

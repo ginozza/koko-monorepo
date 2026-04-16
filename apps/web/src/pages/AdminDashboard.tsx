@@ -13,7 +13,6 @@ import {
 } from "lucide-react";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import { Button } from "@/components/ui/button";
-import { courseCatalog } from "@/lib/courseCatalog";
 
 const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
 
@@ -258,6 +257,7 @@ const AdminDashboard = () => {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [guidedCourses, setGuidedCourses] = useState<Array<{ id: string; title: string; requiresPlan: string }>>([]);
 
   const [metrics, setMetrics] = useState<MetricsPayload | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -280,13 +280,9 @@ const AdminDashboard = () => {
   const [monitorEmail, setMonitorEmail] = useState("");
   const [monitorPassword, setMonitorPassword] = useState("");
   const [monitorUniversity, setMonitorUniversity] = useState("");
-  const [monitorPlan, setMonitorPlan] = useState<"base" | "guided">("guided");
-  const [monitorHours, setMonitorHours] = useState("0");
   const [monitorCourseIDs, setMonitorCourseIDs] = useState<string[]>([]);
   const [monitorSaving, setMonitorSaving] = useState(false);
   const [monitorFeedback, setMonitorFeedback] = useState("");
-  const [monitorHoursByID, setMonitorHoursByID] = useState<Record<string, string>>({});
-  const [monitorPlanByID, setMonitorPlanByID] = useState<Record<string, string>>({});
   const [monitorCoursesByID, setMonitorCoursesByID] = useState<Record<string, string>>({});
   const [monitorUpdateBusyByID, setMonitorUpdateBusyByID] = useState<Record<string, boolean>>({});
 
@@ -486,28 +482,6 @@ const AdminDashboard = () => {
   };
 
   useEffect(() => {
-    setMonitorHoursByID((current) => {
-      const next: Record<string, string> = { ...current };
-      monitors.forEach((item) => {
-        if (next[item.id] !== undefined) {
-          return;
-        }
-        next[item.id] = String(item.hoursTaught ?? 0);
-      });
-      return next;
-    });
-
-    setMonitorPlanByID((current) => {
-      const next: Record<string, string> = { ...current };
-      monitors.forEach((item) => {
-        if (next[item.id] !== undefined) {
-          return;
-        }
-        next[item.id] = item.plan || "guided";
-      });
-      return next;
-    });
-
     setMonitorCoursesByID((current) => {
       const next: Record<string, string> = { ...current };
       monitors.forEach((item) => {
@@ -550,6 +524,28 @@ const AdminDashboard = () => {
 
     void loadSession();
   }, [navigate, refreshAdminData]);
+
+  useEffect(() => {
+    const loadGuidedCourses = async () => {
+      try {
+        const response = await fetch(`${API_URL}/guided-courses`, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          return;
+        }
+
+        const payload = (await response.json()) as Array<{ id: string; title: string; requiresPlan: string }>;
+        setGuidedCourses(payload);
+      } catch {
+        // Leave the options empty if the backend is unavailable.
+      }
+    };
+
+    void loadGuidedCourses();
+  }, []);
 
   const onReviewTicket = async (ticketID: string, decision: "resolve" | "dismiss") => {
     setIncidentError("");
@@ -623,11 +619,11 @@ const AdminDashboard = () => {
 
   const monitorCourseOptions = useMemo(
     () =>
-      courseCatalog.map((item) => ({
+      guidedCourses.map((item) => ({
         id: item.id,
-        label: `${item.title} (${item.tier})`,
+        label: `${item.title} (${item.requiresPlan})`,
       })),
-    [],
+    [guidedCourses],
   );
 
   const toggleMonitorCourseID = (courseID: string) => {
@@ -659,8 +655,6 @@ const AdminDashboard = () => {
           email: monitorEmail,
           password: monitorPassword,
           university: monitorUniversity,
-          plan: monitorPlan,
-          hoursTaught: Number(monitorHours || "0"),
           courseIds: monitorCourseIDs,
           links: [],
         }),
@@ -677,8 +671,6 @@ const AdminDashboard = () => {
       setMonitorEmail("");
       setMonitorPassword("");
       setMonitorUniversity("");
-      setMonitorPlan("guided");
-      setMonitorHours("0");
       setMonitorCourseIDs([]);
       setMonitorFeedback("Cuenta monitor creada correctamente.");
       await refreshAdminData();
@@ -696,8 +688,6 @@ const AdminDashboard = () => {
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          hoursTaught: Number(monitorHoursByID[monitorID] || "0"),
-          plan: monitorPlanByID[monitorID] || "guided",
           courseIds: parseCourseIDs(monitorCoursesByID[monitorID] || ""),
         }),
       });
@@ -1233,23 +1223,6 @@ const AdminDashboard = () => {
                     value={monitorUniversity}
                     onChange={(event) => setMonitorUniversity(event.target.value)}
                   />
-                  <select
-                    className="rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-sm text-foreground"
-                    value={monitorPlan}
-                    onChange={(event) => setMonitorPlan(event.target.value as "base" | "guided")}
-                  >
-                    <option value="guided">Plan guided</option>
-                    <option value="base">Plan base</option>
-                  </select>
-                  <input
-                    className="rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-sm text-foreground md:col-span-2"
-                    type="number"
-                    min={0}
-                    step={0.5}
-                    placeholder="Horas historicas dictadas"
-                    value={monitorHours}
-                    onChange={(event) => setMonitorHours(event.target.value)}
-                  />
                 </div>
 
                 <div className="mt-3">
@@ -1280,8 +1253,6 @@ const AdminDashboard = () => {
                   <thead className="bg-background/60 text-xs uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th className="px-3 py-2">Monitor</th>
-                      <th className="px-3 py-2">Plan</th>
-                      <th className="px-3 py-2">Horas</th>
                       <th className="px-3 py-2">Cursos</th>
                       <th className="px-3 py-2">Accion</th>
                     </tr>
@@ -1289,7 +1260,7 @@ const AdminDashboard = () => {
                   <tbody>
                     {monitors.length === 0 ? (
                       <tr>
-                        <td className="px-3 py-3 text-muted-foreground" colSpan={5}>No hay cuentas monitor registradas.</td>
+                        <td className="px-3 py-3 text-muted-foreground" colSpan={3}>No hay cuentas monitor registradas.</td>
                       </tr>
                     ) : (
                       monitors.map((item) => (
@@ -1297,32 +1268,6 @@ const AdminDashboard = () => {
                           <td className="px-3 py-2">
                             <p className="font-medium text-foreground">@{item.username}</p>
                             <p className="text-xs text-muted-foreground">{item.email}</p>
-                          </td>
-                          <td className="px-3 py-2">
-                            <select
-                              className="rounded-md border border-border/35 bg-background/70 px-2 py-1 text-xs text-foreground"
-                              value={monitorPlanByID[item.id] || item.plan}
-                              onChange={(event) => setMonitorPlanByID((current) => ({
-                                ...current,
-                                [item.id]: event.target.value,
-                              }))}
-                            >
-                              <option value="guided">guided</option>
-                              <option value="base">base</option>
-                            </select>
-                          </td>
-                          <td className="px-3 py-2">
-                            <input
-                              className="w-24 rounded-md border border-border/35 bg-background/70 px-2 py-1 text-xs text-foreground"
-                              type="number"
-                              min={0}
-                              step={0.5}
-                              value={monitorHoursByID[item.id] ?? String(item.hoursTaught ?? 0)}
-                              onChange={(event) => setMonitorHoursByID((current) => ({
-                                ...current,
-                                [item.id]: event.target.value,
-                              }))}
-                            />
                           </td>
                           <td className="px-3 py-2">
                             <input
@@ -1366,7 +1311,7 @@ const AdminDashboard = () => {
                     <div key={item.monitorId} className="rounded-xl border border-border/20 bg-background/45 px-3 py-2">
                       <p className="text-sm font-semibold text-foreground">@{item.username}</p>
                       <p className="text-xs text-muted-foreground">
-                        {item.hoursTaught.toFixed(1)} h dictadas · {item.studentsInDesignedCourses} estudiantes · {item.courseCount} cursos
+                        {item.studentsInDesignedCourses} estudiantes · {item.courseCount} cursos
                       </p>
                       <p className="mt-1 text-[11px] text-muted-foreground">
                         Cursos: {item.courseIds.length ? item.courseIds.join(", ") : "Sin asignacion"}

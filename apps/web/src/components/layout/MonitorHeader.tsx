@@ -31,11 +31,9 @@ const MonitorHeader = ({ user }: { user?: HeaderUser | null }) => {
     <header className="sticky top-0 z-40 border-b border-border/40 bg-background/75 backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
         <Link to="/monitor/dashboard" className="group flex items-center gap-2">
-          <span className="rounded-lg border border-muted-foreground/40 bg-muted/20 p-1.5 text-muted-foreground transition group-hover:scale-105 group-hover:text-foreground">
-            <Terminal className="h-4 w-4" />
-          </span>
-          <span className="text-sm font-bold tracking-[0.2em] text-foreground md:text-base">
-            BAJO<span className="text-muted-foreground">NIVEL</span>
+          <Terminal className="h-6 w-6 text-primary" />
+          <span className="text-lg font-bold tracking-tight text-foreground">
+            BAJO<span className="text-primary">NIVEL</span>
           </span>
         </Link>
 

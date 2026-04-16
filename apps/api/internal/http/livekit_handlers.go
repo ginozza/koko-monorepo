@@ -5,14 +5,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
+	"os"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	lksdk "github.com/livekit/server-sdk-go"
 	"github.com/livekit/protocol/auth"
 	lkproto "github.com/livekit/protocol/livekit"
+	lksdk "github.com/livekit/server-sdk-go"
 
 	"bajonivel/api/internal/domain"
 )
@@ -65,6 +67,142 @@ func (h *Handler) liveKitHTTPURL() string {
 
 func (h *Handler) roomServiceClient() *lksdk.RoomServiceClient {
 	return lksdk.NewRoomServiceClient(h.liveKitHTTPURL(), h.liveKitAPIKey, h.liveKitSecret)
+}
+
+func (h *Handler) egressServiceClient() *lksdk.EgressClient {
+	return lksdk.NewEgressClient(h.liveKitHTTPURL(), h.liveKitAPIKey, h.liveKitSecret)
+}
+
+func envFirst(keys ...string) string {
+	for _, key := range keys {
+		value := strings.TrimSpace(os.Getenv(key))
+		if value != "" {
+			return value
+		}
+	}
+	return ""
+}
+
+func recordingS3Config() (endpoint, bucket, accessKey, secretKey, region string, forcePathStyle bool) {
+	endpoint = envFirst("LIVE_RECORDING_S3_ENDPOINT", "BUNNY_STORAGE_ENDPOINT")
+	bucket = envFirst("LIVE_RECORDING_S3_BUCKET", "BUNNY_STORAGE_ZONE")
+	accessKey = envFirst("LIVE_RECORDING_S3_ACCESS_KEY", "BUNNY_STORAGE_ACCESS_KEY")
+	secretKey = envFirst("LIVE_RECORDING_S3_SECRET_KEY", "BUNNY_STORAGE_SECRET_KEY")
+	region = envFirst("LIVE_RECORDING_S3_REGION", "BUNNY_STORAGE_REGION")
+	if region == "" {
+		region = "us-east-1"
+	}
+
+	flag := strings.ToLower(envFirst("LIVE_RECORDING_S3_FORCE_PATH_STYLE", "BUNNY_STORAGE_FORCE_PATH_STYLE"))
+	forcePathStyle = flag == "1" || flag == "true" || flag == "yes" || flag == "on"
+	return
+}
+
+func recordingPlaybackBaseURL() string {
+	return strings.TrimRight(envFirst("BUNNY_VIDEO_BASE_URL", "BUNNY_STREAM_BASE_URL"), "/")
+}
+
+func recordingAssetPath(roomID, recordingID string) string {
+	roomID = strings.TrimSpace(roomID)
+	recordingID = strings.TrimSpace(recordingID)
+	if roomID == "" || recordingID == "" {
+		return ""
+	}
+	return fmt.Sprintf("live/rooms/%s/%s.mp4", roomID, recordingID)
+}
+
+func recordingPlaybackURL(assetPath string) string {
+	assetPath = strings.TrimSpace(assetPath)
+	if assetPath == "" {
+		return ""
+	}
+	baseURL := recordingPlaybackBaseURL()
+	if baseURL == "" {
+		return ""
+	}
+	return baseURL + "/" + strings.TrimLeft(assetPath, "/")
+}
+
+func (h *Handler) liveKitRoomRecordingEnabled() bool {
+	if !h.liveKitEnabled() {
+		return false
+	}
+	_, bucket, accessKey, secretKey, _, _ := recordingS3Config()
+	return bucket != "" && accessKey != "" && secretKey != ""
+}
+
+func locationToAssetPath(location string) string {
+	location = strings.TrimSpace(location)
+	if location == "" {
+		return ""
+	}
+
+	parsed, err := url.Parse(location)
+	if err != nil {
+		return strings.TrimLeft(location, "/")
+	}
+	if parsed.Scheme == "" {
+		return strings.TrimLeft(location, "/")
+	}
+
+	trimmed := strings.Trim(parsed.Path, "/")
+	if trimmed == "" {
+		return ""
+	}
+
+	if parsed.Scheme == "s3" {
+		parts := strings.Split(trimmed, "/")
+		if len(parts) > 1 {
+			return strings.Join(parts[1:], "/")
+		}
+	}
+
+	return trimmed
+}
+
+func (h *Handler) liveKitStartRoomRecordingEgress(ctx context.Context, roomID, recordingID string) (egressID, assetPath, playbackURL string, err error) {
+	endpoint, bucket, accessKey, secretKey, region, forcePathStyle := recordingS3Config()
+	assetPath = recordingAssetPath(roomID, recordingID)
+	if assetPath == "" {
+		return "", "", "", fmt.Errorf("invalid recording path")
+	}
+
+	request := &lkproto.RoomCompositeEgressRequest{
+		RoomName: roomID,
+		Layout:   "speaker-dark",
+		FileOutputs: []*lkproto.EncodedFileOutput{
+			{
+				FileType: lkproto.EncodedFileType_MP4,
+				Filepath: assetPath,
+				Output: &lkproto.EncodedFileOutput_S3{
+					S3: &lkproto.S3Upload{
+						AccessKey:      accessKey,
+						Secret:         secretKey,
+						Region:         region,
+						Endpoint:       endpoint,
+						Bucket:         bucket,
+						ForcePathStyle: forcePathStyle,
+					},
+				},
+			},
+		},
+	}
+
+	info, err := h.egressServiceClient().StartRoomCompositeEgress(ctx, request)
+	if err != nil {
+		return "", "", "", err
+	}
+
+	return strings.TrimSpace(info.GetEgressId()), assetPath, recordingPlaybackURL(assetPath), nil
+}
+
+func (h *Handler) liveKitStopRoomRecordingEgress(ctx context.Context, egressID string) (*lkproto.EgressInfo, error) {
+	egressID = strings.TrimSpace(egressID)
+	if egressID == "" {
+		return nil, fmt.Errorf("invalid egress id")
+	}
+
+	return h.egressServiceClient().StopEgress(ctx, &lkproto.StopEgressRequest{EgressId: egressID})
 }
 
 func normalizeLiveKitRole(raw string) domain.Role {
@@ -169,6 +307,9 @@ func (h *Handler) listLiveKitRooms(ctx context.Context) ([]domain.LiveRoomCatalo
 	now := time.Now()
 
 	for _, roomID := range roomIDs {
+		if h.service.IsLiveRoomClosed(roomID) {
+			continue
+		}
 		participantCount := 0
 		participants := []domain.LiveRoomCatalogParticipant{}
 
@@ -222,6 +363,10 @@ func (h *Handler) LiveKitRoomToken(w http.ResponseWriter, r *http.Request) {
 	roomID := strings.TrimSpace(chi.URLParam(r, "roomID"))
 	if roomID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid room id"})
+		return
+	}
+	if h.service.IsLiveRoomClosed(roomID) {
+		writeJSON(w, http.StatusGone, map[string]string{"error": "room closed"})
 		return
 	}
 

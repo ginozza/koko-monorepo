@@ -1026,6 +1026,95 @@ func TestListActiveLiveRooms(t *testing.T) {
 	}
 }
 
+func TestEndLiveRoomRemovesItFromActiveRooms(t *testing.T) {
+	fx := newTestFixture()
+	userAuth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+
+	openResp := performRequest(fx.router, http.MethodGet, "/live/rooms/so-live-mentoria/snapshot", userAuth, nil)
+	if openResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 getting live snapshot, got %d", openResp.Code)
+	}
+
+	closeResp := performRequest(fx.router, http.MethodPost, "/live/rooms/so-live-mentoria/end", adminAuth, nil)
+	if closeResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 closing live room, got %d", closeResp.Code)
+	}
+
+	roomsResp := performRequest(fx.router, http.MethodGet, "/live/rooms", userAuth, nil)
+	if roomsResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 listing active live rooms, got %d", roomsResp.Code)
+	}
+
+	var rooms []domain.LiveRoomCatalogEntry
+	if err := json.NewDecoder(roomsResp.Body).Decode(&rooms); err != nil {
+		t.Fatalf("failed decoding live rooms after close: %v", err)
+	}
+
+	for _, room := range rooms {
+		if room.RoomID == "so-live-mentoria" {
+			t.Fatalf("expected live room to be removed after close")
+		}
+	}
+}
+
+func TestLiveRoomRecordingLifecycle(t *testing.T) {
+	fx := newTestFixture()
+	instructorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
+	userAuth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+
+	snapshotResp := performRequest(fx.router, http.MethodGet, "/live/rooms/so-live-mentoria/snapshot", userAuth, nil)
+	if snapshotResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 getting live snapshot, got %d", snapshotResp.Code)
+	}
+
+	startResp := performRequest(fx.router, http.MethodPost, "/live/rooms/so-live-mentoria/recordings/start", instructorAuth, nil)
+	if startResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 starting recording, got %d", startResp.Code)
+	}
+
+	var started domain.LiveRoomRecording
+	if err := json.NewDecoder(startResp.Body).Decode(&started); err != nil {
+		t.Fatalf("failed decoding start recording response: %v", err)
+	}
+	if started.Status != domain.LiveRoomRecordingStatusRecording {
+		t.Fatalf("expected recording status recording, got %q", started.Status)
+	}
+
+	finishPayload := []byte(`{"playbackUrl":"https://videos.bajonivel.dev/live/so-live-mentoria/rec-final.mp4","assetPath":"live/so-live-mentoria/rec-final.mp4"}`)
+	finishResp := performRequest(fx.router, http.MethodPost, "/live/rooms/so-live-mentoria/recordings/"+started.ID+"/finish", instructorAuth, finishPayload)
+	if finishResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 finishing recording, got %d", finishResp.Code)
+	}
+
+	var finished domain.LiveRoomRecording
+	if err := json.NewDecoder(finishResp.Body).Decode(&finished); err != nil {
+		t.Fatalf("failed decoding finish recording response: %v", err)
+	}
+	if finished.Status != domain.LiveRoomRecordingStatusReady {
+		t.Fatalf("expected recording status ready, got %q", finished.Status)
+	}
+	if finished.PlaybackURL == "" {
+		t.Fatalf("expected playback url after finish")
+	}
+
+	listResp := performRequest(fx.router, http.MethodGet, "/live/rooms/so-live-mentoria/recordings", userAuth, nil)
+	if listResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 listing recordings, got %d", listResp.Code)
+	}
+
+	var recordings []domain.LiveRoomRecording
+	if err := json.NewDecoder(listResp.Body).Decode(&recordings); err != nil {
+		t.Fatalf("failed decoding recordings list response: %v", err)
+	}
+	if len(recordings) == 0 {
+		t.Fatalf("expected recordings in room list")
+	}
+	if recordings[0].ID != started.ID {
+		t.Fatalf("expected first recording %q, got %q", started.ID, recordings[0].ID)
+	}
+}
+
 func TestInstructorProposalLifecycleAndAdminApproval(t *testing.T) {
 	fx := newTestFixture()
 	instructorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")

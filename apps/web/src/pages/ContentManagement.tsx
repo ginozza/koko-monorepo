@@ -14,7 +14,6 @@ import {
   Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { courseCatalog, CourseActivity } from "@/lib/courseCatalog";
 import MonitorHeader from "@/components/layout/MonitorHeader";
 
 const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080")
@@ -280,39 +279,6 @@ const allowedTypesByTier = (tier: TierType): ActivityType[] => {
   return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab"];
 };
 
-const mapCatalogActivity = (activity: CourseActivity): ActivityDraft => {
-  if (activity.type === "mcq") {
-    return {
-      ...emptyActivity("mcq"),
-      id: activity.id,
-      title: activity.title,
-      prompt: activity.question,
-      options: activity.options,
-      correctIndex: activity.correctIndex,
-      correctIndexes: [activity.correctIndex],
-    };
-  }
-
-  if (activity.type === "video") {
-    return {
-      ...emptyActivity("video"),
-      id: activity.id,
-      title: activity.title,
-      prompt: activity.prompt,
-      videoUrl: activity.videoUrl,
-    };
-  }
-
-  return {
-    ...emptyActivity("code"),
-    id: activity.id,
-    title: activity.title,
-    prompt: activity.prompt,
-    language: normalizeCodeLanguage(activity.language),
-    starterCode: activity.starter,
-  };
-};
-
 const normalizeStoredCourses = (courses: CourseDraft[]): CourseDraft[] => courses.map((course) => ({
   ...course,
   classes: course.classes.map((courseClass) => ({
@@ -344,27 +310,10 @@ const normalizeStoredCourses = (courses: CourseDraft[]): CourseDraft[] => course
   })),
 }));
 
-const seedFromCatalog = (): CourseDraft[] => courseCatalog.map((course) => ({
-  id: course.id,
-  title: course.title,
-  subtitle: course.subtitle,
-  domain: course.domain,
-  tier: course.tier,
-  estimatedHours: course.estimatedHours,
-  completionXP: course.completionXP,
-  status: "published",
-  createdBy: "seed",
-  createdAt: new Date().toISOString(),
-  classes: course.classes.map((courseClass) => ({
-    id: courseClass.id,
-    title: courseClass.title,
-    summary: "",
-    activities: [
-      ...courseClass.pages.flatMap((page) => page.activities.map(mapCatalogActivity)),
-      ...courseClass.finalExam.map(mapCatalogActivity),
-    ],
-  })),
-}));
+const seedFromCatalog = async (): Promise<CourseDraft[]> => {
+  const loaded = await readRemoteCourses();
+  return loaded || [];
+};
 
 const readRemoteCourses = async (): Promise<CourseDraft[] | null> => {
   try {
@@ -457,9 +406,8 @@ const ContentManagement = () => {
         if (loaded && loaded.length > 0) {
           setCourses(loaded);
         } else {
-          const seed = seedFromCatalog();
+          const seed = await seedFromCatalog();
           setCourses(seed);
-          void persistCourses(seed);
         }
         setCatalogReady(true);
       } catch {

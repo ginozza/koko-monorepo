@@ -40,7 +40,9 @@ const TrustedBySection = () => {
             <article
               key={item.author}
               className={`relative rounded-2xl border border-border/40 bg-background/70 p-4 pr-12 shadow-xl shadow-primary/5 backdrop-blur-sm transition-transform duration-300 hover:-translate-y-1 ${
-                index % 2 === 0 ? "md:-translate-y-1" : "md:translate-y-2"
+                index % 2 === 0
+                  ? "md:-translate-y-1 md:hover:-translate-y-3"
+                  : "md:translate-y-2 md:hover:-translate-y-1"
               }`}
             >
               <div className="absolute right-3 top-3 flex items-center gap-1" aria-label={`Calificacion ${item.rating} de 5`}>

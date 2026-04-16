@@ -3,13 +3,10 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   Activity,
   ArrowRight,
-  BookOpen,
   ClipboardCheck,
-  Flame,
   GraduationCap,
   ShieldAlert,
   ShoppingBag,
-  Sparkles,
   Trophy,
   Users,
   Video,
@@ -113,12 +110,18 @@ type ContentProposal = {
   updatedAt: string;
 };
 
-const describeAction = (item: ActivityEvent) => {
+const describeAction = (
+  item: ActivityEvent,
+  courseTitleByID: Map<string, string>,
+  contentTitleByID: Map<string, string>,
+) => {
   if (item.action === "save_course_progress") {
-    return `Actualizaste avance en ${item.entityId}`;
+	const courseTitle = courseTitleByID.get(item.entityId) || item.entityId;
+	return `Actualizaste avance en ${courseTitle}`;
   }
   if (item.action === "submit_content") {
-    return `Completaste laboratorio ${item.entityId}`;
+	const labTitle = contentTitleByID.get(item.entityId) || item.entityId;
+	return `Completaste laboratorio ${labTitle}`;
   }
   if (item.action === "create_post") {
     return "Publicaste un hilo en comunidad";
@@ -194,6 +197,8 @@ const Dashboard = () => {
 
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<SessionUser | null>(null);
+  const [courseTitleByID, setCourseTitleByID] = useState<Map<string, string>>(new Map());
+  const [contentTitleByID, setContentTitleByID] = useState<Map<string, string>>(new Map());
 
   const [progressMe, setProgressMe] = useState<ProgressMe | null>(null);
   const [courseProgress, setCourseProgress] = useState<CourseProgress[]>([]);
@@ -307,6 +312,28 @@ const Dashboard = () => {
 
     void loadSession();
   }, [navigate]);
+
+  useEffect(() => {
+    const loadCatalogTitles = async () => {
+      try {
+        const response = await fetch(`${API_URL}/guided-courses`, {
+          method: "GET",
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          return;
+        }
+
+        const guidedCourses = (await response.json()) as Array<{ id: string; title: string }>;
+        setCourseTitleByID(new Map(guidedCourses.map((item) => [item.id, item.title])));
+      } catch {
+        // Leave the map empty if the catalog endpoint is unavailable.
+      }
+    };
+
+    void loadCatalogTitles();
+  }, []);
 
   const parseMonitorIDs = (raw: string) =>
     Array.from(new Set(raw.split(",").map((item) => item.trim()).filter(Boolean)));
@@ -677,29 +704,6 @@ const Dashboard = () => {
                   )}
                 </article>
 
-
-
-                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
-                  <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
-                    <Sparkles className="h-5 w-5 text-primary" /> Accesos del monitor
-                  </h2>
-                  <div className="grid gap-2">
-                    <Button asChild>
-                      <Link to="/live/monitorias">Entrar a monitorias</Link>
-                    </Button>
-                    <Button asChild variant="secondary">
-                      <Link to="/monitor/dashboard">Atender reportes pendientes</Link>
-                    </Button>
-                    <Button asChild variant="outline">
-                      <Link to="/monitor/dashboard">
-                        <BookOpen className="mr-1.5 h-4 w-4" /> Revisar rutas y contenido
-                      </Link>
-                    </Button>
-                    <Button asChild variant="outline">
-                      <Link to="/monitor/dashboard">Actualizar objetivos de monitoria</Link>
-                    </Button>
-                  </div>
-                </article>
               </>
             ) : (
               <>
@@ -764,7 +768,7 @@ const Dashboard = () => {
                       {activityFeed.map((item) => (
                         <div key={item.id} className="rounded-xl bg-background/50 px-3 py-2">
                           <div className="flex items-center justify-between gap-2">
-                            <p className="text-sm text-foreground">{describeAction(item)}</p>
+                            <p className="text-sm text-foreground">{describeAction(item, courseTitleByID, contentTitleByID)}</p>
                             {getAwardedXP(item) > 0 ? (
                               <span className="rounded-full border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
                                 +{getAwardedXP(item)} XP
@@ -778,35 +782,6 @@ const Dashboard = () => {
                   )}
                 </article>
 
-                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
-                  <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
-                    <Sparkles className="h-5 w-5 text-primary" /> Accesos rapidos
-                  </h2>
-                  <div className="grid gap-2">
-                    <Button asChild>
-                      <Link to="/community">Entrar a comunidad</Link>
-                    </Button>
-                    <Button asChild variant="secondary">
-                      <Link to="/live/monitorias">Ir a monitorias</Link>
-                    </Button>
-                    <Button asChild variant="outline">
-                      <Link to="/profile">Editar perfil</Link>
-                    </Button>
-                    <Button asChild variant="outline">
-                      <Link to="/billing">Gestionar membresia</Link>
-                    </Button>
-                    <Button asChild variant="outline">
-                      <Link to="/courses">
-                        <BookOpen className="mr-1.5 h-4 w-4" /> Explorar rutas
-                      </Link>
-                    </Button>
-                    <Button asChild variant="outline">
-                      <Link to="/shop">
-                        <Flame className="mr-1.5 h-4 w-4" /> Gastar XP en tienda
-                      </Link>
-                    </Button>
-                  </div>
-                </article>
               </>
             )}
           </section>

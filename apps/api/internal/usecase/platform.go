@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -84,10 +85,19 @@ var liveRoomMetadata = map[string]struct {
 		Title: "Monitoria IA - Modelos base",
 		Topic: "Optimizacion, evaluacion y laboratorio guiado",
 	},
-	mockLiveRoomID: {
-		Title: "Monitoria Mock - Demo",
-		Topic: "Sala de prueba para validar flujo de catalogo",
-	},
+}
+
+func mockLiveRoomEnabled() bool {
+	value := strings.ToLower(strings.TrimSpace(os.Getenv("ENABLE_MOCK_LIVE_ROOM")))
+	if value == "" {
+		return true
+	}
+	switch value {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
+	}
 }
 
 type PlatformService struct {
@@ -186,6 +196,11 @@ type LiveRoomSnapshot struct {
 	Messages     []domain.LiveMessage     `json:"messages"`
 }
 
+type LiveRoomRecordingFinalizeRequest struct {
+	AssetPath   string `json:"assetPath"`
+	PlaybackURL string `json:"playbackUrl"`
+}
+
 type ClientErrorTelemetryRequest struct {
 	Message        string `json:"message"`
 	Stack          string `json:"stack"`
@@ -227,7 +242,6 @@ type AdminCreateMonitorRequest struct {
 	Bio          string   `json:"bio"`
 	Links        []string `json:"links"`
 	AvatarPreset int      `json:"avatarPreset"`
-	Plan         string   `json:"plan"`
 	CourseIDs    []string `json:"courseIds"`
 	HoursTaught  float64  `json:"hoursTaught"`
 }
@@ -241,7 +255,6 @@ type AdminUpdateMonitorRequest struct {
 	Bio          *string   `json:"bio"`
 	Links        *[]string `json:"links"`
 	AvatarPreset *int      `json:"avatarPreset"`
-	Plan         *string   `json:"plan"`
 	CourseIDs    *[]string `json:"courseIds"`
 	HoursTaught  *float64  `json:"hoursTaught"`
 }
@@ -325,7 +338,7 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 		AvatarPreset:   randomAvatarPreset(),
 		Password:       string(hashed),
 		Role:           domain.RoleUser,
-		Plan:           domain.PlanBase,
+		Plan:           domain.PlanBase, // Usuarios normales siempre tienen plan base
 		GlobalXP:       0,
 		DomainXP:       map[string]int{},
 		Level:          1,
@@ -386,7 +399,7 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 			Email:          email,
 			AvatarPreset:   randomAvatarPreset(),
 			Role:           domain.RoleUser,
-			Plan:           domain.PlanBase,
+			Plan:           domain.PlanBase, // Usuarios nuevos OAuth siempre tienen plan base
 			GlobalXP:       0,
 			DomainXP:       map[string]int{},
 			Level:          1,
@@ -693,6 +706,10 @@ func (s *PlatformService) ListGuidedCourses(plan domain.Plan) []map[string]inter
 	result := make([]map[string]interface{}, 0, len(courses))
 	for _, course := range courses {
 		available := plan == domain.PlanGuided
+		pathDomain := "unknown"
+		if path, ok := s.repo.GetLearningPath(course.LearningPathID); ok {
+			pathDomain = path.Domain
+		}
 		result = append(result, map[string]interface{}{
 			"id":             course.ID,
 			"learningPathId": course.LearningPathID,
@@ -700,6 +717,8 @@ func (s *PlatformService) ListGuidedCourses(plan domain.Plan) []map[string]inter
 			"description":    course.Description,
 			"requiresPlan":   course.RequiresPlan,
 			"moduleIds":      course.ModuleIDs,
+			"moduleCount":    len(course.ModuleIDs),
+			"domain":         pathDomain,
 			"available":      available,
 		})
 	}
@@ -712,6 +731,10 @@ func (s *PlatformService) GetGuidedCourse(id string, plan domain.Plan) (map[stri
 		return map[string]interface{}{}, false
 	}
 	available := plan == domain.PlanGuided
+	pathDomain := "unknown"
+	if path, ok := s.repo.GetLearningPath(course.LearningPathID); ok {
+		pathDomain = path.Domain
+	}
 	return map[string]interface{}{
 		"id":             course.ID,
 		"learningPathId": course.LearningPathID,
@@ -719,6 +742,8 @@ func (s *PlatformService) GetGuidedCourse(id string, plan domain.Plan) (map[stri
 		"description":    course.Description,
 		"requiresPlan":   course.RequiresPlan,
 		"moduleIds":      course.ModuleIDs,
+		"moduleCount":    len(course.ModuleIDs),
+		"domain":         pathDomain,
 		"available":      available,
 	}, true
 }
@@ -1035,14 +1060,14 @@ func (s *PlatformService) ListMyActivity(userID string, limit int) []domain.Audi
 	}
 
 	allowed := map[string]struct{}{
-		"save_course_progress":     {},
-		"submit_content":           {},
-		"award_course_activity_xp": {},
-		"unlock_shop_item":         {},
-		"equip_shop_item":          {},
-		"community_speak_thread_xp": {},
+		"save_course_progress":        {},
+		"submit_content":              {},
+		"award_course_activity_xp":    {},
+		"unlock_shop_item":            {},
+		"equip_shop_item":             {},
+		"community_speak_thread_xp":   {},
 		"verified_monitor_comment_xp": {},
-		"live_attendance_25m_xp":   {},
+		"live_attendance_25m_xp":      {},
 	}
 
 	items := s.repo.ListAuditLogs()
@@ -1203,6 +1228,98 @@ func (s *PlatformService) RemoveLivePresence(roomID, userID string) []domain.Liv
 	return s.repo.ListLiveParticipants(roomID)
 }
 
+func (s *PlatformService) FinalizeLiveRoom(actorID, roomID string) error {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return errors.New("room id is required")
+	}
+
+	if _, ok := s.repo.GetActiveLiveRoomRecording(roomID); ok {
+		_, _ = s.repo.FinalizeLiveRoomRecording(roomID, "", actorID, "", "")
+	}
+
+	if ok := s.repo.CloseLiveRoom(roomID); !ok {
+		return errors.New("room not found")
+	}
+
+	s.audit(actorID, "finalize_live_room", "live_room", roomID)
+	return nil
+}
+
+func (s *PlatformService) IsLiveRoomClosed(roomID string) bool {
+	return s.repo.IsLiveRoomClosed(roomID)
+}
+
+func (s *PlatformService) StartLiveRoomRecording(actor domain.User, roomID string) (domain.LiveRoomRecording, error) {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return domain.LiveRoomRecording{}, errors.New("room id is required")
+	}
+	if actor.Role != domain.RoleAdmin && actor.Role != domain.RoleInstructor {
+		return domain.LiveRoomRecording{}, errors.New("forbidden")
+	}
+
+	provider := strings.TrimSpace(os.Getenv("LIVE_RECORDING_PROVIDER"))
+	item, err := s.repo.StartLiveRoomRecording(roomID, actor.ID, provider)
+	if err != nil {
+		return domain.LiveRoomRecording{}, err
+	}
+
+	s.audit(actor.ID, "start_live_recording", "live_room", roomID)
+	return item, nil
+}
+
+func (s *PlatformService) FinalizeLiveRoomRecording(actor domain.User, roomID, recordingID string, req LiveRoomRecordingFinalizeRequest) (domain.LiveRoomRecording, error) {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return domain.LiveRoomRecording{}, errors.New("room id is required")
+	}
+	if actor.Role != domain.RoleAdmin && actor.Role != domain.RoleInstructor {
+		return domain.LiveRoomRecording{}, errors.New("forbidden")
+	}
+
+	item, ok := s.repo.FinalizeLiveRoomRecording(roomID, recordingID, actor.ID, req.AssetPath, req.PlaybackURL)
+	if !ok {
+		return domain.LiveRoomRecording{}, errors.New("recording not found")
+	}
+
+	s.audit(actor.ID, "finalize_live_recording", "live_room", roomID)
+	return item, nil
+}
+
+func (s *PlatformService) ListLiveRoomRecordings(roomID string) []domain.LiveRoomRecording {
+	roomID = strings.TrimSpace(roomID)
+	if roomID == "" {
+		return []domain.LiveRoomRecording{}
+	}
+	return s.repo.ListLiveRoomRecordings(roomID, 25)
+}
+
+func (s *PlatformService) GetLiveRoomRecording(roomID, recordingID string) (domain.LiveRoomRecording, bool) {
+	roomID = strings.TrimSpace(roomID)
+	recordingID = strings.TrimSpace(recordingID)
+	if roomID == "" || recordingID == "" {
+		return domain.LiveRoomRecording{}, false
+	}
+	return s.repo.GetLiveRoomRecording(roomID, recordingID)
+}
+
+func (s *PlatformService) AttachLiveRoomRecordingEgress(actorID, roomID, recordingID, egressID, assetPath, playbackURL string) (domain.LiveRoomRecording, error) {
+	roomID = strings.TrimSpace(roomID)
+	recordingID = strings.TrimSpace(recordingID)
+	if roomID == "" || recordingID == "" {
+		return domain.LiveRoomRecording{}, errors.New("recording not found")
+	}
+
+	item, ok := s.repo.SetLiveRoomRecordingEgress(roomID, recordingID, egressID, assetPath, playbackURL)
+	if !ok {
+		return domain.LiveRoomRecording{}, errors.New("recording not found")
+	}
+
+	s.audit(actorID, "attach_live_recording_egress", "live_room", roomID)
+	return item, nil
+}
+
 func (s *PlatformService) GetLiveRoomSnapshot(roomID string) LiveRoomSnapshot {
 	roomID = strings.TrimSpace(roomID)
 	return LiveRoomSnapshot{
@@ -1215,6 +1332,9 @@ func (s *PlatformService) GetLiveRoomSnapshot(roomID string) LiveRoomSnapshot {
 func (s *PlatformService) ListActiveLiveRooms() []domain.LiveRoomCatalogEntry {
 	rooms := s.repo.ListActiveLiveRooms()
 	if len(rooms) == 0 {
+		if !mockLiveRoomEnabled() {
+			return []domain.LiveRoomCatalogEntry{}
+		}
 		roomMeta := liveRoomMetadata[mockLiveRoomID]
 		return []domain.LiveRoomCatalogEntry{
 			{
@@ -1993,15 +2113,6 @@ func (s *PlatformService) CreateMonitorAccount(actorID string, req AdminCreateMo
 		return domain.User{}, err
 	}
 
-	plan := domain.PlanGuided
-	if raw := strings.ToLower(strings.TrimSpace(req.Plan)); raw != "" {
-		parsed := domain.Plan(raw)
-		if parsed != domain.PlanBase && parsed != domain.PlanGuided {
-			return domain.User{}, errors.New("invalid plan")
-		}
-		plan = parsed
-	}
-
 	links, linksErr := normalizeProfileLinks(req.Links)
 	if linksErr != nil {
 		return domain.User{}, linksErr
@@ -2037,7 +2148,7 @@ func (s *PlatformService) CreateMonitorAccount(actorID string, req AdminCreateMo
 		AvatarPreset:     avatarPreset,
 		Password:         string(hashed),
 		Role:             domain.RoleInstructor,
-		Plan:             plan,
+		Plan:             "",
 		MonitorCourseIDs: normalizeMonitorCourseIDs(req.CourseIDs),
 		HoursTaught:      req.HoursTaught,
 		GlobalXP:         0,
@@ -2149,14 +2260,6 @@ func (s *PlatformService) UpdateMonitorAccount(actorID, monitorID string, req Ad
 		monitor.AvatarPreset = *req.AvatarPreset
 	}
 
-	if req.Plan != nil {
-		plan := domain.Plan(strings.ToLower(strings.TrimSpace(*req.Plan)))
-		if plan != domain.PlanBase && plan != domain.PlanGuided {
-			return domain.User{}, errors.New("invalid plan")
-		}
-		monitor.Plan = plan
-	}
-
 	if req.CourseIDs != nil {
 		monitor.MonitorCourseIDs = normalizeMonitorCourseIDs(*req.CourseIDs)
 	}
@@ -2167,6 +2270,8 @@ func (s *PlatformService) UpdateMonitorAccount(actorID, monitorID string, req Ad
 		}
 		monitor.HoursTaught = *req.HoursTaught
 	}
+
+	monitor.Plan = ""
 
 	s.repo.SaveUser(monitor)
 	s.audit(actorID, "update_monitor_account", "user", monitor.ID)

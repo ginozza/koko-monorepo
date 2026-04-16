@@ -227,6 +227,27 @@ type LiveRoomCatalogEntry struct {
 	UpdatedAt        time.Time                    `json:"updatedAt"`
 }
 
+type LiveRoomRecordingStatus string
+
+const (
+	LiveRoomRecordingStatusRecording LiveRoomRecordingStatus = "recording"
+	LiveRoomRecordingStatusReady     LiveRoomRecordingStatus = "ready"
+)
+
+type LiveRoomRecording struct {
+	ID              string                  `json:"id"`
+	RoomID          string                  `json:"roomId"`
+	EgressID        string                  `json:"egressId,omitempty"`
+	StartedBy       string                  `json:"startedBy"`
+	StorageProvider string                  `json:"storageProvider"`
+	AssetPath       string                  `json:"assetPath"`
+	PlaybackURL     string                  `json:"playbackUrl"`
+	Status          LiveRoomRecordingStatus `json:"status"`
+	StartedAt       time.Time               `json:"startedAt"`
+	EndedAt         *time.Time              `json:"endedAt,omitempty"`
+	DurationSeconds int                     `json:"durationSeconds"`
+}
+
 type CommunityPost struct {
 	ID        string    `json:"id"`
 	AuthorID  string    `json:"authorId"`

@@ -1,13 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { BookOpen, Clock3, Crown, Trophy, Video } from "lucide-react";
-import { CourseActivity, CourseProgram, countCourseSteps, getCourseByID } from "@/lib/courseCatalog";
+import { BookOpen, Crown, Loader2 } from "lucide-react";
 import PlatformHeader from "@/components/layout/PlatformHeader";
-import RetroAvatar from "@/components/profile/RetroAvatar";
 
 type SessionUser = {
   id: string;
@@ -16,73 +13,31 @@ type SessionUser = {
   avatarPreset?: number;
 };
 
-type StoredCourseProgress = {
-  courseId: string;
-  classIndex: number;
-  pageIndex: number;
-  viewMode: "page" | "exam";
-  completed: boolean;
-  updatedAt: string;
-};
-
-type CourseProgressMeta = {
-  percent: number;
-  completed: boolean;
-  updatedAt: string;
-};
-
-type CourseTimelineEntry = {
+type GuidedCourse = {
   id: string;
-  kindLabel: string;
+  learningPathId: string;
   title: string;
   description: string;
+  requiresPlan: "base" | "guiado";
+  moduleIds: string[];
+  moduleCount: number;
+  domain: string;
+  available: boolean;
 };
 
-const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080")
-  .replace("://localhost:", `://${window.location.hostname}:`)
-  .replace("://127.0.0.1:", `://${window.location.hostname}:`);
-
-const getActivityTypeLabel = (activity: CourseActivity) => {
-  if (activity.type === "video") {
-    return "Video";
-  }
-  if (activity.type === "code") {
-    return "Laboratorio";
-  }
-  return "Quiz";
+type CourseProgress = {
+  courseId: string;
+  completed: boolean;
+  updatedAt: string;
 };
 
-const buildCourseTimeline = (course: CourseProgram): CourseTimelineEntry[] => {
-  const entries: CourseTimelineEntry[] = [];
-
-  course.classes.forEach((classItem, classIndex) => {
-    entries.push({
-      id: `${course.id}-${classItem.id}-class`,
-      kindLabel: "Clase",
-      title: `Clase ${classIndex + 1}: ${classItem.title}`,
-      description: `${classItem.pages.length} sesiones de contenido`,
-    });
-
-    entries.push({
-      id: `${course.id}-${classItem.id}-exam`,
-      kindLabel: "Examen",
-      title: `Evaluacion final de ${classItem.title}`,
-      description: `${classItem.finalExam.length} actividades de cierre`,
-    });
-
-    const firstActivity = classItem.pages.flatMap((page) => page.activities)[0];
-    if (firstActivity) {
-      entries.push({
-        id: `${course.id}-${classItem.id}-focus`,
-        kindLabel: getActivityTypeLabel(firstActivity),
-        title: firstActivity.title,
-        description: "Actividad destacada de la clase",
-      });
-    }
-  });
-
-  return entries;
+type Module = {
+  id: string;
+  title: string;
+  order: number;
+  lessonIds: string[];
 };
+
 
 const CourseInfo = () => {
   const { courseID = "" } = useParams();
@@ -90,91 +45,87 @@ const CourseInfo = () => {
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
-  const [progress, setProgress] = useState<CourseProgressMeta | null>(null);
-
-  const course = useMemo(() => getCourseByID(courseID), [courseID]);
+  const [course, setCourse] = useState<GuidedCourse | null>(null);
+  const [modules, setModules] = useState<Module[]>([]);
+  const [progress, setProgress] = useState<CourseProgress | null>(null);
+  const [loadingModules, setLoadingModules] = useState(false);
 
   useEffect(() => {
     const loadSession = async () => {
       try {
-        const response = await fetch(`${API_URL}/auth/me`, {
-          method: "GET",
-          credentials: "include",
-        });
-
-        if (!response.ok) {
+        const res = await fetch("/api/auth/me", { credentials: "include" });
+        if (!res.ok) {
           navigate("/login", { replace: true });
           return;
         }
-
-        const payload = (await response.json()) as SessionUser;
-        setUser(payload);
+        setUser(await res.json());
       } catch {
         navigate("/login", { replace: true });
       } finally {
         setLoading(false);
       }
     };
-
-    void loadSession();
+    loadSession().catch(() => {});
   }, [navigate]);
 
   useEffect(() => {
-    if (loading || !user || !course) {
-      return;
-    }
+    if (loading || !courseID) return;
+    const loadCourse = async () => {
+      try {
+        const res = await fetch(`/api/guided-courses/${courseID}`, { credentials: "include" });
+        if (!res.ok) {
+          setCourse(null);
+          return;
+        }
+        setCourse((await res.json()) as GuidedCourse);
+      } catch {
+        setCourse(null);
+      }
+    };
+    loadCourse().catch(() => {});
+  }, [courseID, loading]);
 
+  useEffect(() => {
+    if (!course?.moduleIds.length) return;
+    const loadModules = async () => {
+      setLoadingModules(true);
+      try {
+        const mods = await Promise.all(
+          course.moduleIds.map(async (id) => {
+            const res = await fetch(`/api/modules/${id}`, { credentials: "include" });
+            if (!res.ok) return null;
+            return (await res.json()) as Module;
+          })
+        );
+        setModules(mods.filter((m) => m !== null));
+      } catch {
+        setModules([]);
+      } finally {
+        setLoadingModules(false);
+      }
+    };
+    loadModules().catch(() => {});
+  }, [course?.moduleIds]);
+
+  useEffect(() => {
+    if (loading || !user || !course) return;
     const loadProgress = async () => {
       try {
-        const response = await fetch(`${API_URL}/progress/courses`, {
-          method: "GET",
-          credentials: "include",
-        });
-
-        if (!response.ok) {
+        const res = await fetch(`/api/progress/courses/${course.id}`, { credentials: "include" });
+        if (!res.ok) {
           setProgress(null);
           return;
         }
-
-        const payload = (await response.json()) as StoredCourseProgress[];
-        const found = payload.find((item) => item.courseId === course.id);
-        if (!found) {
-          setProgress(null);
-          return;
-        }
-
-        const totalSteps = Math.max(1, countCourseSteps(course));
-        const safeClassIndex = Math.min(Math.max(found.classIndex || 0, 0), Math.max(0, course.classes.length - 1));
-        const classData = course.classes[safeClassIndex];
-        const safePageIndex = Math.min(
-          Math.max(found.pageIndex || 0, 0),
-          Math.max(0, (classData?.pages.length || 1) - 1),
-        );
-
-        const previousClassSteps = course.classes
-          .slice(0, safeClassIndex)
-          .reduce((sum, classItem) => sum + classItem.pages.length + 1, 0);
-
-        const currentStep = found.completed
-          ? totalSteps
-          : found.viewMode === "exam"
-            ? previousClassSteps + (classData?.pages.length || 0) + 1
-            : previousClassSteps + safePageIndex + 1;
-
-        setProgress({
-          percent: Math.max(0, Math.min(100, Math.round((currentStep / totalSteps) * 100))),
-          completed: Boolean(found.completed),
-          updatedAt: found.updatedAt,
-        });
+        setProgress(await res.json());
       } catch {
         setProgress(null);
       }
     };
+    loadProgress().catch(() => {});
+  }, [loading, user, course?.id]);
 
-    void loadProgress();
-  }, [course, loading, user]);
 
-  if (!course) {
+  if (!loading && !course) {
     return (
       <div className="bn-page">
         <PlatformHeader user={user} />
@@ -182,14 +133,10 @@ const CourseInfo = () => {
           <Card className="border-border/60 bg-card/40">
             <CardHeader>
               <CardTitle className="text-foreground">Curso no encontrado</CardTitle>
-              <CardDescription>
-                Este curso no existe en el catalogo actual.
-              </CardDescription>
+              <CardDescription>Este curso no existe.</CardDescription>
             </CardHeader>
             <CardFooter>
-              <Button asChild>
-                <Link to="/courses">Volver a cursos</Link>
-              </Button>
+              <Button asChild><Link to="/courses">Volver</Link></Button>
             </CardFooter>
           </Card>
         </main>
@@ -197,105 +144,61 @@ const CourseInfo = () => {
     );
   }
 
-  const timeline = buildCourseTimeline(course);
-  const handles = course.tutors.map((item) => `@${item.handle}`).join(" · ");
-
+  if (loading) {
+    return (
+      <div className="bn-page flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
   return (
     <div className="bn-page">
       <PlatformHeader user={user} />
-
       <main className="bn-container py-8 md:py-10">
         <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
           <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Detalle del curso</p>
-          <h1 className="mt-2 text-2xl font-bold text-foreground md:text-3xl">{course.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{course.subtitle}</p>
+          <h1 className="mt-2 text-2xl font-bold text-foreground md:text-3xl">{course?.title}</h1>
+          <p className="mt-1 text-sm text-muted-foreground">{course?.description}</p>
         </div>
 
         <Card className="border-border/60 bg-card/30">
           <CardHeader className="space-y-4 pb-4">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={course.tier === "guided" ? "default" : "outline"} className="gap-1">
-                {course.tier === "guided" ? <Crown className="h-3.5 w-3.5" /> : <BookOpen className="h-3.5 w-3.5" />}
-                {course.tier === "guided" ? "Premium" : "Base"}
-              </Badge>
-              <Badge variant="outline" className="gap-1">
-                <Video className="h-3.5 w-3.5" />
-                {course.format === "video" ? "Formato video" : "Formato texto"}
+              <Badge variant={course?.requiresPlan === "guiado" ? "default" : "outline"} className="gap-1">
+                {course?.requiresPlan === "guiado" ? <Crown className="h-3.5 w-3.5" /> : <BookOpen className="h-3.5 w-3.5" />}
+                {course?.requiresPlan === "guiado" ? "Premium" : "Base"}
               </Badge>
             </div>
-
-            <CardDescription>{course.description}</CardDescription>
-
-            <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-              <p className="inline-flex items-center gap-1.5">
-                <BookOpen className="h-4 w-4 text-primary" />
-                <span>{course.classes.length} clases</span>
-              </p>
-              <span>•</span>
-              <p className="inline-flex items-center gap-1.5">
-                <Clock3 className="h-4 w-4 text-primary" />
-                <span>{course.estimatedHours} horas requeridas</span>
-              </p>
-              <span>•</span>
-              <p className="inline-flex items-center gap-1.5">
-                <Trophy className="h-4 w-4 text-primary" />
-                <span>{course.completionXP} XP al finalizar</span>
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <div className="flex -space-x-2">
-                {course.tutors.map((tutor) => (
-                  <div key={`${course.id}-${tutor.handle}`} className="overflow-hidden rounded-full ring-2 ring-background">
-                    <RetroAvatar avatarPreset={tutor.avatarPreset} className="h-8 w-8" />
-                  </div>
-                ))}
-              </div>
-              <div className="leading-tight">
-                <p className="text-sm font-medium text-foreground">{handles}</p>
-                <p className="text-xs text-muted-foreground">{course.tutors.map((item) => item.name).join(" • ")}</p>
-              </div>
+            <div className="text-sm text-muted-foreground">
+              <span className="font-medium">{course?.moduleCount}</span> módulos disponibles
             </div>
           </CardHeader>
 
           <CardContent className="space-y-4 pt-0">
             {progress ? (
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted-foreground">Progreso guardado</span>
-                  <span>{progress.percent}%</span>
-                </div>
-                <Progress value={progress.percent} />
+              <div className="text-xs text-muted-foreground">
+                {progress.completed ? "✓ Completado" : "En progreso"}
               </div>
             ) : null}
-
-            <div className="rounded-xl border border-border/50 bg-background/35 p-4">
-              <ol className="border-l border-border/50 pl-4">
-                {timeline.map((entry, index) => (
-                  <li key={entry.id} className="relative mb-4 last:mb-0">
-                    <span className="absolute -left-[1.35rem] inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/20 text-[11px] font-semibold text-primary">
-                      {index + 1}
-                    </span>
-                    <div className="min-w-0 flex-1 pl-2">
-                      <p className="text-sm font-medium text-foreground">{entry.title}</p>
-                      <p className="text-xs text-muted-foreground">{entry.description}</p>
-                      <p className="mt-1 text-[11px] text-primary/90">{entry.kindLabel}</p>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            {loadingModules ? (
+              <div className="flex justify-center py-4">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              </div>
+            ) : modules.length > 0 ? (
+              <div className="space-y-2">
+                <p className="text-sm font-medium text-foreground">Módulos:</p>
+                <ol className="list-inside list-decimal space-y-1 text-sm text-muted-foreground">
+                  {modules.map((m) => <li key={m.id}>{m.title} ({m.lessonIds.length} lecciones)</li>)}
+                </ol>
+              </div>
+            ) : null}
           </CardContent>
 
           <CardFooter className="flex flex-wrap items-center justify-between gap-2">
             <span />
             <div className="flex items-center gap-2">
-              <Button asChild variant="outline">
-                <Link to="/courses">Volver a cursos</Link>
-              </Button>
-              <Button asChild>
-                <Link to={`/courses/${course.id}`}>Entrar al curso</Link>
-              </Button>
+              <Button asChild variant="outline"><Link to="/courses">Volver</Link></Button>
+              <Button asChild><Link to={`/courses/${courseID}/workspace`}>Entrar al curso</Link></Button>
             </div>
           </CardFooter>
         </Card>

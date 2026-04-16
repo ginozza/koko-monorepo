@@ -1,319 +1,362 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
+import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import ActivityRenderer from "@/components/courses/ActivityRenderer";
-import { countCourseSteps, getCourseByID } from "@/lib/courseCatalog";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 
-type SessionUser = {
+interface GuidedCourse {
   id: string;
-  name: string;
-  username: string;
+  title: string;
+  description: string;
+  requiresPlan: "base" | "guided";
+  moduleIds: string[];
+}
+
+interface Module {
+  id: string;
+  title: string;
+  order: number;
+  lessonIds: string[];
+}
+
+interface Lesson {
+  id: string;
+  title: string;
+  summary: string;
+  theory: string;
+  videoUrl?: string;
+  contentIds: string[];
+}
+
+interface ContentItem {
+  id: string;
+  lessonId: string;
+  type: "exercise" | "exam" | "project" | "lab";
+  title: string;
+  statement: string;
+  language: string;
+  runtimeProfile?: string;
+  requiresPosix?: boolean;
+  requiresLibraries?: boolean;
+  testCases: Array<{ input: string; expectedOutput: string }>;
+  xpReward: number;
+}
+
+interface SessionUser {
+  id: string;
   email: string;
-  role: string;
-  plan: string;
-  avatarPreset?: number;
-};
+  plan: "base" | "guided";
+}
 
-const API_URL = (import.meta.env.VITE_API_URL?.trim() || "http://localhost:8080").replace("://localhost:", `://${window.location.hostname}:`).replace("://127.0.0.1:", `://${window.location.hostname}:`);
-
-type ViewMode = "page" | "exam";
+interface WorkspaceStep {
+  id: string;
+  index: number;
+  title: string;
+  kind: "video" | "exercise" | "exam" | "project" | "lab";
+  lessonID: string;
+  lessonTitle: string;
+  lessonTheory: string;
+  videoUrl?: string;
+  content?: ContentItem;
+}
 
 const CourseWorkspace = () => {
-  const { courseID = "" } = useParams();
-  const navigate = useNavigate();
+  const { courseID } = useParams<{ courseID: string }>();
+  const [loading, setLoading] = useState(true);
   const [user, setUser] = useState<SessionUser | null>(null);
-  const [loadingSession, setLoadingSession] = useState(true);
-  const [classIndex, setClassIndex] = useState(0);
-  const [pageIndex, setPageIndex] = useState(0);
-  const [viewMode, setViewMode] = useState<ViewMode>("page");
-  const [activityScores, setActivityScores] = useState<Record<string, number>>({});
-  const [courseCompleted, setCourseCompleted] = useState(false);
-  const [hydratingProgress, setHydratingProgress] = useState(true);
-  const [savingProgress, setSavingProgress] = useState(false);
-
-  const skipFirstPersistRef = useRef(true);
-
-  const course = useMemo(() => getCourseByID(courseID), [courseID]);
+  const [course, setCourse] = useState<GuidedCourse | null>(null);
+  const [modules, setModules] = useState<Module[]>([]);
+  const [lessonsByModule, setLessonsByModule] = useState<Record<string, Lesson[]>>({});
+  const [contentByLesson, setContentByLesson] = useState<Record<string, ContentItem[]>>({});
+  const [currentModuleIndex, setCurrentModuleIndex] = useState(0);
+  const [activeStepIndex, setActiveStepIndex] = useState(0);
+  const [completedByStep, setCompletedByStep] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
-    const loadSession = async () => {
+    const loadUser = async () => {
       try {
-        const response = await fetch(`${API_URL}/auth/me`, {
-          method: "GET",
-          credentials: "include",
-        });
-
-        if (!response.ok) {
-          navigate("/login", { replace: true });
-          return;
+        const res = await fetch("/api/auth/me", { credentials: "include" });
+        if (res.ok) {
+          setUser(await res.json());
         }
+      } catch (error) {
+        console.error("Failed to load user:", error);
+      }
+    };
+    loadUser();
+  }, []);
 
-        const payload = (await response.json()) as SessionUser;
-        setUser(payload);
-      } catch {
-        navigate("/login", { replace: true });
-      } finally {
-        setLoadingSession(false);
+  useEffect(() => {
+    if (!courseID) return;
+
+    const loadCourse = async () => {
+      try {
+        const res = await fetch(`/api/guided-courses/${courseID}`, { credentials: "include" });
+        if (res.ok) {
+          setCourse(await res.json());
+        }
+      } catch (error) {
+        console.error("Failed to load course:", error);
       }
     };
 
-    void loadSession();
-  }, [navigate]);
+    loadCourse();
+  }, [courseID]);
 
   useEffect(() => {
-    if (loadingSession || !user || !course) {
+    if (!course?.moduleIds.length) {
       return;
     }
 
-    const loadCourseProgress = async () => {
+    const loadModules = async () => {
       try {
-        const response = await fetch(`${API_URL}/progress/courses/${course.id}`, {
-          method: "GET",
-          credentials: "include",
-        });
+        const results = await Promise.all(
+          course.moduleIds.map(async (id) => {
+            const res = await fetch(`/api/modules/${id}`, { credentials: "include" });
+            if (!res.ok) {
+              return null;
+            }
+            return (await res.json()) as Module;
+          })
+        );
 
-        if (!response.ok) {
-          setHydratingProgress(false);
-          skipFirstPersistRef.current = true;
-          return;
-        }
+        const ordered = results
+          .filter((item): item is Module => item !== null)
+          .sort((a, b) => (a.order || 0) - (b.order || 0));
 
-        const progress = (await response.json()) as {
-          classIndex: number;
-          pageIndex: number;
-          viewMode: string;
-          activityScores: Record<string, number>;
-          completed: boolean;
-        };
-
-        const maxClassIndex = Math.max(0, course.classes.length - 1);
-        const resolvedClassIndex = Math.min(Math.max(progress.classIndex || 0, 0), maxClassIndex);
-        const classPages = course.classes[resolvedClassIndex]?.pages || [];
-        const maxPageIndex = Math.max(0, classPages.length - 1);
-        const resolvedPageIndex = Math.min(Math.max(progress.pageIndex || 0, 0), maxPageIndex);
-
-        setClassIndex(resolvedClassIndex);
-        setPageIndex(resolvedPageIndex);
-        setViewMode(progress.viewMode === "exam" ? "exam" : "page");
-        setActivityScores(progress.activityScores || {});
-        setCourseCompleted(Boolean(progress.completed));
-      } catch {
-        setClassIndex(0);
-        setPageIndex(0);
-        setViewMode("page");
-        setActivityScores({});
-        setCourseCompleted(false);
-      } finally {
-        setHydratingProgress(false);
-        skipFirstPersistRef.current = true;
+        setModules(ordered);
+        setCurrentModuleIndex(0);
+      } catch (error) {
+        console.error("Failed to load modules:", error);
       }
     };
 
-    void loadCourseProgress();
-  }, [course, loadingSession, user]);
-
-  useEffect(() => {
-    if (loadingSession || hydratingProgress || !user || !course) {
-      return;
-    }
-
-    if (skipFirstPersistRef.current) {
-      skipFirstPersistRef.current = false;
-      return;
-    }
-
-    const timeoutID = window.setTimeout(async () => {
-      setSavingProgress(true);
-      try {
-        await fetch(`${API_URL}/progress/courses/${course.id}`, {
-          method: "PUT",
-          credentials: "include",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            classIndex,
-            pageIndex,
-            viewMode,
-            activityScores,
-            completed: courseCompleted,
-          }),
-        });
-      } catch {
-        // Keep local progress and retry on next state change.
-      } finally {
-        setSavingProgress(false);
-      }
-    }, 350);
-
-    return () => window.clearTimeout(timeoutID);
-  }, [
-    activityScores,
-    classIndex,
-    course,
-    courseCompleted,
-    hydratingProgress,
-    loadingSession,
-    pageIndex,
-    user,
-    viewMode,
-  ]);
-
-  const currentClass = course?.classes[classIndex];
-  const currentPage = currentClass?.pages[pageIndex];
-  const currentActivities = useMemo(() => {
-    if (!currentClass) {
-      return [];
-    }
-    return viewMode === "page" ? currentClass.pages[pageIndex]?.activities || [] : currentClass.finalExam;
-  }, [currentClass, pageIndex, viewMode]);
-
-  const totalSteps = useMemo(() => {
-    if (!course) {
-      return 1;
-    }
-    return countCourseSteps(course);
+    loadModules().finally(() => setLoading(false));
   }, [course]);
 
-  const currentStep = useMemo(() => {
-    if (!course || !currentClass) {
-      return 0;
+  useEffect(() => {
+    const currentModule = modules[currentModuleIndex];
+    if (!currentModule?.id || !currentModule.lessonIds.length) {
+      return;
     }
 
-    const previousClassSteps = course.classes
-      .slice(0, classIndex)
-      .reduce((acc, item) => acc + item.pages.length + 1, 0);
+    const loadModuleData = async () => {
+      try {
+        const lessonResults = await Promise.all(
+          currentModule.lessonIds.map(async (id) => {
+            const res = await fetch(`/api/lessons/${id}`, { credentials: "include" });
+            if (!res.ok) {
+              return null;
+            }
+            return (await res.json()) as Lesson;
+          })
+        );
 
-    if (viewMode === "page") {
-      return previousClassSteps + pageIndex + 1;
-    }
+        const moduleLessons = lessonResults.filter((item): item is Lesson => item !== null);
+        setLessonsByModule((current) => ({
+          ...current,
+          [currentModule.id]: moduleLessons,
+        }));
 
-    return previousClassSteps + currentClass.pages.length + 1;
-  }, [classIndex, course, currentClass, pageIndex, viewMode]);
+        const nextContentByLesson: Record<string, ContentItem[]> = {};
+        await Promise.all(
+          moduleLessons.map(async (lesson) => {
+            if (!lesson.contentIds.length) {
+              nextContentByLesson[lesson.id] = [];
+              return;
+            }
 
-  const progressValue = Math.round((currentStep / Math.max(totalSteps, 1)) * 100);
-  const isGuidedLocked = Boolean(course?.tier === "guided" && user?.plan !== "guided");
+            const contentResults = await Promise.all(
+              lesson.contentIds.map(async (contentID) => {
+                const res = await fetch(`/api/content/${contentID}`, { credentials: "include" });
+                if (!res.ok) {
+                  return null;
+                }
+                return (await res.json()) as ContentItem;
+              })
+            );
 
-  const onActivityComplete = (activityID: string, score: number) => {
-    setActivityScores((current) => {
-      const previous = current[activityID] || 0;
-      if (score <= previous) {
-        return current;
+            nextContentByLesson[lesson.id] = contentResults.filter((item): item is ContentItem => item !== null);
+          })
+        );
+
+        setContentByLesson((current) => ({
+          ...current,
+          ...nextContentByLesson,
+        }));
+        setActiveStepIndex(0);
+      } catch (error) {
+        console.error("Failed to load module lessons/content:", error);
       }
-      return { ...current, [activityID]: score };
-    });
-  };
-
-  const runCodeActivity = async (params: {
-    activityID: string;
-    contentID?: string;
-    language: string;
-    runtimeProfile?: string;
-    code: string;
-  }) => {
-    if (!params.contentID) {
-      return { score: 0, feedback: "Actividad sin contenido evaluable.", testCases: [] };
-    }
-
-    const response = await fetch(`${API_URL}/content/${params.contentID}/submit`, {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        language: params.language,
-        runtimeProfile: params.runtimeProfile,
-        code: params.code,
-        stdin: "",
-        timeoutSeconds: 6,
-      }),
-    });
-
-    if (!response.ok) {
-      const failure = (await response.json().catch(() => ({ error: "Error evaluando codigo" }))) as { error?: string };
-      throw new Error(failure.error || "Error evaluando codigo");
-    }
-
-    const payload = (await response.json()) as {
-      result: { score: number; feedback: string; passed: boolean; xpAwarded: number };
-      testCases: Array<{ input: string; expected: string; actual: string; passed: boolean }>;
     };
 
-    if (!payload?.result) {
-      throw new Error("Respuesta inválida del evaluador");
+    loadModuleData();
+  }, [currentModuleIndex, modules]);
+
+  const currentModule = modules[currentModuleIndex];
+  const moduleLessons = currentModule ? lessonsByModule[currentModule.id] || [] : [];
+
+  const steps = useMemo<WorkspaceStep[]>(() => {
+    const built: WorkspaceStep[] = [];
+    let ordinal = 1;
+
+    moduleLessons.forEach((lesson) => {
+      if (lesson.videoUrl) {
+        built.push({
+          id: `video-${lesson.id}`,
+          index: ordinal++,
+          title: lesson.title,
+          kind: "video",
+          lessonID: lesson.id,
+          lessonTitle: lesson.title,
+          lessonTheory: lesson.theory,
+          videoUrl: lesson.videoUrl,
+        });
+      }
+
+      const lessonContent = contentByLesson[lesson.id] || [];
+      lessonContent.forEach((item) => {
+        built.push({
+          id: item.id,
+          index: ordinal++,
+          title: item.title,
+          kind: item.type,
+          lessonID: lesson.id,
+          lessonTitle: lesson.title,
+          lessonTheory: lesson.theory,
+          content: item,
+        });
+      });
+    });
+
+    return built;
+  }, [moduleLessons, contentByLesson]);
+
+  useEffect(() => {
+    if (activeStepIndex >= steps.length) {
+      setActiveStepIndex(Math.max(0, steps.length - 1));
+    }
+  }, [activeStepIndex, steps.length]);
+
+  const activeStep = steps[activeStepIndex];
+  const isGuidedLocked = course?.requiresPlan === "guided" && user?.plan !== "guided";
+
+  const progressValue = useMemo(() => {
+    if (!steps.length) return 0;
+    return Math.round(((activeStepIndex + 1) / steps.length) * 100);
+  }, [activeStepIndex, steps.length]);
+
+  const goToPrevious = () => {
+    if (activeStepIndex > 0) {
+      setActiveStepIndex((value) => value - 1);
+      return;
     }
 
-    const feedbackWithXP = payload.result.passed && payload.result.xpAwarded > 0
-      ? `${payload.result.feedback} XP ganado: ${payload.result.xpAwarded}.`
-      : payload.result.feedback;
-
-    return {
-      score: payload.result.score,
-      feedback: feedbackWithXP,
-      testCases: payload.testCases || [],
-    };
+    if (currentModuleIndex > 0) {
+      setCurrentModuleIndex((value) => value - 1);
+    }
   };
 
   const goToNext = () => {
-    if (!course || !currentClass) {
+    if (activeStepIndex < steps.length - 1) {
+      setActiveStepIndex((value) => value + 1);
       return;
     }
 
-    if (viewMode === "page" && pageIndex < currentClass.pages.length - 1) {
-      setPageIndex((current) => current + 1);
-      return;
-    }
-
-    if (viewMode === "page") {
-      setViewMode("exam");
-      return;
-    }
-
-    if (classIndex < course.classes.length - 1) {
-      setClassIndex((current) => current + 1);
-      setPageIndex(0);
-      setViewMode("page");
-      return;
-    }
-
-    setCourseCompleted(true);
-  };
-
-  const goToPrevious = () => {
-    if (!currentClass) {
-      return;
-    }
-
-    if (viewMode === "exam") {
-      setViewMode("page");
-      setPageIndex(Math.max(0, currentClass.pages.length - 1));
-      return;
-    }
-
-    if (pageIndex > 0) {
-      setPageIndex((current) => current - 1);
+    if (currentModuleIndex < modules.length - 1) {
+      setCurrentModuleIndex((value) => value + 1);
     }
   };
 
-  const jumpToClass = (targetClassIndex: number) => {
-    setClassIndex(targetClassIndex);
-    setPageIndex(0);
-    setViewMode("page");
-  };
+  const videoEmbedURL = useMemo(() => {
+    const raw = (activeStep?.videoUrl || "").trim();
+    if (!raw) {
+      return "";
+    }
+
+    if (raw.includes("youtube.com/watch?v=")) {
+      try {
+        const parsed = new URL(raw);
+        const id = parsed.searchParams.get("v");
+        return id ? `https://www.youtube.com/embed/${id}` : raw;
+      } catch {
+        return raw;
+      }
+    }
+    if (raw.includes("youtu.be/")) {
+      const id = raw.split("youtu.be/")[1]?.split("?")[0];
+      return id ? `https://www.youtube.com/embed/${id}` : raw;
+    }
+
+    return raw;
+  }, [activeStep?.videoUrl]);
+
+  if (!user) {
+    return (
+      <div className="bn-page">
+        <PlatformHeader user={null} />
+        <main className="bn-container py-10">
+          <Card className="border-border/60 bg-card/40">
+            <CardHeader>
+              <CardTitle>Debe iniciar sesión</CardTitle>
+            </CardHeader>
+          </Card>
+        </main>
+      </div>
+    );
+  }
+
+  if (isGuidedLocked) {
+    return (
+      <div className="bn-page">
+        <PlatformHeader user={user} />
+        <main className="bn-container py-10">
+          <Card className="border-border/60 bg-card/40">
+            <CardHeader>
+              <CardTitle>Contenido de plan Premium bloqueado</CardTitle>
+              <CardDescription>Este curso requiere el plan Guiado.</CardDescription>
+            </CardHeader>
+            <CardFooter>
+              <Button asChild>
+                <Link to="/billing">Actualizar plan</Link>
+              </Button>
+            </CardFooter>
+          </Card>
+        </main>
+      </div>
+    );
+  }
 
   if (!course) {
     return (
-      <div className="min-h-screen bg-background px-4 py-8 text-foreground">
-        <div className="mx-auto max-w-2xl rounded-lg border border-border/60 bg-card/40 p-6 text-center">
-          <p className="text-lg font-semibold">Curso no encontrado.</p>
-          <Button asChild className="mt-4"><Link to="/courses">Volver a cursos</Link></Button>
-        </div>
+      <div className="bn-page">
+        <PlatformHeader user={user} />
+        <main className="bn-container py-10">
+          <Card className="border-border/60 bg-card/40">
+            <CardContent className="pt-6 text-center text-sm text-muted-foreground">
+              Curso no encontrado
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="bn-page">
+        <PlatformHeader user={user} />
+        <main className="bn-container py-10">
+          <Card className="border-border/60 bg-card/40">
+            <CardContent className="flex items-center justify-center gap-2 pt-6 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Cargando módulos y contenido...
+            </CardContent>
+          </Card>
+        </main>
       </div>
     );
   }
@@ -321,152 +364,159 @@ const CourseWorkspace = () => {
   return (
     <div className="bn-page">
       <PlatformHeader user={user} />
-
       <main className="bn-container py-6 md:py-8">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl font-bold text-foreground">{course.title}</h1>
-            <p className="text-sm text-muted-foreground">{course.subtitle}</p>
+            <p className="text-sm text-muted-foreground">{course.description}</p>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant={course.tier === "guided" ? "default" : "outline"}>
-              {course.tier === "guided" ? "Plan Guiado" : "Plan Base"}
-            </Badge>
-            <Badge variant="outline">{course.format === "video" ? "Video + Lab" : "Texto + Evaluacion"}</Badge>
+            {modules.map((module, idx) => (
+              <Button
+                key={module.id}
+                type="button"
+                size="sm"
+                variant={idx === currentModuleIndex ? "default" : "outline"}
+                onClick={() => setCurrentModuleIndex(idx)}
+              >
+                M{idx + 1}
+              </Button>
+            ))}
           </div>
         </div>
 
         <Card className="mb-4 border-border/60 bg-card/40">
-          <CardContent className="space-y-3 pt-6">
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>Progreso de clase</span>
-              <span>{currentStep}/{totalSteps}</span>
+          <CardContent className="pt-6">
+            <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
+              <span>Progreso del módulo</span>
+              <span>{progressValue}%</span>
             </div>
             <Progress value={progressValue} />
-            <div className="flex flex-wrap gap-2">
-              {course.classes.map((item, idx) => (
-                <Button
-                  key={item.id}
-                  type="button"
-                  size="sm"
-                  variant={idx === classIndex ? "default" : "outline"}
-                  onClick={() => jumpToClass(idx)}
-                >
-                  {item.title}
-                </Button>
-              ))}
-            </div>
           </CardContent>
         </Card>
 
-        {loadingSession || hydratingProgress ? (
-          <p className="text-sm text-muted-foreground">Cargando sesion...</p>
-        ) : isGuidedLocked ? (
-          <Card className="border-border/60 bg-card/40">
-            <CardHeader>
-              <CardTitle className="text-xl">Curso guiado bloqueado para plan base</CardTitle>
-              <CardDescription>
-                Este contenido esta disponible en el plan guiado. Actualiza tu membresia para continuar.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button asChild><Link to="/billing">Actualizar plan</Link></Button>
-            </CardContent>
-          </Card>
-        ) : courseCompleted ? (
-          <Card className="border-border/60 bg-card/40">
-            <CardHeader>
-              <CardTitle className="text-xl">Clase completada</CardTitle>
-              <CardDescription>
-                Finalizaste el flujo del curso. Puedes repetir clases o entrar a monitorias para retroalimentacion.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              <Button onClick={() => {
-                setCourseCompleted(false);
-                setClassIndex(0);
-                setPageIndex(0);
-                setViewMode("page");
-              }}>
-                Reiniciar curso
-              </Button>
-              <Button asChild variant="outline"><Link to="/live/monitorias">Ir a monitorias</Link></Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
-            <section className="rounded-xl border border-border/60 bg-card/40 p-4">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-foreground">
-                  {viewMode === "exam" ? "Examen final de clase" : currentPage?.title || "Clase"}
-                </h2>
-                <Badge variant="outline">{viewMode === "exam" ? "Evaluacion" : "Teoria"}</Badge>
-              </div>
-              <Separator className="mb-3" />
-
-              {viewMode === "exam" ? (
-                <div className="space-y-2 text-sm text-muted-foreground">
-                  <p>Este examen cierra la clase actual y combina practicas de teoria y aplicacion.</p>
-                  <p>Completa cada bloque de evaluacion para consolidar el aprendizaje.</p>
-                </div>
-              ) : (
-                <>
-                  <h3 className="text-base font-medium text-foreground">{currentPage?.theoryTitle}</h3>
-                  <div className="mt-2 space-y-2 text-sm text-muted-foreground">
-                    {(currentPage?.theory || []).map((paragraph) => (
-                      <p key={paragraph}>{paragraph}</p>
-                    ))}
-                  </div>
-                </>
-              )}
-            </section>
-
-            <section className="rounded-xl border border-border/60 bg-card/40 p-4">
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <h2 className="text-lg font-semibold text-foreground">Zona de evaluacion</h2>
-                <Badge variant="outline">{currentActivities.length} actividades</Badge>
-              </div>
-              <Separator className="mb-3" />
-
-              <div className="space-y-3">
-                {currentActivities.map((activity) => (
-                  <ActivityRenderer
-                    key={activity.id}
-                    activity={activity}
-                    completed={Boolean(activityScores[activity.id])}
-                    onComplete={onActivityComplete}
-                    onRunCode={runCodeActivity}
-                  />
-                ))}
-              </div>
-            </section>
-
-            <div className="lg:col-span-2">
-              <Card className="border-border/60 bg-card/40">
-                <CardContent className="flex flex-wrap items-center justify-between gap-2 pt-6">
-                  <Button type="button" variant="outline" onClick={goToPrevious}>
-                    Pagina anterior
-                  </Button>
-
-                  <p className="text-xs text-muted-foreground">
-                    Clase {classIndex + 1} de {course.classes.length} · {currentClass?.title}
-                    {savingProgress ? " · Guardando progreso..." : ""}
-                  </p>
-
-                  <Button type="button" onClick={goToNext}>
-                    {viewMode === "exam"
-                      ? classIndex < course.classes.length - 1
-                        ? "Siguiente clase"
-                        : "Finalizar curso"
-                      : pageIndex < (currentClass?.pages.length || 1) - 1
-                        ? "Siguiente pagina"
-                        : "Ir al examen final"}
-                  </Button>
-                </CardContent>
-              </Card>
+        <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <aside className="rounded-2xl border border-border/60 bg-card/35 p-3">
+            <p className="mb-2 text-xs uppercase tracking-[0.12em] text-muted-foreground">Ruta del módulo</p>
+            <h2 className="mb-3 text-sm font-semibold text-foreground">{currentModule?.title || "Módulo"}</h2>
+            <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">
+              {steps.map((step, idx) => {
+                const active = idx === activeStepIndex;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => setActiveStepIndex(idx)}
+                    className={`flex w-full items-start gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                      active
+                        ? "border-primary/60 bg-primary/10"
+                        : "border-border/40 bg-background/50 hover:border-border/70 hover:bg-background/70"
+                    }`}
+                  >
+                    <span className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                      active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                    }`}>
+                      {step.index}
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-foreground">{step.title}</span>
+                      <span className="block text-[11px] uppercase tracking-[0.08em] text-muted-foreground">{step.kind}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
+          </aside>
+
+          <section className="min-w-0 rounded-2xl border border-border/60 bg-card/35 p-4 md:p-5">
+            {activeStep ? (
+              <>
+                <header className="mb-4">
+                  <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">{activeStep.lessonTitle}</p>
+                  <h3 className="mt-1 text-xl font-semibold text-foreground">{activeStep.title}</h3>
+                </header>
+
+                {activeStep.kind === "video" ? (
+                  <div className="space-y-4">
+                    {videoEmbedURL ? (
+                      <div className="overflow-hidden rounded-xl border border-border/60 bg-black/50">
+                        {videoEmbedURL.includes("youtube.com/embed/") ? (
+                          <iframe
+                            title={activeStep.title}
+                            src={videoEmbedURL}
+                            className="aspect-video h-auto w-full"
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        ) : (
+                          <video className="aspect-video h-auto w-full" controls src={videoEmbedURL} />
+                        )}
+                      </div>
+                    ) : null}
+                    <div className="rounded-xl border border-border/50 bg-background/50 p-3 text-sm text-muted-foreground">
+                      {activeStep.lessonTheory || "Lección de video."}
+                    </div>
+                  </div>
+                ) : activeStep.content ? (
+                  <ActivityRenderer
+                    activity={activeStep.content}
+                    completed={Boolean(completedByStep[activeStep.id])}
+                    onComplete={() => {
+                      setCompletedByStep((current) => ({
+                        ...current,
+                        [activeStep.id]: true,
+                      }));
+                      goToNext();
+                    }}
+                    onRunCode={async (params) => {
+                      const response = await fetch(`/api/content/${activeStep.content?.id}/submit`, {
+                        method: "POST",
+                        credentials: "include",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(params),
+                      });
+
+                      if (!response.ok) {
+                        throw new Error("Failed to submit code");
+                      }
+
+                      const payload = await response.json();
+                      return {
+                        score: payload?.result?.score || 0,
+                        feedback: payload?.result?.feedback || "",
+                        testCases: payload?.testCases || [],
+                      };
+                    }}
+                  />
+                ) : (
+                  <div className="text-sm text-muted-foreground">No hay contenido para este paso.</div>
+                )}
+              </>
+            ) : (
+              <div className="text-sm text-muted-foreground">No hay pasos disponibles en este módulo.</div>
+            )}
+          </section>
+
+          <div className="lg:col-span-2">
+            <Card className="border-border/60 bg-card/40">
+              <CardContent className="flex items-center justify-between gap-2 pt-6">
+                <Button type="button" variant="outline" onClick={goToPrevious}>
+                  <ChevronLeft className="mr-1 h-4 w-4" />
+                  Anterior
+                </Button>
+
+                <p className="text-xs text-muted-foreground">
+                  Módulo {currentModuleIndex + 1} de {modules.length} · Paso {Math.min(activeStepIndex + 1, Math.max(steps.length, 1))} de {Math.max(steps.length, 1)}
+                </p>
+
+                <Button type="button" onClick={goToNext}>
+                  Siguiente
+                  <ChevronRight className="ml-1 h-4 w-4" />
+                </Button>
+              </CardContent>
+            </Card>
           </div>
-        )}
+        </div>
       </main>
     </div>
   );

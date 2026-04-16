@@ -680,6 +680,154 @@ func (h *Handler) ListActiveLiveRooms(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.service.ListActiveLiveRooms())
 }
 
+func (h *Handler) EndLiveRoom(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	roomID := strings.TrimSpace(chi.URLParam(r, "roomID"))
+	if roomID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid room id"})
+		return
+	}
+
+	if h.liveKitRoomRecordingEnabled() {
+		for _, recording := range h.service.ListLiveRoomRecordings(roomID) {
+			if recording.Status != domain.LiveRoomRecordingStatusRecording || strings.TrimSpace(recording.EgressID) == "" {
+				continue
+			}
+
+			egressInfo, egressErr := h.liveKitStopRoomRecordingEgress(r.Context(), recording.EgressID)
+			if egressErr == nil && egressInfo != nil {
+				assetPath := recording.AssetPath
+				if len(egressInfo.FileResults) > 0 {
+					assetPath = locationToAssetPath(egressInfo.FileResults[0].GetLocation())
+					if assetPath == "" {
+						assetPath = strings.TrimSpace(egressInfo.FileResults[0].GetFilename())
+					}
+				}
+				_, _ = h.service.FinalizeLiveRoomRecording(user, roomID, recording.ID, usecase.LiveRoomRecordingFinalizeRequest{
+					AssetPath:   assetPath,
+					PlaybackURL: recordingPlaybackURL(assetPath),
+				})
+			}
+		}
+	}
+
+	if err := h.service.FinalizeLiveRoom(user.ID, roomID); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *Handler) ListLiveRoomRecordings(w http.ResponseWriter, r *http.Request) {
+	if _, ok := currentUser(r); !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	roomID := strings.TrimSpace(chi.URLParam(r, "roomID"))
+	if roomID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid room id"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, h.service.ListLiveRoomRecordings(roomID))
+}
+
+func (h *Handler) StartLiveRoomRecording(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	roomID := strings.TrimSpace(chi.URLParam(r, "roomID"))
+	if roomID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid room id"})
+		return
+	}
+
+	item, err := h.service.StartLiveRoomRecording(user, roomID)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	if h.liveKitRoomRecordingEnabled() {
+		egressID, assetPath, playbackURL, egressErr := h.liveKitStartRoomRecordingEgress(r.Context(), roomID, item.ID)
+		if egressErr != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "failed starting livekit egress"})
+			return
+		}
+
+		item, err = h.service.AttachLiveRoomRecordingEgress(user.ID, roomID, item.ID, egressID, assetPath, playbackURL)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+
+	writeJSON(w, http.StatusCreated, item)
+}
+
+func (h *Handler) FinalizeLiveRoomRecording(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	roomID := strings.TrimSpace(chi.URLParam(r, "roomID"))
+	if roomID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid room id"})
+		return
+	}
+
+	recordingID := strings.TrimSpace(chi.URLParam(r, "recordingID"))
+	if recordingID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid recording id"})
+		return
+	}
+
+	var req usecase.LiveRoomRecordingFinalizeRequest
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+
+	if item, exists := h.service.GetLiveRoomRecording(roomID, recordingID); exists && strings.TrimSpace(item.EgressID) != "" {
+		if egressInfo, egressErr := h.liveKitStopRoomRecordingEgress(r.Context(), item.EgressID); egressErr == nil && egressInfo != nil {
+			if len(egressInfo.FileResults) > 0 {
+				assetPath := strings.TrimSpace(req.AssetPath)
+				if assetPath == "" {
+					assetPath = locationToAssetPath(egressInfo.FileResults[0].GetLocation())
+					if assetPath == "" {
+						assetPath = strings.TrimSpace(egressInfo.FileResults[0].GetFilename())
+					}
+				}
+				if assetPath != "" {
+					req.AssetPath = assetPath
+				}
+				if strings.TrimSpace(req.PlaybackURL) == "" {
+					req.PlaybackURL = recordingPlaybackURL(assetPath)
+				}
+			}
+		}
+	}
+
+	item, err := h.service.FinalizeLiveRoomRecording(user, roomID, recordingID, req)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, item)
+}
+
 func (h *Handler) ReportClientError(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
