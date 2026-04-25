@@ -26,7 +26,7 @@ const plans = [
       "Todo del Plan Base",
       "Videos explicativos",
       "Instructores en vivo",
-      "Monitorias academicas",
+      "Monitorías académicas",
       "Laboratorios guiados",
       "Solución de exámenes y solicitudes de ejercicios",
     ],
@@ -47,11 +47,11 @@ const PricingSection = () => {
   };
 
   return (
-    <section className="py-24">
+    <section className="py-24 bg-parchment">
       <div className="container mx-auto px-4 md:px-8">
         <div className="mb-16 text-center">
-          <h2 className="mb-4 text-3xl font-bold text-foreground">Planes</h2>
-          <p className="text-muted-foreground max-w-xl mx-auto">
+          <h2 className="mb-4 text-3xl font-serif font-medium text-foreground">Planes</h2>
+          <p className="text-warm-gray max-w-xl mx-auto leading-relaxed">
             Elige el plan que se ajuste a tu forma de aprender.
           </p>
         </div>
@@ -60,26 +60,26 @@ const PricingSection = () => {
           {plans.map((plan) => (
             <div
               key={plan.name}
-              className={`relative rounded-lg border p-6 transition-all ${
+              className={`relative rounded-xl border p-6 transition-all ${
                 plan.highlighted
-                  ? "border-primary/40 bg-primary/5 shadow-lg shadow-primary/5"
-                  : "border-border/50 bg-card/30"
+                  ? "border-terracotta/40 bg-[#f0eee4] ring-shadow"
+                  : "border-cream-border bg-ivory shadow-sm"
               }`}
             >
               {plan.highlighted && (
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-primary px-3 py-0.5 text-[10px] font-semibold text-primary-foreground uppercase tracking-wider">
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-terracotta px-3 py-0.5 text-[10px] font-semibold text-white uppercase tracking-wider">
                   Recomendado
                 </div>
               )}
               <h3 className="mb-1 text-lg font-bold text-foreground">{plan.name}</h3>
-              <p className="mb-4 text-sm text-muted-foreground">{plan.description}</p>
+              <p className="mb-4 text-sm text-warm-gray">{plan.description}</p>
               <div className="mb-6">
                 <span className="text-3xl font-extrabold text-foreground">${plan.price}</span>
-                <span className="text-sm text-muted-foreground"> COP/mes</span>
+                <span className="text-sm text-warm-gray"> COP/mes</span>
               </div>
               <ul className="mb-8 space-y-2.5">
                 {plan.features.map((feature) => (
-                  <li key={feature} className="flex items-start gap-2 text-sm text-muted-foreground">
+                  <li key={feature} className="flex items-start gap-2 text-sm text-warm-gray">
                     <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-success" />
                     {feature}
                   </li>
@@ -88,8 +88,8 @@ const PricingSection = () => {
               <Button
                 className={`w-full ${
                   plan.highlighted
-                    ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                    : "border-primary/30 text-foreground hover:bg-primary/10 hover:text-primary"
+                    ? "bg-terracotta text-white hover:bg-terracotta-hover ring-shadow"
+                    : "border-cream-border text-foreground hover:bg-[#f0eee4] hover:text-terracotta bg-ivory"
                 }`}
                 variant={plan.variant}
                 onClick={() => startSubscription(plan.name)}

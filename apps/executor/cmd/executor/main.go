@@ -7,9 +7,9 @@ import (
 	"os"
 	"strconv"
 
-	httpdelivery "bajonivel/executor/internal/http"
-	"bajonivel/executor/internal/queue"
-	"bajonivel/executor/internal/runner"
+	httpdelivery "koko/executor/internal/http"
+	"koko/executor/internal/queue"
+	"koko/executor/internal/runner"
 )
 
 func main() {
@@ -41,7 +41,7 @@ func main() {
 		Handler: handler.Router(),
 	}
 
-	log.Printf("BAJONIVEL executor listening on %s", server.Addr)
+	log.Printf("koko executor listening on %s", server.Addr)
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("executor server error: %v", err)
 	}

@@ -1,7 +1,7 @@
-# BAJONIVEL Agent Standard
+# Koko Agent Standard
 
 ## Mission
-Build and maintain an academically rigorous technical learning platform for Compilers, Operating Systems, and AI.
+Build and maintain an academically rigorous technical learning platform for Compilers, Operating Systems, and AI, scaling the university-level experience to Latin America.
 
 ## Non-Negotiables
 - Learning paths are the core product entity.
@@ -19,6 +19,7 @@ Build and maintain an academically rigorous technical learning platform for Comp
   - infra (local infrastructure)
 - API and executor must be independent services.
 - Execution must go through Redis queue and worker pipeline.
+- Mentoring sessions are handled externally (Skype, Meet, Teams). The platform only manages scheduling, links, and metadata (no real-time WebRTC infrastructure).
 
 ## Landing Product Alignment
 - Landing copy must communicate: serious technical learning, autodidactic progress with feedback, and non-generic academic support.
@@ -26,7 +27,7 @@ Build and maintain an academically rigorous technical learning platform for Comp
 - "Cómo funciona" is a 4-step flow: elegir ruta, aprender teoría/práctica, ejecutar código, evaluar conocimientos (quizes y laboratorios).
 - Pricing distinction must remain explicit:
   - Plan Base: teoría, ejercicios/exámenes/proyectos, ejecución real, comunidad.
-  - Plan Guiado: everything in Base plus videos, sesiones en vivo, monitorias academicas y laboratorios guiados.
+  - Plan Guiado: everything in Base plus videos, instructores en vivo, monitorías académicas y laboratorios guiados.
 - Community preview should reflect practical peer help with monitor validation signals.
 
 ## Security and Quality
@@ -36,8 +37,9 @@ Build and maintain an academically rigorous technical learning platform for Comp
 - Prefer deterministic tests for exercises, exams, and projects.
 
 ## UX Principles
-- Serious technical interface inspired by structured academic platforms.
-- Dark theme with restrained gamification.
+- Serious technical interface inspired by structured academic platforms (Claude/Anthropic editorial style).
+- Light theme based on Parchment (#f5f4ed), Ivory (#fcfbf9), and Terracotta (#c96442).
+- Elegant typography mixing sans-serif (Inter) for UI and serif (Playfair Display) for headings.
 - XP is visible but secondary to learning depth.
 - Learning paths and guided courses must remain visually and conceptually distinct.
 

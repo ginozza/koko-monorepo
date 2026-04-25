@@ -12,11 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gorilla/websocket"
-
-	"bajonivel/api/internal/domain"
-	"bajonivel/api/internal/repository"
-	"bajonivel/api/internal/usecase"
+	"koko/api/internal/domain"
+	"koko/api/internal/repository"
+	"koko/api/internal/usecase"
 )
 
 type testFixture struct {
@@ -30,15 +28,15 @@ type wsEvent struct {
 }
 
 func newTestFixture() *testFixture {
-	_ = os.Setenv("SEED_ADMIN_EMAIL", "admin@bajonivel.dev")
+	_ = os.Setenv("SEED_ADMIN_EMAIL", "admin@koko.dev")
 	_ = os.Setenv("SEED_ADMIN_PASSWORD", "admin123")
-	_ = os.Setenv("SEED_INSTRUCTOR_EMAIL", "instructor@bajonivel.dev")
+	_ = os.Setenv("SEED_INSTRUCTOR_EMAIL", "instructor@koko.dev")
 	_ = os.Setenv("SEED_INSTRUCTOR_PASSWORD", "instructor123")
-	_ = os.Setenv("SEED_BASE_EMAIL", "user@bajonivel.dev")
+	_ = os.Setenv("SEED_BASE_EMAIL", "user@koko.dev")
 	_ = os.Setenv("SEED_BASE_PASSWORD", "user123")
-	_ = os.Setenv("SEED_GUIDED_EMAIL", "guided@bajonivel.dev")
+	_ = os.Setenv("SEED_GUIDED_EMAIL", "guided@koko.dev")
 	_ = os.Setenv("SEED_GUIDED_PASSWORD", "guided123")
-	_ = os.Setenv("SEED_JUAN_EMAIL", "juansimancas007@bajonivel.dev")
+	_ = os.Setenv("SEED_JUAN_EMAIL", "juansimancas007@koko.dev")
 	_ = os.Setenv("SEED_JUAN_PASSWORD", "juan123")
 
 	store := repository.NewMemoryStore()
@@ -76,7 +74,7 @@ func performRequest(router http.Handler, method, path, auth string, body []byte)
 
 func TestRegisterStartsWithZeroXP(t *testing.T) {
 	fx := newTestFixture()
-	email := "nuevo" + time.Now().UTC().Format("20060102150405.000000000") + "@bajonivel.dev"
+	email := "nuevo" + time.Now().UTC().Format("20060102150405.000000000") + "@koko.dev"
 	payload := []byte(`{"email":"` + email + `","password":"StrongPass#123","username":"nuevoalumno"}`)
 
 	resp := performRequest(fx.router, http.MethodPost, "/auth/register", "", payload)
@@ -100,9 +98,9 @@ func TestRegisterStartsWithZeroXP(t *testing.T) {
 
 func TestUpdateProfileAndMe(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
-	updatePayload := []byte(`{"name":"Byte Pirata","username":"bytepirata","email":"bytepirata@bajonivel.dev","university":"Universidad Nacional","bio":"Compilo cosas raras.","links":["https://github.com/bytepirata"],"avatarPreset":5}`)
+	updatePayload := []byte(`{"name":"Byte Pirata","username":"bytepirata","email":"bytepirata@koko.dev","university":"Universidad Nacional","bio":"Compilo cosas raras.","links":["https://github.com/bytepirata"],"avatarPreset":5}`)
 	updateResp := performRequest(fx.router, http.MethodPatch, "/auth/profile", auth, updatePayload)
 	if updateResp.Code != http.StatusOK {
 		t.Fatalf("expected 200 updating profile, got %d", updateResp.Code)
@@ -124,7 +122,7 @@ func TestUpdateProfileAndMe(t *testing.T) {
 	if updatedUser.AvatarPreset != 5 {
 		t.Fatalf("expected avatar preset 5, got %d", updatedUser.AvatarPreset)
 	}
-	if updatedUser.Email != "bytepirata@bajonivel.dev" {
+	if updatedUser.Email != "bytepirata@koko.dev" {
 		t.Fatalf("expected updated email, got %q", updatedUser.Email)
 	}
 	if updatedUser.University != "Universidad Nacional" {
@@ -149,7 +147,7 @@ func TestUpdateProfileAndMe(t *testing.T) {
 	if meUser.Name != "Byte Pirata" || meUser.Bio != "Compilo cosas raras." || meUser.AvatarPreset != 5 {
 		t.Fatalf("expected profile fields persisted, got %+v", meUser)
 	}
-	if meUser.Email != "bytepirata@bajonivel.dev" {
+	if meUser.Email != "bytepirata@koko.dev" {
 		t.Fatalf("expected persisted email, got %q", meUser.Email)
 	}
 	if meUser.University != "Universidad Nacional" {
@@ -159,7 +157,7 @@ func TestUpdateProfileAndMe(t *testing.T) {
 
 func TestGetPublicProfileByUsername(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	resp := performRequest(fx.router, http.MethodGet, "/profiles/pinguinodinamico", auth, nil)
 	if resp.Code != http.StatusOK {
@@ -181,7 +179,7 @@ func TestGetPublicProfileByUsername(t *testing.T) {
 
 func TestGetPublicProfileByID(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	resp := performRequest(fx.router, http.MethodGet, "/profiles/id/u-guided", auth, nil)
 	if resp.Code != http.StatusOK {
@@ -200,7 +198,7 @@ func TestGetPublicProfileByID(t *testing.T) {
 
 func TestReportReply(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	resp := performRequest(fx.router, http.MethodPost, "/community/replies/reply-1/report", auth, []byte(`{"reason":"Posible error conceptual en la respuesta"}`))
 	if resp.Code != http.StatusCreated {
@@ -222,8 +220,8 @@ func TestReportReply(t *testing.T) {
 
 func TestVerifyReplyAwardsXPManually(t *testing.T) {
 	fx := newTestFixture()
-	mentorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
-	guidedAuth := authHeader(t, fx.service, "guided@bajonivel.dev", "guided123")
+	mentorAuth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	guidedAuth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
 
 	beforeResp := performRequest(fx.router, http.MethodGet, "/progress/me", guidedAuth, nil)
 	if beforeResp.Code != http.StatusOK {
@@ -288,7 +286,7 @@ func TestVerifyReplyAwardsXPManually(t *testing.T) {
 
 func TestVerifyReplyRequiresModeratorRole(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	resp := performRequest(fx.router, http.MethodPost, "/community/replies/reply-1/verify", auth, nil)
 	if resp.Code != http.StatusForbidden {
@@ -298,7 +296,7 @@ func TestVerifyReplyRequiresModeratorRole(t *testing.T) {
 
 func TestVerifyReplyRejectsOwnReply(t *testing.T) {
 	fx := newTestFixture()
-	mentorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
+	mentorAuth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
 
 	resp := performRequest(fx.router, http.MethodPost, "/community/replies/reply-2/verify", mentorAuth, nil)
 	if resp.Code != http.StatusBadRequest {
@@ -308,8 +306,8 @@ func TestVerifyReplyRejectsOwnReply(t *testing.T) {
 
 func TestInstructorReplyDoesNotAutoAwardVerifiedXP(t *testing.T) {
 	fx := newTestFixture()
-	mentorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
-	guidedAuth := authHeader(t, fx.service, "guided@bajonivel.dev", "guided123")
+	mentorAuth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	guidedAuth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
 
 	beforeResp := performRequest(fx.router, http.MethodGet, "/progress/me", guidedAuth, nil)
 	if beforeResp.Code != http.StatusOK {
@@ -350,7 +348,7 @@ func TestInstructorReplyDoesNotAutoAwardVerifiedXP(t *testing.T) {
 
 func TestAdminCatalogPublishRollbackLifecycle(t *testing.T) {
 	fx := newTestFixture()
-	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
 
 	v1Payload := []byte(`[
 		{"id":"so-core","title":"Sistemas Operativos","classes":[{"id":"so-c1","activities":[{"id":"a1"}]}]}
@@ -469,7 +467,7 @@ func TestAdminCatalogPublishRollbackLifecycle(t *testing.T) {
 
 func TestThreadSpeakingXPDailyCap(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	beforeResp := performRequest(fx.router, http.MethodGet, "/progress/me", auth, nil)
 	if beforeResp.Code != http.StatusOK {
@@ -509,7 +507,7 @@ func TestThreadSpeakingXPDailyCap(t *testing.T) {
 
 func TestUpdateProfileRejectsDuplicateUsername(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	resp := performRequest(fx.router, http.MethodPatch, "/auth/profile", auth, []byte(`{"username":"pinguinodinamico"}`))
 	if resp.Code != http.StatusConflict {
@@ -519,9 +517,9 @@ func TestUpdateProfileRejectsDuplicateUsername(t *testing.T) {
 
 func TestUpdateProfileRejectsDuplicateEmail(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
-	resp := performRequest(fx.router, http.MethodPatch, "/auth/profile", auth, []byte(`{"email":"guided@bajonivel.dev"}`))
+	resp := performRequest(fx.router, http.MethodPatch, "/auth/profile", auth, []byte(`{"email":"guided@koko.dev"}`))
 	if resp.Code != http.StatusConflict {
 		t.Fatalf("expected 409 for duplicate email, got %d", resp.Code)
 	}
@@ -529,7 +527,7 @@ func TestUpdateProfileRejectsDuplicateEmail(t *testing.T) {
 
 func TestUpdateProfileRejectsInvalidLink(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	resp := performRequest(fx.router, http.MethodPatch, "/auth/profile", auth, []byte(`{"username":"bytepirata","links":["nota-local"]}`))
 	if resp.Code != http.StatusBadRequest {
@@ -539,7 +537,7 @@ func TestUpdateProfileRejectsInvalidLink(t *testing.T) {
 
 func TestUpdateMembershipToBase(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "guided@bajonivel.dev", "guided123")
+	auth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
 
 	resp := performRequest(fx.router, http.MethodPatch, "/auth/membership", auth, []byte(`{"plan":"base"}`))
 	if resp.Code != http.StatusOK {
@@ -557,7 +555,7 @@ func TestUpdateMembershipToBase(t *testing.T) {
 
 func TestRankingsAndShopFlow(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "juansimancas007@bajonivel.dev", "juan123")
+	auth := authHeader(t, fx.service, "juansimancas007@koko.dev", "juan123")
 	type equippedState struct {
 		Badge  string   `json:"badge"`
 		Badges []string `json:"badges"`
@@ -637,7 +635,7 @@ func TestRankingsAndShopFlow(t *testing.T) {
 
 func TestInstructorGetsMonitorBadge(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
 
 	shopResp := performRequest(fx.router, http.MethodGet, "/shop/me", auth, nil)
 	if shopResp.Code != http.StatusOK {
@@ -674,7 +672,7 @@ func TestInstructorGetsMonitorBadge(t *testing.T) {
 
 func TestInstructorEndpointsRejectLearnerRole(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	reviewsResp := performRequest(fx.router, http.MethodGet, "/instructor/reviews?page=1&pageSize=5", auth, nil)
 	if reviewsResp.Code != http.StatusForbidden {
@@ -708,13 +706,13 @@ func TestInstructorEndpointsRejectLearnerRole(t *testing.T) {
 func TestMonitorLoginRoleEnforcement(t *testing.T) {
 	fx := newTestFixture()
 
-	learnerPayload := []byte(`{"email":"user@bajonivel.dev","password":"user123"}`)
+	learnerPayload := []byte(`{"email":"user@koko.dev","password":"user123"}`)
 	learnerResp := performRequest(fx.router, http.MethodPost, "/auth/monitor/login", "", learnerPayload)
 	if learnerResp.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for learner monitor login, got %d", learnerResp.Code)
 	}
 
-	monitorPayload := []byte(`{"email":"instructor@bajonivel.dev","password":"instructor123"}`)
+	monitorPayload := []byte(`{"email":"instructor@koko.dev","password":"instructor123"}`)
 	monitorResp := performRequest(fx.router, http.MethodPost, "/auth/monitor/login", "", monitorPayload)
 	if monitorResp.Code != http.StatusOK {
 		t.Fatalf("expected 200 for instructor monitor login, got %d", monitorResp.Code)
@@ -745,7 +743,7 @@ func TestMonitorLoginRoleEnforcement(t *testing.T) {
 
 func TestCourseProgressAndActivityFeed(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	savePayload := []byte(`{"classIndex":1,"pageIndex":0,"viewMode":"page","activityScores":{"quiz-1":100},"completed":false}`)
 	saveResp := performRequest(fx.router, http.MethodPut, "/progress/courses/compilers-base-text", auth, savePayload)
@@ -806,7 +804,7 @@ func TestCourseProgressAndActivityFeed(t *testing.T) {
 
 func TestSaveCourseProgressAwardsXPOnFirstCompletion(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	beforeResp := performRequest(fx.router, http.MethodGet, "/progress/me", auth, nil)
 	if beforeResp.Code != http.StatusOK {
@@ -866,7 +864,7 @@ func TestSaveCourseProgressAwardsXPOnFirstCompletion(t *testing.T) {
 
 func TestLiveWebSocketMediaState(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	server := httptest.NewServer(fx.router)
 	defer server.Close()
@@ -912,7 +910,7 @@ func TestLiveWebSocketMediaState(t *testing.T) {
 
 func TestLiveWebSocketVoiceRequest(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	server := httptest.NewServer(fx.router)
 	defer server.Close()
@@ -946,7 +944,7 @@ func TestLiveWebSocketVoiceRequest(t *testing.T) {
 
 func TestReportClientErrorTelemetry(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	payload := []byte(`{"message":"LiveMentoring crashed while rendering room panel","route":"/live/monitorias","source":"react_error_boundary","stack":"TypeError: cannot read properties of undefined"}`)
 	resp := performRequest(fx.router, http.MethodPost, "/telemetry/client-errors", auth, payload)
@@ -986,7 +984,7 @@ func TestReportClientErrorTelemetry(t *testing.T) {
 
 func TestReportClientErrorTelemetryInvalidPayload(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	resp := performRequest(fx.router, http.MethodPost, "/telemetry/client-errors", auth, []byte(`{"route":"/live/monitorias","source":"react_error_boundary"}`))
 	if resp.Code != http.StatusBadRequest {
@@ -996,7 +994,7 @@ func TestReportClientErrorTelemetryInvalidPayload(t *testing.T) {
 
 func TestListActiveLiveRooms(t *testing.T) {
 	fx := newTestFixture()
-	auth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	snapshotResp := performRequest(fx.router, http.MethodGet, "/live/rooms/so-live-mentoria/snapshot", auth, nil)
 	if snapshotResp.Code != http.StatusOK {
@@ -1028,8 +1026,8 @@ func TestListActiveLiveRooms(t *testing.T) {
 
 func TestEndLiveRoomRemovesItFromActiveRooms(t *testing.T) {
 	fx := newTestFixture()
-	userAuth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
-	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+	userAuth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
 
 	openResp := performRequest(fx.router, http.MethodGet, "/live/rooms/so-live-mentoria/snapshot", userAuth, nil)
 	if openResp.Code != http.StatusOK {
@@ -1060,8 +1058,8 @@ func TestEndLiveRoomRemovesItFromActiveRooms(t *testing.T) {
 
 func TestLiveRoomRecordingLifecycle(t *testing.T) {
 	fx := newTestFixture()
-	instructorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
-	userAuth := authHeader(t, fx.service, "user@bajonivel.dev", "user123")
+	instructorAuth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	userAuth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
 	snapshotResp := performRequest(fx.router, http.MethodGet, "/live/rooms/so-live-mentoria/snapshot", userAuth, nil)
 	if snapshotResp.Code != http.StatusOK {
@@ -1117,8 +1115,8 @@ func TestLiveRoomRecordingLifecycle(t *testing.T) {
 
 func TestInstructorProposalLifecycleAndAdminApproval(t *testing.T) {
 	fx := newTestFixture()
-	instructorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
-	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+	instructorAuth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
 
 	proposalPayload := []byte(`{
 		"target":"learning_path",
@@ -1201,8 +1199,8 @@ func TestInstructorProposalLifecycleAndAdminApproval(t *testing.T) {
 
 func TestInstructorRolloutLessonRequestAndAdminApproval(t *testing.T) {
 	fx := newTestFixture()
-	instructorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
-	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+	instructorAuth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
 
 	beforeResp := performRequest(fx.router, http.MethodGet, "/lessons/lesson-comp-lex-1", "", nil)
 	if beforeResp.Code != http.StatusOK {
@@ -1290,8 +1288,8 @@ func TestInstructorRolloutLessonRequestAndAdminApproval(t *testing.T) {
 
 func TestInstructorDeleteRequestAndAdminApproval(t *testing.T) {
 	fx := newTestFixture()
-	instructorAuth := authHeader(t, fx.service, "instructor@bajonivel.dev", "instructor123")
-	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+	instructorAuth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
 
 	// Ensure the seeded learning path exists before submitting the delete request.
 	beforeResp := performRequest(fx.router, http.MethodGet, "/learning-paths/lp-compilers", "", nil)
@@ -1342,12 +1340,12 @@ func TestInstructorDeleteRequestAndAdminApproval(t *testing.T) {
 
 func TestAdminMonitorManagementAndMetrics(t *testing.T) {
 	fx := newTestFixture()
-	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
 
 	createPayload := []byte(`{
 		"name":"Monitor Compiladores",
 		"username":"monitor.comp",
-		"email":"monitor.comp@bajonivel.dev",
+		"email":"monitor.comp@koko.dev",
 		"password":"MonitorPass#123",
 		"university":"Universidad Nacional",
 		"plan":"guided",
@@ -1454,7 +1452,7 @@ func TestAdminMonitorManagementAndMetrics(t *testing.T) {
 
 func TestAdminCanDeactivateAndReactivateLearner(t *testing.T) {
 	fx := newTestFixture()
-	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
 
 	usersResp := performRequest(fx.router, http.MethodGet, "/admin/users", adminAuth, nil)
 	if usersResp.Code != http.StatusOK {
@@ -1488,7 +1486,7 @@ func TestAdminCanDeactivateAndReactivateLearner(t *testing.T) {
 		t.Fatalf("expected 200 deactivating learner, got %d", deactivateResp.Code)
 	}
 
-	if _, _, err := fx.service.Login("user@bajonivel.dev", "user123"); err == nil {
+	if _, _, err := fx.service.Login("user@koko.dev", "user123"); err == nil {
 		t.Fatalf("expected deactivated learner login to fail")
 	}
 
@@ -1503,14 +1501,14 @@ func TestAdminCanDeactivateAndReactivateLearner(t *testing.T) {
 		t.Fatalf("expected 200 reactivating learner, got %d", reactivateResp.Code)
 	}
 
-	if _, _, err := fx.service.Login("user@bajonivel.dev", "user123"); err != nil {
+	if _, _, err := fx.service.Login("user@koko.dev", "user123"); err != nil {
 		t.Fatalf("expected learner login to work after reactivation, got %v", err)
 	}
 }
 
 func TestAdminCanHardDeleteNonAdminButNotAdmin(t *testing.T) {
 	fx := newTestFixture()
-	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
 
 	usersResp := performRequest(fx.router, http.MethodGet, "/admin/users", adminAuth, nil)
 	if usersResp.Code != http.StatusOK {
@@ -1538,7 +1536,7 @@ func TestAdminCanHardDeleteNonAdminButNotAdmin(t *testing.T) {
 		t.Fatalf("expected 200 deleting learner permanently, got %d", deleteLearnerResp.Code)
 	}
 
-	if _, _, err := fx.service.Login("user@bajonivel.dev", "user123"); err == nil {
+	if _, _, err := fx.service.Login("user@koko.dev", "user123"); err == nil {
 		t.Fatalf("expected deleted learner login to fail")
 	}
 
@@ -1550,7 +1548,7 @@ func TestAdminCanHardDeleteNonAdminButNotAdmin(t *testing.T) {
 
 func TestAdminUpdatesAuthRateLimitConfig(t *testing.T) {
 	fx := newTestFixture()
-	adminAuth := authHeader(t, fx.service, "admin@bajonivel.dev", "admin123")
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
 
 	getResp := performRequest(fx.router, http.MethodGet, "/admin/rate-limit/auth", adminAuth, nil)
 	if getResp.Code != http.StatusOK {

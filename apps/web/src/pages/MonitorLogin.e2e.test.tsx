@@ -44,7 +44,7 @@ describe("MonitorLogin e2e role gates", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.change(screen.getByLabelText("Correo"), { target: { value: "user@bajonivel.dev" } });
+    fireEvent.change(screen.getByLabelText("Correo"), { target: { value: "user@koko.dev" } });
     fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "user123" } });
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 
@@ -77,7 +77,7 @@ describe("MonitorLogin e2e role gates", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.change(screen.getByLabelText("Correo"), { target: { value: "instructor@bajonivel.dev" } });
+    fireEvent.change(screen.getByLabelText("Correo"), { target: { value: "instructor@koko.dev" } });
     fireEvent.change(screen.getByLabelText("Contraseña"), { target: { value: "instructor123" } });
     fireEvent.click(screen.getByRole("button", { name: "Entrar" }));
 

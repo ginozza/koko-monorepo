@@ -30,14 +30,14 @@ const RetroAvatar = ({ colors, seed }: { colors: string[]; seed: number }) => {
 const messages = [
   {
     user: "carlos_dev",
-    colors: ["hsl(220,70%,15%)", "hsl(220,70%,55%)"],
+    colors: ["#e0ddd0", "#141413"],
     seed: 0,
-    text: "Alguien más tuvo problemas con el cálculo de FOLLOW? Mi parser LL(1) no reconoce las expresiones con paréntesis.",
+    text: "¿Alguien más tuvo problemas con el cálculo de FOLLOW? Mi parser LL(1) no reconoce las expresiones con paréntesis.",
     time: "14:32",
   },
   {
     user: "maria_os",
-    colors: ["hsl(260,50%,15%)", "hsl(260,50%,55%)"],
+    colors: ["#f5f4ed", "#c96442"],
     seed: 1,
     text: "Sí, revisa que estés incluyendo ε en el FIRST del no-terminal. Eso cambia el FOLLOW del padre.",
     time: "14:35",
@@ -45,14 +45,14 @@ const messages = [
   },
   {
     user: "andres_ai",
-    colors: ["hsl(150,60%,12%)", "hsl(150,60%,45%)"],
+    colors: ["#141413", "#c96442"],
     seed: 2,
     text: "Acabo de terminar el proyecto de redes neuronales 🔥 backpropagation desde cero en C. Sin frameworks.",
     time: "14:41",
   },
   {
     user: "lucia_sys",
-    colors: ["hsl(30,70%,15%)", "hsl(30,70%,55%)"],
+    colors: ["#c96442", "#f5f4ed"],
     seed: 3,
     text: "¿Alguien tiene consejos para el examen de scheduling? Round Robin vs MLFQ me confunde todavía.",
     time: "14:44",
@@ -63,7 +63,7 @@ const messages = [
   },
   {
     user: "monitor_so",
-    colors: ["hsl(145,55%,14%)", "hsl(145,55%,50%)"],
+    colors: ["#f0eee4", "#c96442"],
     seed: 4,
     text: "@lucia_sys enfócate en el objetivo de cada política: Round Robin mejora equidad con quantum fijo, mientras MLFQ prioriza respuestas cortas y adapta prioridad por comportamiento. Te dejo una regla rápida: RR para carga homogénea; MLFQ para mezcla interactivo + batch.",
     time: "14:46",
@@ -71,7 +71,7 @@ const messages = [
   },
   {
     user: "carlos_dev",
-    colors: ["hsl(220,70%,15%)", "hsl(220,70%,55%)"],
+    colors: ["#e0ddd0", "#141413"],
     seed: 0,
     text: "@maria_os funcionó, era exactamente eso. ¡Gracias! Ya pasa todos los tests.",
     time: "14:48",
@@ -80,55 +80,55 @@ const messages = [
 
 const CommunitySection = () => {
   return (
-    <section className="py-24">
+    <section className="py-24 bg-parchment">
       <div className="container mx-auto px-4 md:px-8">
         <div className="mb-16 text-center">
-          <h2 className="mb-4 text-3xl font-bold text-foreground">Una comunidad que aprende junta</h2>
-          <p className="text-muted-foreground max-w-xl mx-auto">
+          <h2 className="mb-4 text-3xl font-serif font-medium text-foreground">Una comunidad que aprende junta</h2>
+          <p className="text-warm-gray max-w-xl mx-auto leading-relaxed">
             Resuelve dudas, comparte logros y colabora con otros estudiantes que entienden lo que estudias.
           </p>
         </div>
 
-        <div className="mx-auto max-w-2xl rounded-lg border border-border/50 bg-card/30 overflow-hidden">
+        <div className="mx-auto max-w-2xl rounded-xl border border-cream-border bg-ivory overflow-hidden shadow-sm ring-shadow">
           {/* Chat header */}
-          <div className="flex items-center gap-2 border-b border-border/50 px-5 py-3">
-            <MessageSquare className="h-4 w-4 text-primary" />
+          <div className="flex items-center gap-2 border-b border-cream-border px-5 py-3 bg-[#f0eee4]">
+            <MessageSquare className="h-4 w-4 text-terracotta" />
             <span className="text-sm font-medium text-foreground">general</span>
-            <span className="ml-auto text-xs text-muted-foreground">23 en línea</span>
+            <span className="ml-auto text-xs text-warm-gray">23 en línea</span>
             <span className="h-2 w-2 rounded-full bg-success animate-pulse" />
           </div>
 
           {/* Messages */}
-          <div className="space-y-0 divide-y divide-border/20 px-5">
+          <div className="space-y-0 divide-y divide-cream-border/50 px-5">
             {messages.map((msg, i) => (
-              <div key={i} className="flex gap-3 py-3.5">
+              <div key={i} className="flex gap-3 py-4">
                 <RetroAvatar colors={msg.colors} seed={msg.seed} />
                 <div className="flex-1 min-w-0">
-                  <div className="mb-0.5 flex items-center gap-2">
+                  <div className="mb-1 flex items-center gap-2">
                     <span className="text-sm font-semibold text-foreground">{msg.user}</span>
                     {msg.monitor ? (
-                      <span className="inline-flex items-center gap-1 rounded border border-sky-400/50 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-sky-300">
+                      <span className="inline-flex items-center gap-1 rounded border border-terracotta/50 bg-terracotta/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-terracotta">
                         <Shield className="h-3 w-3" />
                         Monitor
                       </span>
                     ) : msg.verified ? (
-                      <span className="inline-flex items-center gap-1 rounded border border-emerald-400/50 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">
+                      <span className="inline-flex items-center gap-1 rounded border border-[#83a67f]/50 bg-[#83a67f]/10 px-1.5 py-0.5 text-[9px] font-semibold text-[#83a67f]">
                         <CheckCircle2 className="h-3 w-3" />
-                        Verificado por un monitor
+                        Verificado
                       </span>
                     ) : null}
-                    <span className="font-mono text-[10px] text-muted-foreground/50">{msg.time}</span>
+                    <span className="font-mono text-[10px] text-warm-gray">{msg.time}</span>
                   </div>
                   <div>
-                    <p className="text-sm text-muted-foreground leading-relaxed">{msg.text}</p>
+                    <p className="text-sm text-foreground/90 leading-relaxed">{msg.text}</p>
                     {msg.attachment && (
-                      <div className="mt-2 max-w-[240px] rounded border border-border/40 bg-background/60 p-1.5">
-                        <div className="flex h-20 items-center justify-center rounded bg-gradient-to-br from-slate-800/80 via-slate-700/60 to-slate-900/80 text-muted-foreground/70">
+                      <div className="mt-2 max-w-[240px] rounded border border-cream-border bg-parchment p-2">
+                        <div className="flex h-20 items-center justify-center rounded bg-[#e0ddd0] text-warm-gray">
                           <ImageIcon className="h-5 w-5" />
                         </div>
-                        <div className="mt-1 flex items-center justify-between gap-2 text-[9px]">
-                          <span className="truncate text-foreground/80">{msg.attachment.title}</span>
-                          <span className="text-muted-foreground/60">{msg.attachment.subtitle}</span>
+                        <div className="mt-2 flex items-center justify-between gap-2 text-[10px]">
+                          <span className="truncate text-foreground font-medium">{msg.attachment.title}</span>
+                          <span className="text-warm-gray">{msg.attachment.subtitle}</span>
                         </div>
                       </div>
                     )}
@@ -139,15 +139,15 @@ const CommunitySection = () => {
           </div>
 
           {/* Input bar */}
-          <div className="border-t border-border/50 px-5 py-3">
-            <div className="flex items-center gap-3 rounded-md border border-border/30 bg-background/50 px-3 py-2">
-              <span className="text-sm text-muted-foreground/40">Escribe un mensaje...</span>
+          <div className="border-t border-cream-border px-5 py-3 bg-[#f0eee4]/50">
+            <div className="flex items-center gap-3 rounded-md border border-cream-border bg-parchment px-3 py-2">
+              <span className="text-sm text-warm-gray/60">Escribe un mensaje...</span>
             </div>
           </div>
         </div>
 
         <div className="mt-8 text-center">
-          <Button variant="outline" className="border-primary/30 text-foreground hover:bg-primary/10 hover:text-primary">
+          <Button variant="outline" className="border-cream-border text-foreground hover:bg-[#f0eee4] hover:text-terracotta ring-shadow">
             Únete a la comunidad
           </Button>
         </div>

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;0,600;1,400;1,500&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,47 +6,57 @@
 
 @layer base {
   :root {
-    --background: 220 20% 8%;
-    --foreground: 220 15% 90%;
+    /* Brand Colors - Claude Style */
+    --parchment: 49 33% 95%; /* #f5f4ed */
+    --ivory: 48 33% 97%; /* Lighter parchment for cards */
+    --cream-border: 45 15% 85%; /* Subtle borders */
+    
+    --near-black: 60 3% 8%; /* #141413 */
+    --warm-gray: 30 4% 35%; /* For secondary text */
+    
+    --terracotta: 15 57% 52%; /* #c96442 */
+    --terracotta-hover: 15 65% 45%;
 
-    --card: 220 18% 12%;
-    --card-foreground: 220 15% 90%;
+    /* Standard mappings */
+    --background: var(--parchment);
+    --foreground: var(--near-black);
 
-    --popover: 220 18% 12%;
-    --popover-foreground: 220 15% 90%;
+    --card: var(--ivory);
+    --card-foreground: var(--near-black);
 
-    --primary: 220 70% 55%;
-    --primary-foreground: 220 15% 95%;
+    --popover: var(--ivory);
+    --popover-foreground: var(--near-black);
 
-    --secondary: 260 50% 55%;
-    --secondary-foreground: 260 20% 95%;
+    --primary: var(--near-black);
+    --primary-foreground: var(--parchment);
 
-    --muted: 220 15% 15%;
-    --muted-foreground: 220 10% 55%;
+    --secondary: 40 20% 90%;
+    --secondary-foreground: var(--near-black);
 
-    --accent: 220 25% 14%;
-    --accent-foreground: 220 15% 90%;
+    --muted: 40 20% 90%;
+    --muted-foreground: var(--warm-gray);
+
+    --accent: var(--terracotta);
+    --accent-foreground: 0 0% 100%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
 
-    --success: 150 60% 45%;
-    --success-foreground: 150 20% 95%;
-
-    --border: 220 15% 18%;
-    --input: 220 15% 18%;
-    --ring: 220 70% 55%;
+    --border: var(--cream-border);
+    --input: var(--cream-border);
+    --ring: var(--terracotta);
 
     --radius: 0.5rem;
 
-    --sidebar-background: 220 20% 6%;
-    --sidebar-foreground: 220 15% 85%;
-    --sidebar-primary: 220 70% 55%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 220 20% 12%;
-    --sidebar-accent-foreground: 220 15% 85%;
-    --sidebar-border: 220 15% 15%;
-    --sidebar-ring: 220 70% 55%;
+    /* Sidebar matching parchment theme */
+    --sidebar-background: var(--parchment);
+    --sidebar-foreground: var(--near-black);
+    --sidebar-primary: var(--near-black);
+    --sidebar-primary-foreground: var(--parchment);
+    --sidebar-accent: var(--ivory);
+    --sidebar-accent-foreground: var(--near-black);
+    --sidebar-border: var(--cream-border);
+    --sidebar-ring: var(--terracotta);
   }
 }
 
@@ -56,35 +66,55 @@
   }
 
   body {
-    @apply bg-background text-foreground;
-    font-family: 'Manrope', 'Segoe UI', sans-serif;
-    background-image:
-      radial-gradient(700px 420px at 18% -12%, hsl(var(--primary) / 0.2), transparent 65%),
-      radial-gradient(560px 340px at 82% 8%, hsl(var(--secondary) / 0.14), transparent 68%),
-      linear-gradient(180deg, hsl(220 20% 8%) 0%, hsl(221 22% 7%) 100%);
-    background-attachment: fixed;
+    @apply bg-background text-foreground antialiased;
+    font-family: 'Inter', sans-serif;
+    /* Clean background, no gradients for Claude style */
+    background-image: none;
   }
 
-  h1, h2, h3, h4 {
-    font-family: 'Space Grotesk', 'Manrope', sans-serif;
-    letter-spacing: -0.02em;
+  h1, h2, h3, h4, .font-serif {
+    font-family: 'Playfair Display', serif;
+    letter-spacing: -0.01em;
   }
 
   code, pre, .font-mono {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.9em;
   }
 }
 
 @layer components {
   .bn-page {
-    @apply min-h-screen text-foreground;
+    @apply min-h-screen text-foreground bg-background;
   }
 
   .bn-container {
-    @apply mx-auto w-full max-w-7xl px-4 md:px-8;
+    @apply mx-auto w-full max-w-7xl px-4 md:px-6 lg:px-8;
   }
 
-  .bn-hero-block {
-    @apply relative overflow-hidden rounded-3xl border border-border/40 bg-gradient-to-br from-primary/20 via-background/40 to-secondary/20 p-6 md:p-8;
+  .bn-card {
+    @apply bg-card border border-border shadow-sm rounded-[var(--radius)] overflow-hidden;
+  }
+
+  .bn-input {
+    @apply flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* Ring shadows instead of solid dropshadows per DESIGN.md */
+  .ring-shadow {
+    box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 0.05), 0px 2px 4px rgba(0, 0, 0, 0.05);
+  }
+  
+  .dark-section {
+    @apply bg-[#141413] text-[#f5f4ed];
+  }
+  
+  .dark-section * {
+    --border: 60 3% 20%;
+    border-color: hsl(var(--border));
+  }
+  
+  .dark-section .text-muted-foreground {
+    color: #a3a3a0;
   }
 }

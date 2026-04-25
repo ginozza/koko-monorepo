@@ -1,4 +1,4 @@
-import { Terminal, Github, Linkedin, Instagram, Twitter } from "lucide-react";
+import { Ghost, Github, Linkedin, Instagram, Twitter } from "lucide-react";
 
 const DiscordIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className || "h-5 w-5"}>
@@ -17,7 +17,7 @@ const footerLinks = {
     { label: "Política de privacidad", href: "#" },
   ],
   Contacto: [
-    { label: "hola@bajonivel.com", href: "mailto:hola@bajonivel.com" },
+    { label: "hola@koko.dev", href: "mailto:hola@koko.dev" },
     { label: "Quiénes somos", href: "#" },
   ],
 };
@@ -32,15 +32,15 @@ const socials = [
 
 const LandingFooter = () => {
   return (
-    <footer className="border-t border-border/30 bg-background py-16">
+    <footer className="border-t border-cream-border bg-ivory py-16">
       <div className="container mx-auto px-4 md:px-8">
         <div className="grid gap-10 md:grid-cols-4">
           {/* Brand */}
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <Terminal className="h-5 w-5 text-primary" />
-              <span className="text-base font-bold text-foreground">
-                BAJO<span className="text-primary">NIVEL</span>
+              <Ghost className="h-5 w-5 text-terracotta" />
+              <span className="text-xl font-serif font-bold text-foreground">
+                koko
               </span>
             </div>
           </div>
@@ -52,7 +52,7 @@ const LandingFooter = () => {
               <ul className="space-y-2">
                 {links.map((link) => (
                   <li key={link.label}>
-                    <a href={link.href} className="text-sm text-muted-foreground hover:text-primary transition-colors">
+                    <a href={link.href} className="text-sm text-warm-gray hover:text-terracotta transition-colors">
                       {link.label}
                     </a>
                   </li>
@@ -63,21 +63,21 @@ const LandingFooter = () => {
         </div>
 
         {/* Socials + copyright */}
-        <div className="mt-12 flex flex-col items-center gap-4 border-t border-border/30 pt-8 md:flex-row md:justify-between">
+        <div className="mt-12 flex flex-col items-center gap-4 border-t border-cream-border pt-8 md:flex-row md:justify-between">
           <div className="flex gap-4">
             {socials.map((social) => (
               <a
                 key={social.label}
                 href={social.href}
                 aria-label={social.label}
-                className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                className="flex h-9 w-9 items-center justify-center rounded-md text-warm-gray transition-colors hover:bg-terracotta/10 hover:text-terracotta"
               >
                 <social.icon className="h-5 w-5" />
               </a>
             ))}
           </div>
-          <p className="text-xs text-muted-foreground/50">
-            © {new Date().getFullYear()} BAJONIVEL. Todos los derechos reservados.
+          <p className="text-xs text-warm-gray">
+            © {new Date().getFullYear()} koko. Todos los derechos reservados.
           </p>
         </div>
       </div>

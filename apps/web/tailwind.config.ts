@@ -15,6 +15,7 @@ export default {
     extend: {
       fontFamily: {
         sans: ["Inter", "system-ui", "-apple-system", "sans-serif"],
+        serif: ["Playfair Display", "serif"],
         mono: ["JetBrains Mono", "ui-monospace", "monospace"],
       },
       colors: {
@@ -53,8 +54,16 @@ export default {
         },
         card: {
           DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
+          foreground: "hsl(var(--foreground))",
         },
+        parchment: "hsl(var(--parchment))",
+        ivory: "hsl(var(--ivory))",
+        terracotta: {
+          DEFAULT: "hsl(var(--terracotta))",
+          hover: "hsl(var(--terracotta-hover))",
+        },
+        "cream-border": "hsl(var(--cream-border))",
+        "warm-gray": "hsl(var(--warm-gray))",
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",

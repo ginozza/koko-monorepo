@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"io"
+	"log"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -21,8 +23,8 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
 
-	"bajonivel/api/internal/domain"
-	"bajonivel/api/internal/repository"
+	"koko/api/internal/domain"
+	"koko/api/internal/repository"
 )
 
 const avatarPresetCount = 10
@@ -190,16 +192,6 @@ type ProfileUpdateRequest struct {
 	AvatarPreset int      `json:"avatarPreset"`
 }
 
-type LiveRoomSnapshot struct {
-	RoomID       string                   `json:"roomId"`
-	Participants []domain.LiveParticipant `json:"participants"`
-	Messages     []domain.LiveMessage     `json:"messages"`
-}
-
-type LiveRoomRecordingFinalizeRequest struct {
-	AssetPath   string `json:"assetPath"`
-	PlaybackURL string `json:"playbackUrl"`
-}
 
 type ClientErrorTelemetryRequest struct {
 	Message        string `json:"message"`
@@ -269,7 +261,6 @@ type MonitorPerformance struct {
 	CourseIDs                 []string `json:"courseIds"`
 	CourseCount               int      `json:"courseCount"`
 	StudentsInDesignedCourses int      `json:"studentsInDesignedCourses"`
-	ActiveRoomParticipations  int      `json:"activeRoomParticipations"`
 }
 
 type googleTokenInfo struct {
@@ -372,8 +363,10 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 
 	info, err := s.verifyGoogleIDToken(idToken)
 	if err != nil {
+		log.Printf("[OAUTH] Google token verification failed: %v", err)
 		return "", domain.User{}, false, errors.New("invalid google token")
 	}
+	log.Printf("[OAUTH] Google token verified for email: %s", info.Email)
 
 	email := strings.ToLower(strings.TrimSpace(info.Email))
 	if email == "" || !isTruthy(info.EmailVerified) {
@@ -513,7 +506,8 @@ func (s *PlatformService) verifyGoogleIDToken(idToken string) (googleTokenInfo, 
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 300 {
-		return googleTokenInfo{}, fmt.Errorf("google tokeninfo validation failed: %s", resp.Status)
+		body, _ := io.ReadAll(resp.Body)
+		return googleTokenInfo{}, fmt.Errorf("google tokeninfo validation failed: %s (body: %s)", resp.Status, string(body))
 	}
 
 	var info googleTokenInfo
@@ -522,6 +516,7 @@ func (s *PlatformService) verifyGoogleIDToken(idToken string) (googleTokenInfo, 
 	}
 
 	if strings.TrimSpace(info.Aud) != s.googleClientID {
+		log.Printf("[OAUTH] Audience mismatch: got %s, want %s", info.Aud, s.googleClientID)
 		return googleTokenInfo{}, errors.New("google audience mismatch")
 	}
 
@@ -1105,311 +1100,6 @@ func (s *PlatformService) ListMyActivity(userID string, limit int) []domain.Audi
 	return result
 }
 
-func (s *PlatformService) UpsertLivePresence(roomID string, user domain.User) []domain.LiveParticipant {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return []domain.LiveParticipant{}
-	}
-
-	user = s.ensureUsername(user)
-
-	s.repo.UpsertLiveParticipant(roomID, domain.LiveParticipant{
-		UserID:       user.ID,
-		Name:         userDisplayName(user),
-		Username:     user.Username,
-		AvatarPreset: user.AvatarPreset,
-		Role:         user.Role,
-		LastSeenAt:   time.Now(),
-	})
-
-	participants := s.repo.ListLiveParticipants(roomID)
-	if user.Role == domain.RoleUser {
-		currentMic := false
-		for _, item := range participants {
-			if item.UserID == user.ID {
-				currentMic = item.MicOn
-				break
-			}
-		}
-		if _, ok := s.repo.SetLiveParticipantMedia(roomID, user.ID, currentMic, false, false); ok {
-			participants = s.repo.ListLiveParticipants(roomID)
-		}
-	}
-
-	return participants
-}
-
-func (s *PlatformService) UpdateLiveMediaState(roomID string, user domain.User, micOn, camOn, shareOn bool) []domain.LiveParticipant {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return []domain.LiveParticipant{}
-	}
-
-	user = s.ensureUsername(user)
-	micOn, camOn, shareOn = clampLiveMediaByRole(user.Role, micOn, camOn, shareOn)
-	if _, ok := s.repo.SetLiveParticipantMedia(roomID, user.ID, micOn, camOn, shareOn); !ok {
-		s.repo.UpsertLiveParticipant(roomID, domain.LiveParticipant{
-			UserID:         user.ID,
-			Name:           userDisplayName(user),
-			Username:       user.Username,
-			AvatarPreset:   user.AvatarPreset,
-			Role:           user.Role,
-			MicOn:          micOn,
-			CamOn:          camOn,
-			ShareOn:        shareOn,
-			VoiceRequested: false,
-			LastSeenAt:     time.Now(),
-		})
-	}
-
-	s.audit(user.ID, "update_live_media", "live_room", roomID)
-	return s.repo.ListLiveParticipants(roomID)
-}
-
-func (s *PlatformService) UpdateLiveVoiceRequest(roomID string, user domain.User, voiceRequested bool) []domain.LiveParticipant {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return []domain.LiveParticipant{}
-	}
-
-	user = s.ensureUsername(user)
-	voiceRequested = clampVoiceRequestByRole(user.Role, voiceRequested)
-	if _, ok := s.repo.SetLiveParticipantVoiceRequest(roomID, user.ID, voiceRequested); !ok {
-		s.repo.UpsertLiveParticipant(roomID, domain.LiveParticipant{
-			UserID:         user.ID,
-			Name:           userDisplayName(user),
-			Username:       user.Username,
-			AvatarPreset:   user.AvatarPreset,
-			Role:           user.Role,
-			MicOn:          false,
-			CamOn:          false,
-			ShareOn:        false,
-			VoiceRequested: voiceRequested,
-			LastSeenAt:     time.Now(),
-		})
-	}
-
-	s.audit(user.ID, "update_live_voice_request", "live_room", roomID)
-	return s.repo.ListLiveParticipants(roomID)
-}
-
-func clampLiveMediaByRole(role domain.Role, micOn, camOn, shareOn bool) (bool, bool, bool) {
-	if role == domain.RoleUser {
-		return micOn, false, false
-	}
-
-	return micOn, camOn, shareOn
-}
-
-func clampVoiceRequestByRole(role domain.Role, voiceRequested bool) bool {
-	if role == domain.RoleUser {
-		return voiceRequested
-	}
-
-	return false
-}
-
-func (s *PlatformService) RemoveLivePresence(roomID, userID string) []domain.LiveParticipant {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return []domain.LiveParticipant{}
-	}
-
-	now := time.Now()
-	participants := s.repo.ListLiveParticipants(roomID)
-	for _, participant := range participants {
-		if participant.UserID != userID {
-			continue
-		}
-		if participant.Role != domain.RoleUser || participant.JoinedAt.IsZero() {
-			break
-		}
-
-		duration := now.Sub(participant.JoinedAt)
-		if duration < liveAttendanceMinDuration {
-			break
-		}
-
-		if s.hasLiveAttendanceAwardToday(userID, roomID, now) {
-			break
-		}
-
-		s.awardFlatXP(userID, liveAttendance25MinXP, "live_attendance_25m_xp", "live_room", roomID, map[string]string{
-			"durationMinutes": strconv.Itoa(int(duration.Minutes())),
-			"date":            now.Format("2006-01-02"),
-		})
-		break
-	}
-
-	s.repo.RemoveLiveParticipant(roomID, userID)
-	return s.repo.ListLiveParticipants(roomID)
-}
-
-func (s *PlatformService) FinalizeLiveRoom(actorID, roomID string) error {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return errors.New("room id is required")
-	}
-
-	if _, ok := s.repo.GetActiveLiveRoomRecording(roomID); ok {
-		_, _ = s.repo.FinalizeLiveRoomRecording(roomID, "", actorID, "", "")
-	}
-
-	if ok := s.repo.CloseLiveRoom(roomID); !ok {
-		return errors.New("room not found")
-	}
-
-	s.audit(actorID, "finalize_live_room", "live_room", roomID)
-	return nil
-}
-
-func (s *PlatformService) IsLiveRoomClosed(roomID string) bool {
-	return s.repo.IsLiveRoomClosed(roomID)
-}
-
-func (s *PlatformService) StartLiveRoomRecording(actor domain.User, roomID string) (domain.LiveRoomRecording, error) {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return domain.LiveRoomRecording{}, errors.New("room id is required")
-	}
-	if actor.Role != domain.RoleAdmin && actor.Role != domain.RoleInstructor {
-		return domain.LiveRoomRecording{}, errors.New("forbidden")
-	}
-
-	provider := strings.TrimSpace(os.Getenv("LIVE_RECORDING_PROVIDER"))
-	item, err := s.repo.StartLiveRoomRecording(roomID, actor.ID, provider)
-	if err != nil {
-		return domain.LiveRoomRecording{}, err
-	}
-
-	s.audit(actor.ID, "start_live_recording", "live_room", roomID)
-	return item, nil
-}
-
-func (s *PlatformService) FinalizeLiveRoomRecording(actor domain.User, roomID, recordingID string, req LiveRoomRecordingFinalizeRequest) (domain.LiveRoomRecording, error) {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return domain.LiveRoomRecording{}, errors.New("room id is required")
-	}
-	if actor.Role != domain.RoleAdmin && actor.Role != domain.RoleInstructor {
-		return domain.LiveRoomRecording{}, errors.New("forbidden")
-	}
-
-	item, ok := s.repo.FinalizeLiveRoomRecording(roomID, recordingID, actor.ID, req.AssetPath, req.PlaybackURL)
-	if !ok {
-		return domain.LiveRoomRecording{}, errors.New("recording not found")
-	}
-
-	s.audit(actor.ID, "finalize_live_recording", "live_room", roomID)
-	return item, nil
-}
-
-func (s *PlatformService) ListLiveRoomRecordings(roomID string) []domain.LiveRoomRecording {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return []domain.LiveRoomRecording{}
-	}
-	return s.repo.ListLiveRoomRecordings(roomID, 25)
-}
-
-func (s *PlatformService) GetLiveRoomRecording(roomID, recordingID string) (domain.LiveRoomRecording, bool) {
-	roomID = strings.TrimSpace(roomID)
-	recordingID = strings.TrimSpace(recordingID)
-	if roomID == "" || recordingID == "" {
-		return domain.LiveRoomRecording{}, false
-	}
-	return s.repo.GetLiveRoomRecording(roomID, recordingID)
-}
-
-func (s *PlatformService) AttachLiveRoomRecordingEgress(actorID, roomID, recordingID, egressID, assetPath, playbackURL string) (domain.LiveRoomRecording, error) {
-	roomID = strings.TrimSpace(roomID)
-	recordingID = strings.TrimSpace(recordingID)
-	if roomID == "" || recordingID == "" {
-		return domain.LiveRoomRecording{}, errors.New("recording not found")
-	}
-
-	item, ok := s.repo.SetLiveRoomRecordingEgress(roomID, recordingID, egressID, assetPath, playbackURL)
-	if !ok {
-		return domain.LiveRoomRecording{}, errors.New("recording not found")
-	}
-
-	s.audit(actorID, "attach_live_recording_egress", "live_room", roomID)
-	return item, nil
-}
-
-func (s *PlatformService) GetLiveRoomSnapshot(roomID string) LiveRoomSnapshot {
-	roomID = strings.TrimSpace(roomID)
-	return LiveRoomSnapshot{
-		RoomID:       roomID,
-		Participants: s.repo.ListLiveParticipants(roomID),
-		Messages:     s.repo.ListLiveMessages(roomID, 40),
-	}
-}
-
-func (s *PlatformService) ListActiveLiveRooms() []domain.LiveRoomCatalogEntry {
-	rooms := s.repo.ListActiveLiveRooms()
-	if len(rooms) == 0 {
-		if !mockLiveRoomEnabled() {
-			return []domain.LiveRoomCatalogEntry{}
-		}
-		roomMeta := liveRoomMetadata[mockLiveRoomID]
-		return []domain.LiveRoomCatalogEntry{
-			{
-				RoomID:           mockLiveRoomID,
-				Title:            roomMeta.Title,
-				Topic:            roomMeta.Topic,
-				ParticipantCount: 0,
-				Participants:     []domain.LiveRoomCatalogParticipant{},
-				UpdatedAt:        time.Now(),
-			},
-		}
-	}
-
-	for idx := range rooms {
-		roomID := strings.TrimSpace(rooms[idx].RoomID)
-		if roomMeta, ok := liveRoomMetadata[roomID]; ok {
-			rooms[idx].Title = roomMeta.Title
-			rooms[idx].Topic = roomMeta.Topic
-			continue
-		}
-		rooms[idx].Title = defaultLiveRoomTitle(roomID)
-		rooms[idx].Topic = "Sesion tecnica en vivo"
-	}
-	return rooms
-}
-
-func (s *PlatformService) AddLiveMessage(roomID string, user domain.User, body string) (domain.LiveMessage, error) {
-	roomID = strings.TrimSpace(roomID)
-	body = strings.TrimSpace(body)
-
-	if roomID == "" {
-		return domain.LiveMessage{}, errors.New("room id is required")
-	}
-	if body == "" || len(body) > 400 {
-		return domain.LiveMessage{}, errors.New("invalid message body")
-	}
-
-	item := domain.LiveMessage{
-		ID:         fmt.Sprintf("live-%d", time.Now().UnixNano()),
-		RoomID:     roomID,
-		AuthorID:   user.ID,
-		AuthorName: userDisplayName(user),
-		Body:       body,
-		CreatedAt:  time.Now(),
-	}
-
-	s.repo.AddLiveMessage(item)
-	s.repo.UpsertLiveParticipant(roomID, domain.LiveParticipant{
-		UserID:       user.ID,
-		Name:         userDisplayName(user),
-		Username:     user.Username,
-		AvatarPreset: user.AvatarPreset,
-		Role:         user.Role,
-		LastSeenAt:   time.Now(),
-	})
-	s.audit(user.ID, "live_message", "live_room", roomID)
-	return item, nil
-}
 
 func (s *PlatformService) RecordClientError(userID string, req ClientErrorTelemetryRequest) error {
 	message := strings.TrimSpace(req.Message)
@@ -2434,24 +2124,7 @@ func (s *PlatformService) ListMonitorPerformance() []MonitorPerformance {
 		learnerCourseSet[user.ID] = courseSet
 	}
 
-	now := time.Now()
-	activeHoursByMonitor := map[string]float64{}
-	activePresenceByMonitor := map[string]int{}
-	for _, room := range s.repo.ListActiveLiveRooms() {
-		for _, participant := range s.repo.ListLiveParticipants(room.RoomID) {
-			if participant.Role != domain.RoleInstructor {
-				continue
-			}
-			activePresenceByMonitor[participant.UserID]++
-			if participant.JoinedAt.IsZero() {
-				continue
-			}
-			duration := now.Sub(participant.JoinedAt)
-			if duration > 0 {
-				activeHoursByMonitor[participant.UserID] += duration.Hours()
-			}
-		}
-	}
+
 
 	result := make([]MonitorPerformance, 0, len(monitors))
 	for _, monitor := range monitors {
@@ -2471,7 +2144,7 @@ func (s *PlatformService) ListMonitorPerformance() []MonitorPerformance {
 			}
 		}
 
-		hoursTaught := monitor.HoursTaught + activeHoursByMonitor[monitor.ID]
+		hoursTaught := monitor.HoursTaught
 		result = append(result, MonitorPerformance{
 			MonitorID:                 monitor.ID,
 			Name:                      monitor.Name,
@@ -2482,7 +2155,6 @@ func (s *PlatformService) ListMonitorPerformance() []MonitorPerformance {
 			CourseIDs:                 courseIDs,
 			CourseCount:               len(courseIDs),
 			StudentsInDesignedCourses: len(students),
-			ActiveRoomParticipations:  activePresenceByMonitor[monitor.ID],
 		})
 	}
 

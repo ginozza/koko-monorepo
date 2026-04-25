@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"bajonivel/api/internal/domain"
-	"bajonivel/api/internal/usecase"
+	"koko/api/internal/domain"
+	"koko/api/internal/usecase"
 )
 
 type contextKey string

@@ -187,66 +187,43 @@ type CourseProgress struct {
 	UpdatedAt      time.Time      `json:"updatedAt"`
 }
 
-type LiveParticipant struct {
-	UserID         string    `json:"userId"`
-	Name           string    `json:"name"`
-	Username       string    `json:"username"`
-	AvatarPreset   int       `json:"avatarPreset"`
-	Role           Role      `json:"role"`
-	MicOn          bool      `json:"micOn"`
-	CamOn          bool      `json:"camOn"`
-	ShareOn        bool      `json:"shareOn"`
-	VoiceRequested bool      `json:"voiceRequested"`
-	JoinedAt       time.Time `json:"joinedAt"`
-	LastSeenAt     time.Time `json:"lastSeenAt"`
-}
-
-type LiveMessage struct {
-	ID         string    `json:"id"`
-	RoomID     string    `json:"roomId"`
-	AuthorID   string    `json:"authorId"`
-	AuthorName string    `json:"authorName"`
-	Body       string    `json:"body"`
-	CreatedAt  time.Time `json:"createdAt"`
-}
-
-type LiveRoomCatalogParticipant struct {
-	UserID       string    `json:"userId"`
-	Name         string    `json:"name"`
-	Username     string    `json:"username"`
-	AvatarPreset int       `json:"avatarPreset"`
-	Role         Role      `json:"role"`
-	LastSeenAt   time.Time `json:"lastSeenAt"`
-}
-
-type LiveRoomCatalogEntry struct {
-	RoomID           string                       `json:"roomId"`
-	Title            string                       `json:"title"`
-	Topic            string                       `json:"topic"`
-	ParticipantCount int                          `json:"participantCount"`
-	Participants     []LiveRoomCatalogParticipant `json:"participants"`
-	UpdatedAt        time.Time                    `json:"updatedAt"`
-}
-
-type LiveRoomRecordingStatus string
+type SessionPlatform string
 
 const (
-	LiveRoomRecordingStatusRecording LiveRoomRecordingStatus = "recording"
-	LiveRoomRecordingStatusReady     LiveRoomRecordingStatus = "ready"
+	SessionPlatformMeet   SessionPlatform = "meet"
+	SessionPlatformTeams  SessionPlatform = "teams"
+	SessionPlatformSkype  SessionPlatform = "skype"
+	SessionPlatformZoom   SessionPlatform = "zoom"
+	SessionPlatformOther  SessionPlatform = "other"
 )
 
-type LiveRoomRecording struct {
-	ID              string                  `json:"id"`
-	RoomID          string                  `json:"roomId"`
-	EgressID        string                  `json:"egressId,omitempty"`
-	StartedBy       string                  `json:"startedBy"`
-	StorageProvider string                  `json:"storageProvider"`
-	AssetPath       string                  `json:"assetPath"`
-	PlaybackURL     string                  `json:"playbackUrl"`
-	Status          LiveRoomRecordingStatus `json:"status"`
-	StartedAt       time.Time               `json:"startedAt"`
-	EndedAt         *time.Time              `json:"endedAt,omitempty"`
-	DurationSeconds int                     `json:"durationSeconds"`
+type SessionStatus string
+
+const (
+	SessionStatusUpcoming SessionStatus = "upcoming"
+	SessionStatusLive     SessionStatus = "live"
+	SessionStatusEnded    SessionStatus = "ended"
+)
+
+// MentoringSession represents a scheduled external mentoring session.
+// Monitors create sessions with an external meeting link; after the session
+// ends they can attach a recording link.
+type MentoringSession struct {
+	ID              string          `json:"id"`
+	MonitorID       string          `json:"monitorId"`
+	MonitorName     string          `json:"monitorName"`
+	MonitorUsername string          `json:"monitorUsername"`
+	CourseID        string          `json:"courseId,omitempty"`
+	Title           string          `json:"title"`
+	Description     string          `json:"description"`
+	Platform        SessionPlatform `json:"platform"`
+	SessionURL      string          `json:"sessionUrl"`
+	RecordingURL    string          `json:"recordingUrl,omitempty"`
+	ScheduledAt     time.Time       `json:"scheduledAt"`
+	DurationMinutes int             `json:"durationMinutes"`
+	Status          SessionStatus   `json:"status"`
+	CreatedAt       time.Time       `json:"createdAt"`
+	UpdatedAt       time.Time       `json:"updatedAt"`
 }
 
 type CommunityPost struct {

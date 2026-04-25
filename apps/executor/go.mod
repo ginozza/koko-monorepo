@@ -1,4 +1,4 @@
-module bajonivel/executor
+module koko/executor
 
 go 1.22
 

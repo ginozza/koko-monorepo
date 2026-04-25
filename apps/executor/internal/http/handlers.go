@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	"bajonivel/executor/internal/queue"
+	"koko/executor/internal/queue"
 )
 
 type Handler struct {
@@ -51,7 +51,7 @@ func (h *Handler) Router() http.Handler {
 }
 
 func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "bajonivel-executor"})
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "koko-executor"})
 }
 
 func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {

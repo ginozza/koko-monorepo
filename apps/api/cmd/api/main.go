@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"os"
 
-	httpdelivery "bajonivel/api/internal/http"
-	"bajonivel/api/internal/repository"
-	"bajonivel/api/internal/usecase"
+	httpdelivery "koko/api/internal/http"
+	"koko/api/internal/repository"
+	"koko/api/internal/usecase"
 )
 
 func main() {
@@ -17,20 +17,18 @@ func main() {
 	databaseURL := envOrDefault("DATABASE_URL", "")
 	googleClientID := envOrDefault("GOOGLE_CLIENT_ID", "")
 	allowedOrigin := envOrDefault("ALLOWED_ORIGIN", "http://localhost:3000")
-	liveKitURL := envOrDefault("LIVEKIT_URL", "")
-	liveKitAPIKey := envOrDefault("LIVEKIT_API_KEY", "")
-	liveKitAPISecret := envOrDefault("LIVEKIT_API_SECRET", "")
 
 	store := repository.NewMemoryStoreWithPersistence(databaseURL)
 	service := usecase.NewPlatformService(store, jwtSecret, executorURL, googleClientID)
-	handler := httpdelivery.NewHandler(service, allowedOrigin, liveKitURL, liveKitAPIKey, liveKitAPISecret)
+
+	handler := httpdelivery.NewHandler(service, allowedOrigin)
 
 	server := &http.Server{
 		Addr:    ":" + port,
 		Handler: handler.Router(),
 	}
 
-	log.Printf("BAJONIVEL API listening on %s", server.Addr)
+	log.Printf("Koko API listening on %s", server.Addr)
 	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("api server error: %v", err)
 	}

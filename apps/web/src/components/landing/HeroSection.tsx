@@ -1,62 +1,179 @@
 import { Button } from "@/components/ui/button";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Ghost, Code2, BookOpen, CheckCircle2, Terminal } from "lucide-react";
+import { Link } from "react-router-dom";
+import useEmblaCarousel from "embla-carousel-react";
+import { useEffect, useState } from "react";
 
 const HeroSection = () => {
+  const [emblaRef, emblaApi] = useEmblaCarousel({ loop: true });
+  const [selectedIndex, setSelectedIndex] = useState(0);
+
+  useEffect(() => {
+    if (!emblaApi) return;
+    const onSelect = () => {
+      setSelectedIndex(emblaApi.selectedScrollSnap());
+    };
+    emblaApi.on("select", onSelect);
+    
+    const intervalId = setInterval(() => {
+      emblaApi.scrollNext();
+    }, 5000);
+
+    return () => {
+      emblaApi.off("select", onSelect);
+      clearInterval(intervalId);
+    };
+  }, [emblaApi]);
+
+  const slides = [
+    {
+      title: "Teoría y Lectura",
+      icon: <BookOpen className="h-4 w-4 text-terracotta" />,
+      filename: "teoria_compiladores.md",
+      content: (
+        <div className="space-y-4 text-[#4b4b4b]">
+          <h3 className="text-xl font-serif text-terracotta">1.2 El Análisis Sintáctico</h3>
+          <p className="text-sm leading-relaxed">
+            El analizador sintáctico (parser) obtiene una cadena de tokens del analizador léxico y verifica que la cadena pueda ser generada por la gramática del lenguaje fuente.
+          </p>
+          <div className="p-3 bg-[#f0eee4] rounded border border-cream-border/50 text-xs italic">
+            "Una gramática libre de contexto es la base para definir la estructura jerárquica del código."
+          </div>
+        </div>
+      )
+    },
+    {
+      title: "Editor y práctica",
+      icon: <Code2 className="h-4 w-4 text-terracotta" />,
+      filename: "parser.rs",
+      content: (
+        <pre className="overflow-hidden font-mono text-sm leading-relaxed text-[#4b4b4b]">
+          <code>
+            <span className="block"><span className="text-[#a626a4]">pub fn</span> <span className="text-[#4078f2]">parse_expression</span>(input: <span className="text-[#986801]">&amp;</span>str) -&gt; <span className="text-[#c18401]">Result</span>&lt;Expr, Error&gt; {'{'}</span>
+            <span className="block pl-4"><span className="text-[#a626a4]">let</span> <span className="text-[#a626a4]">mut</span> tokens <span className="text-[#986801]">=</span> Lexer::new(input);</span>
+            <span className="block pl-4"><span className="text-[#a626a4]">let</span> <span className="text-[#a626a4]">mut</span> ast <span className="text-[#986801]">=</span> Parser::new(tokens);</span>
+            <span className="block pl-4"></span>
+            <span className="block pl-4"><span className="text-[#a626a4]">match</span> ast.build_lr_automaton() {'{'}</span>
+            <span className="block pl-8"><span className="text-[#c18401]">Ok</span>(tree) <span className="text-[#986801]">=&gt;</span> {'{'}</span>
+            <span className="block pl-12"><span className="text-[#0184bc]">println!</span>(<span className="text-[#50a14f]">"AST generated successfully."</span>);</span>
+            <span className="block pl-12"><span className="text-[#c18401]">Ok</span>(tree)</span>
+            <span className="block pl-8">{'}'}</span>
+            <span className="block pl-8"><span className="text-[#c18401]">Err</span>(e) <span className="text-[#986801]">=&gt;</span> <span className="text-[#c18401]">Err</span>(e),</span>
+            <span className="block pl-4">{'}'}</span>
+            <span className="block">{'}'}</span>
+          </code>
+        </pre>
+      )
+    },
+    {
+      title: "Evaluación de conocimientos",
+      icon: <CheckCircle2 className="h-4 w-4 text-terracotta" />,
+      filename: "quiz_capitulo1.json",
+      content: (
+        <div className="space-y-4 text-[#4b4b4b]">
+          <p className="font-medium">¿Cuál es la función principal del análisis léxico?</p>
+          <div className="space-y-2">
+            <div className="flex items-center gap-3 p-3 rounded border border-terracotta bg-terracotta/5 text-sm">
+              <div className="h-4 w-4 rounded-full border-4 border-terracotta" />
+              <span>Convertir caracteres en tokens significativos</span>
+            </div>
+            <div className="flex items-center gap-3 p-3 rounded border border-cream-border text-sm opacity-60">
+              <div className="h-4 w-4 rounded-full border border-warm-gray" />
+              <span>Generar el código binario directamente</span>
+            </div>
+          </div>
+        </div>
+      )
+    },
+    {
+      title: "Laboratorios prácticos",
+      icon: <Terminal className="h-4 w-4 text-terracotta" />,
+      filename: "shell_sandbox",
+      content: (
+        <div className="bg-slate-950 rounded p-4 font-mono text-xs text-slate-200">
+          <div className="flex gap-1.5 mb-2">
+            <div className="w-2 h-2 rounded-full bg-red-500" />
+            <div className="w-2 h-2 rounded-full bg-amber-500" />
+            <div className="w-2 h-2 rounded-full bg-emerald-500" />
+          </div>
+          <p className="text-emerald-400">koko@sandbox:~$ <span className="text-slate-200">ls -la</span></p>
+          <p>total 12</p>
+          <p>drwxr-xr-x  2 koko koko 4096 Apr 24 18:00 .</p>
+          <p>drwxr-xr-x 12 koko koko 4096 Apr 24 18:00 ..</p>
+          <p>-rw-r--r--  1 koko koko  124 Apr 24 18:00 main.c</p>
+          <p className="mt-2 text-emerald-400">koko@sandbox:~$ <span className="text-slate-200">gcc main.c -o out</span></p>
+          <p className="text-emerald-400">koko@sandbox:~$ <span className="text-slate-200">./out</span></p>
+          <p className="text-white font-bold animate-pulse">&gt; Hello from Kernel Space!</p>
+        </div>
+      )
+    }
+  ];
+
   return (
-    <section className="relative flex min-h-screen items-center overflow-hidden pt-16">
-      {/* Background glow */}
-      <div className="pointer-events-none absolute inset-0">
-        <div className="absolute left-1/2 top-1/3 h-[500px] w-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/5 blur-[120px]" />
-        <div className="absolute right-1/4 top-2/3 h-[300px] w-[300px] rounded-full bg-secondary/5 blur-[100px]" />
+    <section className="relative flex min-h-[90vh] items-center overflow-hidden pt-16 bg-parchment">
+      <div className="pointer-events-none absolute inset-0 opacity-40">
+        <div className="absolute left-[10%] top-1/4 h-[400px] w-[400px] rounded-[40%] bg-terracotta/5 blur-3xl" />
+        <div className="absolute right-[20%] top-2/3 h-[500px] w-[500px] rounded-[50%] bg-[#d2cdb8]/40 blur-3xl" />
       </div>
 
       <div className="container relative mx-auto px-4 md:px-8">
         <div className="grid gap-12 lg:grid-cols-2 lg:gap-16 items-center">
-          {/* Text */}
           <div className="max-w-2xl">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-1.5 text-xs font-medium text-primary">
-              <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse-glow" />
-              Teoria, monitoria, practica
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-terracotta/20 bg-terracotta/5 px-4 py-1.5 text-xs font-medium text-terracotta">
+              Academia Koko
             </div>
-            <h1 className="mb-6 text-4xl font-extrabold leading-tight tracking-tight text-foreground md:text-5xl lg:text-6xl">
-              Aprende compiladores, inteligencia artificial y sistemas operativos.
+            <h1 className="mb-6 text-4xl font-serif font-medium leading-[1.1] tracking-tight text-foreground md:text-5xl lg:text-[64px]">
+              Construye bases sólidas para tu carrera.
             </h1>
-            <p className="mb-8 text-lg text-muted-foreground leading-relaxed">
-              Aprende a tu ritmo, con motivación y con los mejores.
+            <p className="mb-8 text-lg text-warm-gray leading-relaxed max-w-[500px]">
+              Cursos rigurosos en compiladores, sistemas operativos e inteligencia artificial. Estudia a tu propio ritmo, ejecuta código real y consolida tu perfil técnico en un entorno académico profundo.
             </p>
-            <Button size="lg" className="bg-primary text-primary-foreground hover:bg-primary/90 gap-2">
-              Explorar rutas
-              <ArrowRight className="h-4 w-4" />
+            <Button asChild size="lg" className="bg-terracotta text-white hover:bg-terracotta-hover gap-2 shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0 px-8 h-12">
+              <Link to="/register">
+                Comenzar tu ruta
+                <ArrowRight className="h-4 w-4" />
+              </Link>
             </Button>
           </div>
 
-          {/* Terminal decoration */}
-          <div className="hidden lg:block">
-            <div className="rounded-lg border border-border/50 bg-card/50 shadow-2xl shadow-primary/5">
-              <div className="flex items-center gap-2 border-b border-border/50 px-4 py-3">
-                <div className="h-3 w-3 rounded-full bg-destructive/60" />
-                <div className="h-3 w-3 rounded-full bg-yellow-500/60" />
-                <div className="h-3 w-3 rounded-full bg-success/60" />
-                <span className="ml-3 font-mono text-xs text-muted-foreground">threads.c</span>
+          <div className="hidden lg:block relative group">
+            <div className="rounded-xl border border-cream-border bg-ivory shadow-xl ring-1 ring-black/5 overflow-hidden">
+              <div className="flex items-center justify-between border-b border-cream-border px-4 py-3 bg-[#f0eee4]">
+                <div className="flex items-center gap-2">
+                  {slides[selectedIndex].icon}
+                  <span className="ml-2 font-mono text-xs text-warm-gray font-medium">
+                    {slides[selectedIndex].filename}
+                  </span>
+                </div>
+                <div className="flex gap-1.5">
+                  {slides.map((_, i) => (
+                    <button
+                      key={i}
+                      onClick={() => emblaApi?.scrollTo(i)}
+                      className={`w-1.5 h-1.5 rounded-full transition-colors ${
+                        i === selectedIndex ? "bg-terracotta" : "bg-warm-gray/30"
+                      }`}
+                    />
+                  ))}
+                </div>
               </div>
-              <pre className="overflow-hidden p-5 font-mono text-sm leading-relaxed">
-                <code>
-                  <span className="block"><span className="text-[#569cd6]">#include</span> <span className="text-[#d4d4d4]">&lt;pthread.h&gt;</span></span>
-                  <span className="block"><span className="text-[#569cd6]">#include</span> <span className="text-[#d4d4d4]">&lt;stdio.h&gt;</span></span>
-                  <span className="block"> </span>
-                  <span className="block"><span className="text-[#4ec9b0]">void</span><span className="text-[#d4d4d4]">* </span><span className="text-[#dcdcaa]">worker</span><span className="text-[#d4d4d4]">(</span><span className="text-[#4ec9b0]">void</span><span className="text-[#d4d4d4]">* arg) {'{'}</span></span>
-                  <span className="block text-[#d4d4d4]">  int id = *(int*)arg;</span>
-                  <span className="block"><span className="text-[#dcdcaa]">  printf</span><span className="text-[#d4d4d4]">(</span><span className="text-[#ce9178]">"thread %d running\\n"</span><span className="text-[#d4d4d4]">, id);</span></span>
-                  <span className="block"><span className="text-[#c586c0]">  return</span><span className="text-[#b5cea8]"> NULL</span><span className="text-[#d4d4d4]">;</span></span>
-                  <span className="block text-[#d4d4d4]">{'}'}</span>
-                  <span className="block"> </span>
-                  <span className="block"><span className="text-[#4ec9b0]">int</span><span className="text-[#d4d4d4]"> </span><span className="text-[#dcdcaa]">main</span><span className="text-[#d4d4d4]">(</span><span className="text-[#4ec9b0]">void</span><span className="text-[#d4d4d4]">) {'{'}</span></span>
-                  <span className="block text-[#d4d4d4]">  pthread_t t; int id = 1;</span>
-                  <span className="block"><span className="text-[#dcdcaa]">  pthread_create</span><span className="text-[#d4d4d4]">(&amp;t, NULL, worker, &amp;id); </span><span className="text-[#dcdcaa]">pthread_join</span><span className="text-[#d4d4d4]">(t, NULL);</span></span>
-                  <span className="block"><span className="text-[#c586c0]">  return</span><span className="text-[#b5cea8]"> 0</span><span className="text-[#d4d4d4]">;</span></span>
-                  <span className="block text-[#d4d4d4]">{'}'}</span>
-                </code>
-              </pre>
+              
+              <div className="embla" ref={emblaRef}>
+                <div className="embla__container flex">
+                  {slides.map((slide, index) => (
+                    <div key={index} className="embla__slide flex-[0_0_100%] min-w-0 p-8">
+                      <div className="min-h-[280px]">
+                        {slide.content}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            
+            {/* Type badge floating */}
+            <div className="absolute -bottom-4 -right-4 bg-terracotta text-white text-[10px] font-bold tracking-widest uppercase px-3 py-1.5 rounded shadow-lg transform rotate-2">
+              {slides[selectedIndex].title}
             </div>
           </div>
         </div>

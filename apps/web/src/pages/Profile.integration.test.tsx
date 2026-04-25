@@ -31,7 +31,7 @@ describe("Profile integration", () => {
           university: "Universidad del Valle",
           bio: "bio inicial",
           links: ["https://github.com/horno"],
-          email: "user@bajonivel.dev",
+          email: "user@koko.dev",
           role: "user",
           plan: "base",
           avatarPreset: 2,
@@ -92,7 +92,7 @@ describe("Profile integration", () => {
           university: "Universidad del Valle",
           bio: "bio inicial",
           links: ["https://github.com/horno"],
-          email: "user@bajonivel.dev",
+          email: "user@koko.dev",
           role: "user",
           plan: "base",
           avatarPreset: 2,
@@ -142,7 +142,7 @@ describe("Profile integration", () => {
     await screen.findByText("Editar perfil");
 
     fireEvent.change(screen.getByLabelText("Nombre visible"), { target: { value: "Kernel Nomada" } });
-    fireEvent.change(screen.getByLabelText("Correo"), { target: { value: "kernel@bajonivel.dev" } });
+    fireEvent.change(screen.getByLabelText("Correo"), { target: { value: "kernel@koko.dev" } });
     fireEvent.change(screen.getByLabelText("Universidad (opcional)"), { target: { value: "Universidad Nacional" } });
     fireEvent.change(screen.getByLabelText("Descripción"), { target: { value: "Aprendo sistemas con proyectos reales." } });
 
@@ -156,7 +156,7 @@ describe("Profile integration", () => {
     });
 
     expect(capturedPatchBody?.name).toBe("Kernel Nomada");
-    expect(capturedPatchBody?.email).toBe("kernel@bajonivel.dev");
+    expect(capturedPatchBody?.email).toBe("kernel@koko.dev");
     expect(capturedPatchBody?.university).toBe("Universidad Nacional");
     expect(capturedPatchBody?.bio).toBe("Aprendo sistemas con proyectos reales.");
     expect(capturedPatchBody?.links).toEqual(["https://github.com/kernel-nomada"]);

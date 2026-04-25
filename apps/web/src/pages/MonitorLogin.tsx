@@ -92,12 +92,26 @@ const MonitorLogin = () => {
     <div className="h-screen overflow-hidden bg-background text-foreground">
       <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
         <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
-          <Link to="/" className="flex items-center gap-2">
-            <Terminal className="h-6 w-6 text-primary" />
-            <span className="text-lg font-bold tracking-tight text-foreground">
-              BAJO<span className="text-primary">NIVEL</span>
-            </span>
-          </Link>
+            <Link to="/" className="group flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-5 w-5"
+                >
+                  <path d="M9 10h.01" />
+                  <path d="M15 10h.01" />
+                  <path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" />
+                </svg>
+              </div>
+              <span className="text-xl font-bold tracking-tight text-foreground">
+                koko
+              </span>
+            </Link>
           <Link
             to="/login"
             className="text-xs font-semibold text-muted-foreground/80 transition-colors hover:text-foreground/90"

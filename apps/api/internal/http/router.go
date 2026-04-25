@@ -6,7 +6,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
-	"bajonivel/api/internal/domain"
+	"koko/api/internal/domain"
 )
 
 func (h *Handler) Router() http.Handler {
@@ -74,20 +74,16 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Post("/content/{id}/submit", h.SubmitContent)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/content/catalog", h.GetContentCatalog)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Put("/instructor/content/catalog", h.ReplaceContentCatalog)
-	r.With(h.RequireAuth).Get("/live/rooms", h.ListActiveLiveRooms)
+
 	r.With(h.RequireAuth).Post("/telemetry/client-errors", h.ReportClientError)
 	r.With(h.RequireAuth).Post("/telemetry/access-attempts", h.ReportAccessAttempt)
 
-	r.With(h.RequireAuth).Route("/live/rooms/{roomID}", func(r chi.Router) {
-		r.Get("/token", h.LiveKitRoomToken)
-		r.Get("/snapshot", h.GetLiveRoomSnapshot)
-		r.Post("/messages", h.PostLiveRoomMessage)
-		r.Get("/ws", h.LiveRoomWS)
-		r.Get("/recordings", h.ListLiveRoomRecordings)
-	})
-	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/live/rooms/{roomID}/end", h.EndLiveRoom)
-	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/live/rooms/{roomID}/recordings/start", h.StartLiveRoomRecording)
-	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/live/rooms/{roomID}/recordings/{recordingID}/finish", h.FinalizeLiveRoomRecording)
+	// Mentoring sessions — external platform links managed by monitors.
+	r.With(h.RequireAuth).Get("/sessions", h.ListSessions)
+	r.With(h.RequireAuth).Get("/sessions/{id}", h.GetSession)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/sessions", h.CreateSession)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Patch("/sessions/{id}", h.UpdateSession)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Delete("/sessions/{id}", h.DeleteSession)
 
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/reviews", h.InstructorQueue)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/reports/{id}/resolve", h.InstructorResolveReport)

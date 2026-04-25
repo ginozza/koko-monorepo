@@ -12,13 +12,11 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
-	"bajonivel/api/internal/domain"
+	"koko/api/internal/domain"
 )
 
 var (
-	ErrInvalidRoomID  = errors.New("invalid room id")
-	ErrInvalidUserID  = errors.New("invalid user id")
-	ErrLiveRoomClosed = errors.New("live room closed")
+	ErrInvalidUserID = errors.New("invalid user id")
 )
 
 type MemoryStore struct {
@@ -43,17 +41,12 @@ type MemoryStore struct {
 	replies                        map[string][]domain.CommunityReply
 	reports                        []domain.CommunityReport
 	shopCatalog                    []domain.ShopItem
-	liveParticipants               map[string]map[string]domain.LiveParticipant
-	liveMessages                   map[string][]domain.LiveMessage
-	liveRecordings                 map[string][]domain.LiveRoomRecording
-	activeLiveRecordingByRoom      map[string]string
-	closedLiveRooms                map[string]time.Time
-	auditLogs                      []domain.AuditLog
-	payments                       []domain.PaymentEvent
-	xpConfig                       domain.XPConfig
-	proposals                      map[string]domain.ContentProposal
-	authRateLimit                  domain.AuthRateLimitConfig
-	executionEvents                map[string][]time.Time
+	auditLogs       []domain.AuditLog
+	payments        []domain.PaymentEvent
+	xpConfig        domain.XPConfig
+	proposals       map[string]domain.ContentProposal
+	authRateLimit   domain.AuthRateLimitConfig
+	executionEvents map[string][]time.Time
 }
 
 type passwordResetRecord struct {
@@ -108,15 +101,10 @@ func NewMemoryStore() *MemoryStore {
 		posts:                          make(map[string]domain.CommunityPost),
 		replies:                        make(map[string][]domain.CommunityReply),
 		reports:                        []domain.CommunityReport{},
-		liveParticipants:               make(map[string]map[string]domain.LiveParticipant),
-		liveMessages:                   make(map[string][]domain.LiveMessage),
-		liveRecordings:                 make(map[string][]domain.LiveRoomRecording),
-		activeLiveRecordingByRoom:      make(map[string]string),
-		closedLiveRooms:                make(map[string]time.Time),
-		auditLogs:                      []domain.AuditLog{},
-		payments:                       []domain.PaymentEvent{},
-		proposals:                      make(map[string]domain.ContentProposal),
-		executionEvents:                make(map[string][]time.Time),
+		auditLogs:       []domain.AuditLog{},
+		payments:        []domain.PaymentEvent{},
+		proposals:       make(map[string]domain.ContentProposal),
+		executionEvents: make(map[string][]time.Time),
 	}
 	s.seed()
 	return s
@@ -415,7 +403,7 @@ func (s *MemoryStore) seed() {
 			Title:      "Video guiado: construccion de automata LR",
 			Summary:    "Sesion con instructor sobre conflicto shift/reduce y diseno de gramatica.",
 			Theory:     "Esta leccion guiada se apoya en video y laboratorio para resolver conflictos con precedencia y asociatividad.",
-			VideoURL:   "https://videos.bajonivel.dev/compilers/lr-lab-01",
+			VideoURL:   "https://videos.koko.dev/compilers/lr-lab-01",
 			ContentIDs: []string{"content-guided-lab-lr"},
 		},
 		{
@@ -424,7 +412,7 @@ func (s *MemoryStore) seed() {
 			Title:      "Video guiado: scheduler y latencia",
 			Summary:    "Analisis de latencia bajo carga y tuning de prioridades.",
 			Theory:     "El scheduler balancea fairness y throughput. Se observan metricas reales de latencia y starvation.",
-			VideoURL:   "https://videos.bajonivel.dev/os/scheduler-lab-01",
+			VideoURL:   "https://videos.koko.dev/os/scheduler-lab-01",
 			ContentIDs: []string{"content-guided-lab-scheduler"},
 		},
 	}
@@ -1291,446 +1279,7 @@ func (s *MemoryStore) ListCourseProgressByUser(userID string) []domain.CoursePro
 	return items
 }
 
-func (s *MemoryStore) UpsertLiveParticipant(roomID string, participant domain.LiveParticipant) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 
-	if _, closed := s.closedLiveRooms[roomID]; closed {
-		return
-	}
-
-	if _, ok := s.liveParticipants[roomID]; !ok {
-		s.liveParticipants[roomID] = map[string]domain.LiveParticipant{}
-	}
-
-	existing, ok := s.liveParticipants[roomID][participant.UserID]
-	if ok {
-		participant.JoinedAt = existing.JoinedAt
-		participant.MicOn = existing.MicOn
-		participant.CamOn = existing.CamOn
-		participant.ShareOn = existing.ShareOn
-		participant.VoiceRequested = existing.VoiceRequested
-	} else if participant.JoinedAt.IsZero() {
-		participant.JoinedAt = time.Now()
-		participant.MicOn = false
-		participant.CamOn = false
-		participant.VoiceRequested = false
-	}
-	if participant.LastSeenAt.IsZero() {
-		participant.LastSeenAt = time.Now()
-	}
-
-	s.liveParticipants[roomID][participant.UserID] = participant
-}
-
-func (s *MemoryStore) SetLiveParticipantMedia(roomID, userID string, micOn, camOn, shareOn bool) (domain.LiveParticipant, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	participants, ok := s.liveParticipants[roomID]
-	if !ok {
-		return domain.LiveParticipant{}, false
-	}
-
-	item, ok := participants[userID]
-	if !ok {
-		return domain.LiveParticipant{}, false
-	}
-
-	item.MicOn = micOn
-	item.CamOn = camOn
-	item.ShareOn = shareOn
-	item.LastSeenAt = time.Now()
-	participants[userID] = item
-
-	return item, true
-}
-
-func (s *MemoryStore) SetLiveParticipantVoiceRequest(roomID, userID string, voiceRequested bool) (domain.LiveParticipant, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	participants, ok := s.liveParticipants[roomID]
-	if !ok {
-		return domain.LiveParticipant{}, false
-	}
-
-	item, ok := participants[userID]
-	if !ok {
-		return domain.LiveParticipant{}, false
-	}
-
-	item.VoiceRequested = voiceRequested
-	item.LastSeenAt = time.Now()
-	participants[userID] = item
-
-	return item, true
-}
-
-func (s *MemoryStore) RemoveLiveParticipant(roomID, userID string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	participants, ok := s.liveParticipants[roomID]
-	if !ok {
-		return
-	}
-
-	delete(participants, userID)
-	if len(participants) == 0 {
-		delete(s.liveParticipants, roomID)
-	}
-}
-
-func (s *MemoryStore) CloseLiveRoom(roomID string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return false
-	}
-
-	_, hadParticipants := s.liveParticipants[roomID]
-	_, hadMessages := s.liveMessages[roomID]
-	_, alreadyClosed := s.closedLiveRooms[roomID]
-
-	delete(s.liveParticipants, roomID)
-	delete(s.liveMessages, roomID)
-	s.closedLiveRooms[roomID] = time.Now()
-
-	return hadParticipants || hadMessages || !alreadyClosed
-}
-
-func (s *MemoryStore) IsLiveRoomClosed(roomID string) bool {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	_, ok := s.closedLiveRooms[strings.TrimSpace(roomID)]
-	return ok
-}
-
-func (s *MemoryStore) StartLiveRoomRecording(roomID, actorID, storageProvider string) (domain.LiveRoomRecording, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	roomID = strings.TrimSpace(roomID)
-	actorID = strings.TrimSpace(actorID)
-	storageProvider = strings.TrimSpace(storageProvider)
-	if roomID == "" {
-		return domain.LiveRoomRecording{}, ErrInvalidRoomID
-	}
-	if actorID == "" {
-		return domain.LiveRoomRecording{}, ErrInvalidUserID
-	}
-	if storageProvider == "" {
-		storageProvider = "manual"
-	}
-
-	if _, closed := s.closedLiveRooms[roomID]; closed {
-		return domain.LiveRoomRecording{}, ErrLiveRoomClosed
-	}
-
-	if activeID := s.activeLiveRecordingByRoom[roomID]; activeID != "" {
-		for _, item := range s.liveRecordings[roomID] {
-			if item.ID == activeID {
-				return item, nil
-			}
-		}
-	}
-
-	now := time.Now()
-	item := domain.LiveRoomRecording{
-		ID:              "rec-" + uuid.NewString()[:8],
-		RoomID:          roomID,
-		EgressID:        "",
-		StartedBy:       actorID,
-		StorageProvider: storageProvider,
-		AssetPath:       "",
-		PlaybackURL:     "",
-		Status:          domain.LiveRoomRecordingStatusRecording,
-		StartedAt:       now,
-		EndedAt:         nil,
-		DurationSeconds: 0,
-	}
-
-	items := append([]domain.LiveRoomRecording{item}, s.liveRecordings[roomID]...)
-	s.liveRecordings[roomID] = items
-	s.activeLiveRecordingByRoom[roomID] = item.ID
-
-	if err := s.persistLiveRecording(item); err != nil {
-		logPersistenceError("start_live_room_recording", err)
-	}
-
-	return item, nil
-}
-
-func (s *MemoryStore) FinalizeLiveRoomRecording(roomID, recordingID, actorID, assetPath, playbackURL string) (domain.LiveRoomRecording, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	roomID = strings.TrimSpace(roomID)
-	recordingID = strings.TrimSpace(recordingID)
-	actorID = strings.TrimSpace(actorID)
-	assetPath = strings.TrimSpace(assetPath)
-	playbackURL = strings.TrimSpace(playbackURL)
-	if roomID == "" {
-		return domain.LiveRoomRecording{}, false
-	}
-
-	items := s.liveRecordings[roomID]
-	for idx := range items {
-		item := items[idx]
-		if recordingID != "" && item.ID != recordingID {
-			continue
-		}
-		if recordingID == "" && item.Status != domain.LiveRoomRecordingStatusRecording {
-			continue
-		}
-
-		now := time.Now()
-		if item.Status == domain.LiveRoomRecordingStatusRecording {
-			item.Status = domain.LiveRoomRecordingStatusReady
-			item.EndedAt = &now
-			item.DurationSeconds = int(now.Sub(item.StartedAt).Seconds())
-		}
-		if assetPath != "" {
-			item.AssetPath = assetPath
-		}
-		if playbackURL != "" {
-			item.PlaybackURL = playbackURL
-		}
-		if item.PlaybackURL == "" {
-			item.PlaybackURL = "/videos/live/" + item.ID + ".mp4"
-		}
-		if item.AssetPath == "" {
-			item.AssetPath = "live/rooms/" + roomID + "/" + item.ID + ".mp4"
-		}
-		if actorID != "" {
-			item.StartedBy = actorID
-		}
-
-		items[idx] = item
-		s.liveRecordings[roomID] = items
-		if s.activeLiveRecordingByRoom[roomID] == item.ID && item.Status != domain.LiveRoomRecordingStatusRecording {
-			delete(s.activeLiveRecordingByRoom, roomID)
-		}
-
-		if err := s.persistLiveRecording(item); err != nil {
-			logPersistenceError("finalize_live_room_recording", err)
-		}
-
-		return item, true
-	}
-
-	return domain.LiveRoomRecording{}, false
-}
-
-func (s *MemoryStore) SetLiveRoomRecordingEgress(roomID, recordingID, egressID, assetPath, playbackURL string) (domain.LiveRoomRecording, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	roomID = strings.TrimSpace(roomID)
-	recordingID = strings.TrimSpace(recordingID)
-	egressID = strings.TrimSpace(egressID)
-	assetPath = strings.TrimSpace(assetPath)
-	playbackURL = strings.TrimSpace(playbackURL)
-	if roomID == "" || recordingID == "" {
-		return domain.LiveRoomRecording{}, false
-	}
-
-	items := s.liveRecordings[roomID]
-	for idx := range items {
-		item := items[idx]
-		if item.ID != recordingID {
-			continue
-		}
-		if egressID != "" {
-			item.EgressID = egressID
-		}
-		if assetPath != "" {
-			item.AssetPath = assetPath
-		}
-		if playbackURL != "" {
-			item.PlaybackURL = playbackURL
-		}
-
-		items[idx] = item
-		s.liveRecordings[roomID] = items
-		if err := s.persistLiveRecording(item); err != nil {
-			logPersistenceError("set_live_room_recording_egress", err)
-		}
-		return item, true
-	}
-
-	return domain.LiveRoomRecording{}, false
-}
-
-func (s *MemoryStore) GetLiveRoomRecording(roomID, recordingID string) (domain.LiveRoomRecording, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	roomID = strings.TrimSpace(roomID)
-	recordingID = strings.TrimSpace(recordingID)
-	if roomID == "" || recordingID == "" {
-		return domain.LiveRoomRecording{}, false
-	}
-
-	for _, item := range s.liveRecordings[roomID] {
-		if item.ID == recordingID {
-			return item, true
-		}
-	}
-
-	return domain.LiveRoomRecording{}, false
-}
-
-func (s *MemoryStore) GetActiveLiveRoomRecording(roomID string) (domain.LiveRoomRecording, bool) {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return domain.LiveRoomRecording{}, false
-	}
-
-	activeID := s.activeLiveRecordingByRoom[roomID]
-	if activeID == "" {
-		return domain.LiveRoomRecording{}, false
-	}
-
-	for _, item := range s.liveRecordings[roomID] {
-		if item.ID == activeID && item.Status == domain.LiveRoomRecordingStatusRecording {
-			return item, true
-		}
-	}
-
-	return domain.LiveRoomRecording{}, false
-}
-
-func (s *MemoryStore) ListLiveRoomRecordings(roomID string, limit int) []domain.LiveRoomRecording {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	items := s.liveRecordings[strings.TrimSpace(roomID)]
-	if len(items) == 0 {
-		return []domain.LiveRoomRecording{}
-	}
-
-	if limit <= 0 || limit >= len(items) {
-		result := make([]domain.LiveRoomRecording, len(items))
-		copy(result, items)
-		return result
-	}
-
-	result := make([]domain.LiveRoomRecording, limit)
-	copy(result, items[:limit])
-	return result
-}
-
-func (s *MemoryStore) ListLiveParticipants(roomID string) []domain.LiveParticipant {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	participants := s.liveParticipants[roomID]
-	items := make([]domain.LiveParticipant, 0, len(participants))
-	for _, item := range participants {
-		items = append(items, item)
-	}
-
-	sort.Slice(items, func(i, j int) bool {
-		return strings.ToLower(items[i].Name) < strings.ToLower(items[j].Name)
-	})
-
-	return items
-}
-
-func (s *MemoryStore) ListActiveLiveRooms() []domain.LiveRoomCatalogEntry {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	rooms := make([]domain.LiveRoomCatalogEntry, 0, len(s.liveParticipants))
-	for roomID, participantsMap := range s.liveParticipants {
-		if _, closed := s.closedLiveRooms[roomID]; closed {
-			continue
-		}
-		if len(participantsMap) == 0 {
-			continue
-		}
-
-		entry := domain.LiveRoomCatalogEntry{
-			RoomID:           roomID,
-			ParticipantCount: len(participantsMap),
-			Participants:     make([]domain.LiveRoomCatalogParticipant, 0, len(participantsMap)),
-		}
-
-		latestPresence := time.Time{}
-		for _, participant := range participantsMap {
-			entry.Participants = append(entry.Participants, domain.LiveRoomCatalogParticipant{
-				UserID:       participant.UserID,
-				Name:         participant.Name,
-				Username:     participant.Username,
-				AvatarPreset: participant.AvatarPreset,
-				Role:         participant.Role,
-				LastSeenAt:   participant.LastSeenAt,
-			})
-			if participant.LastSeenAt.After(latestPresence) {
-				latestPresence = participant.LastSeenAt
-			}
-		}
-
-		sort.Slice(entry.Participants, func(i, j int) bool {
-			return entry.Participants[i].LastSeenAt.After(entry.Participants[j].LastSeenAt)
-		})
-		if len(entry.Participants) > 6 {
-			entry.Participants = entry.Participants[:6]
-		}
-
-		entry.UpdatedAt = latestPresence
-		rooms = append(rooms, entry)
-	}
-
-	sort.Slice(rooms, func(i, j int) bool {
-		if rooms[i].ParticipantCount == rooms[j].ParticipantCount {
-			return rooms[i].UpdatedAt.After(rooms[j].UpdatedAt)
-		}
-		return rooms[i].ParticipantCount > rooms[j].ParticipantCount
-	})
-
-	return rooms
-}
-
-func (s *MemoryStore) AddLiveMessage(message domain.LiveMessage) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	if _, closed := s.closedLiveRooms[message.RoomID]; closed {
-		return
-	}
-
-	items := append(s.liveMessages[message.RoomID], message)
-	if len(items) > 100 {
-		items = items[len(items)-100:]
-	}
-	s.liveMessages[message.RoomID] = items
-}
-
-func (s *MemoryStore) ListLiveMessages(roomID string, limit int) []domain.LiveMessage {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-
-	items := s.liveMessages[roomID]
-	if limit <= 0 || limit >= len(items) {
-		result := make([]domain.LiveMessage, len(items))
-		copy(result, items)
-		return result
-	}
-
-	start := len(items) - limit
-	result := make([]domain.LiveMessage, limit)
-	copy(result, items[start:])
-	return result
-}
 
 func (s *MemoryStore) RegisterExecutionAttempt(userID string, now time.Time, window time.Duration, maxEvents int) (bool, time.Duration, int) {
 	s.mu.Lock()

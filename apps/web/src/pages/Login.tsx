@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Eye, EyeOff, Terminal } from "lucide-react";
+import { Eye, EyeOff, Ghost } from "lucide-react";
 import { clearBillingState, setBillingRequired } from "@/lib/billing";
 
 declare global {
@@ -88,7 +88,8 @@ const Login = () => {
         });
 
         if (!response.ok) {
-          setError("No se pudo iniciar sesión con Google.");
+          const errorData = await response.json().catch(() => ({}));
+          setError(errorData.error || "No se pudo iniciar sesión con Google.");
           return;
         }
 
@@ -191,9 +192,9 @@ const Login = () => {
       <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
         <div className="container mx-auto flex h-16 items-center px-4 md:px-8">
           <Link to="/" className="flex items-center gap-2">
-            <Terminal className="h-6 w-6 text-primary" />
-            <span className="text-lg font-bold tracking-tight text-foreground">
-              BAJO<span className="text-primary">NIVEL</span>
+            <Ghost className="h-6 w-6 text-terracotta" />
+            <span className="text-xl font-serif font-semibold tracking-tight text-foreground">
+              koko
             </span>
           </Link>
         </div>
@@ -287,7 +288,7 @@ const Login = () => {
           )}
 
           <div className="mt-5 text-center text-sm text-muted-foreground">
-            ¿No tienes cuenta? <Link to="/register" className="text-primary underline underline-offset-2">Regístrate</Link>
+            ¿No tienes cuenta? <Link to="/register" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">Regístrate</Link>
           </div>
 
         </div>

@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Terminal } from "lucide-react";
+import { Ghost } from "lucide-react";
 import { STRONG_PASSWORD_HINT, validateStrongPassword } from "@/lib/password";
 
 const API_URL = "/api";
@@ -66,9 +66,9 @@ const ResetPassword = () => {
       <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
         <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
           <Link to="/" className="flex items-center gap-2">
-            <Terminal className="h-6 w-6 text-primary" />
-            <span className="text-lg font-bold tracking-tight text-foreground">
-              BAJO<span className="text-primary">NIVEL</span>
+            <Ghost className="h-6 w-6 text-terracotta" />
+            <span className="text-xl font-serif font-semibold tracking-tight text-foreground">
+              koko
             </span>
           </Link>
         </div>
@@ -122,7 +122,7 @@ const ResetPassword = () => {
           </form>
 
           <div className="mt-6 text-center text-sm text-muted-foreground">
-            Volver a <Link to="/login" className="text-primary underline underline-offset-2">Iniciar sesión</Link>
+            Volver a <Link to="/login" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">Iniciar sesión</Link>
           </div>
         </div>
       </main>

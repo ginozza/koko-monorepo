@@ -27,7 +27,7 @@ describe("AdminDashboard e2e", () => {
       if (url.endsWith("/auth/me") && method === "GET") {
         return apiResponse({
           id: "u-admin",
-          name: "Admin BAJONIVEL",
+          name: "Admin Koko",
           username: "nucleocatedratico",
           role: "admin",
           plan: "guided",
@@ -47,9 +47,9 @@ describe("AdminDashboard e2e", () => {
         return apiResponse([
           {
             id: "u-admin",
-            name: "Admin BAJONIVEL",
+            name: "Admin Koko",
             username: "nucleocatedratico",
-            email: "admin@bajonivel.dev",
+            email: "admin@koko.dev",
             role: "admin",
             plan: "guided",
             globalXp: 1200,
@@ -199,7 +199,7 @@ describe("AdminDashboard e2e", () => {
             id: "u-admin",
             name: "Admin BAJONIVEL",
             username: "nucleocatedratico",
-            email: "admin@bajonivel.dev",
+            email: "admin@koko.dev",
             role: "admin",
             plan: "guided",
             globalXp: 1200,

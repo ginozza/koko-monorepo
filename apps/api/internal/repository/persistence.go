@@ -12,7 +12,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"golang.org/x/crypto/bcrypt"
 
-	"bajonivel/api/internal/domain"
+	"koko/api/internal/domain"
 )
 
 func NewMemoryStoreWithPersistence(databaseURL string) *MemoryStore {
@@ -655,9 +655,7 @@ ORDER BY created_at DESC
 		s.auditLogs = audits
 	}
 
-	if err := s.loadLiveRoomRecordingsLocked(); err != nil {
-		return err
-	}
+
 
 	return nil
 }
@@ -740,66 +738,6 @@ func (s *MemoryStore) loadContentCatalogStateLocked() error {
 	return nil
 }
 
-func (s *MemoryStore) loadLiveRoomRecordingsLocked() error {
-	if s.db == nil {
-		return nil
-	}
-
-	rows, err := s.db.Query(`
-SELECT id, room_id, egress_id, started_by, storage_provider, asset_path, playback_url, status, started_at, ended_at, duration_seconds
-FROM live_room_recordings
-ORDER BY started_at DESC
-`)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-
-	recordingsByRoom := make(map[string][]domain.LiveRoomRecording)
-	activeByRoom := make(map[string]string)
-	for rows.Next() {
-		var item domain.LiveRoomRecording
-		var statusRaw string
-		var endedAt sql.NullTime
-		if err := rows.Scan(
-			&item.ID,
-			&item.RoomID,
-			&item.EgressID,
-			&item.StartedBy,
-			&item.StorageProvider,
-			&item.AssetPath,
-			&item.PlaybackURL,
-			&statusRaw,
-			&item.StartedAt,
-			&endedAt,
-			&item.DurationSeconds,
-		); err != nil {
-			return err
-		}
-
-		item.Status = domain.LiveRoomRecordingStatus(strings.TrimSpace(statusRaw))
-		if item.Status == "" {
-			item.Status = domain.LiveRoomRecordingStatusReady
-		}
-		if endedAt.Valid {
-			item.EndedAt = &endedAt.Time
-		}
-
-		recordingsByRoom[item.RoomID] = append(recordingsByRoom[item.RoomID], item)
-		if item.Status == domain.LiveRoomRecordingStatusRecording {
-			if _, exists := activeByRoom[item.RoomID]; !exists {
-				activeByRoom[item.RoomID] = item.ID
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-
-	s.liveRecordings = recordingsByRoom
-	s.activeLiveRecordingByRoom = activeByRoom
-	return nil
-}
 
 func (s *MemoryStore) persistCommunitySnapshotLocked() error {
 	for _, post := range s.posts {
@@ -1086,13 +1024,6 @@ func (s *MemoryStore) persistUser(user domain.User) error {
 	return persistUserWithDB(db, user)
 }
 
-func (s *MemoryStore) persistLiveRecording(item domain.LiveRoomRecording) error {
-	db := s.db
-	if db == nil {
-		return nil
-	}
-	return persistLiveRecordingWithDB(db, item)
-}
 
 func persistPostWithDB(db *sql.DB, post domain.CommunityPost) error {
 	_, err := db.Exec(`
@@ -1306,48 +1237,6 @@ ON CONFLICT (id) DO UPDATE SET
 	return err
 }
 
-func persistLiveRecordingWithDB(db *sql.DB, item domain.LiveRoomRecording) error {
-	status := strings.TrimSpace(string(item.Status))
-	if status == "" {
-		status = string(domain.LiveRoomRecordingStatusReady)
-	}
-
-	var endedAt interface{}
-	if item.EndedAt != nil {
-		endedAt = *item.EndedAt
-	}
-
-	_, err := db.Exec(`
-INSERT INTO live_room_recordings (
-	id,
-	room_id,
-	egress_id,
-	started_by,
-	storage_provider,
-	asset_path,
-	playback_url,
-	status,
-	started_at,
-	ended_at,
-	duration_seconds,
-	updated_at
-)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW())
-ON CONFLICT (id) DO UPDATE SET
-	room_id = EXCLUDED.room_id,
-	egress_id = EXCLUDED.egress_id,
-	started_by = EXCLUDED.started_by,
-	storage_provider = EXCLUDED.storage_provider,
-	asset_path = EXCLUDED.asset_path,
-	playback_url = EXCLUDED.playback_url,
-	status = EXCLUDED.status,
-	started_at = EXCLUDED.started_at,
-	ended_at = EXCLUDED.ended_at,
-	duration_seconds = EXCLUDED.duration_seconds,
-	updated_at = NOW()
-`, item.ID, item.RoomID, item.EgressID, item.StartedBy, item.StorageProvider, item.AssetPath, item.PlaybackURL, status, item.StartedAt, endedAt, item.DurationSeconds)
-	return err
-}
 
 func persistContentCatalogWithDB(db *sql.DB, payload []byte) error {
 	if len(payload) == 0 {
