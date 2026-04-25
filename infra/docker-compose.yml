@@ -1,24 +1,24 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: bajonivel-postgres
+    container_name: koko-postgres
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-bajonivel}
-      POSTGRES_USER: ${POSTGRES_USER:-bajonivel}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bajonivel}
+      POSTGRES_DB: ${POSTGRES_DB:-koko}
+      POSTGRES_USER: ${POSTGRES_USER:-koko}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-koko}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bajonivel} -d ${POSTGRES_DB:-bajonivel}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-koko} -d ${POSTGRES_DB:-koko}"]
       interval: 5s
       timeout: 5s
       retries: 8
 
   redis:
     image: redis:7-alpine
-    container_name: bajonivel-redis
+    container_name: koko-redis
     ports:
       - "6379:6379"
     command: ["redis-server", "--appendonly", "yes"]
@@ -29,7 +29,7 @@ services:
     build:
       context: ../apps/executor
       dockerfile: Dockerfile
-    container_name: bajonivel-executor
+    container_name: koko-executor
     environment:
       PORT: ${EXECUTOR_PORT:-8081}
       REDIS_ADDR: ${REDIS_ADDR:-redis:6379}
@@ -60,12 +60,12 @@ services:
     build:
       context: ../apps/api
       dockerfile: Dockerfile
-    container_name: bajonivel-api
+    container_name: koko-api
     environment:
       PORT: ${API_PORT:-8080}
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
       EXECUTOR_URL: ${API_EXECUTOR_URL:-http://executor:8081}
-      DATABASE_URL: ${DATABASE_URL:-postgres://bajonivel:bajonivel@postgres:5432/bajonivel?sslmode=disable}
+      DATABASE_URL: ${DATABASE_URL:-postgres://koko:koko@postgres:5432/koko?sslmode=disable}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -106,7 +106,7 @@ services:
     build:
       context: ../apps/web
       dockerfile: Dockerfile
-    container_name: bajonivel-web
+    container_name: koko-web
     environment:
       VITE_DEV_API_PROXY_TARGET: ${VITE_DEV_API_PROXY_TARGET:-http://api:8080}
     ports:

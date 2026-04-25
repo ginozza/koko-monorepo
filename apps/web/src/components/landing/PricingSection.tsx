@@ -5,35 +5,55 @@ import { setBillingRequired, setSelectedBillingPlan } from "@/lib/billing";
 
 const plans = [
   {
-    name: "Plan Base",
-    price: "39.000",
-    description: "Todo lo esencial para aprender a tu ritmo.",
+    name: "Base",
+    price: "39k",
+    description: "Para aprender a tu ritmo.",
     features: [
-      "Teoría completa",
-      "Ejercicios, exámenes y proyectos",
-      "Ejecución real de código",
-      "Acceso a la comunidad",
+      "Acceso a cursos y rutas",
+      "Teoría y materiales de clase",
+      "Ejercicios interactivos y quizzes",
+      "Foro y comunidad",
+      "Laboratorios con cuota limitada",
+      "Gamificación y progreso",
     ],
     cta: "Comenzar ahora",
     variant: "outline" as const,
     highlighted: false,
   },
   {
-    name: "Plan Guiado",
-    price: "89.000",
-    previousPrice: "99.000",
-    description: "Aprendizaje acompañado con instructores y mentorías.",
+    name: "Guiado",
+    price: "89k",
+    description: "Acompañamiento académico real.",
     features: [
-      "Todo del Plan Base",
-      "Videos explicativos",
-      "Instructores en vivo",
-      "Monitorías académicas",
-      "Laboratorios guiados",
-      "Solución de exámenes y solicitudes de ejercicios",
+      "Todo lo de Base",
+      "Soporte académico prioritario",
+      "Videos y materiales exclusivos",
+      "Monitorías grupales periódicas",
+      "Laboratorios más completos y más ejecuciones sandbox",
+      "Revisión automática de entregas",
+      "Feedback académico y sesiones de preparación para parciales",
+      "Acceso a grabaciones de sesiones guiadas",
     ],
     cta: "Obtener Plan Guiado",
     variant: "default" as const,
     highlighted: true,
+  },
+  {
+    name: "Plus",
+    price: "149k",
+    description: "Mentoría y feedback personalizado.",
+    features: [
+      "Todo lo de Guiado",
+      "Monitorías privadas 1:1 (cupos/mes)",
+      "Revisión humana de código o laboratorios",
+      "Feedback personalizado y asesorías privadas",
+      "Acompañamiento para proyectos",
+      "Soporte prioritario y rutas personalizadas",
+      "Preparación intensiva para exámenes",
+    ],
+    cta: "Solicitar Plus",
+    variant: "outline" as const,
+    highlighted: false,
   },
 ];
 
@@ -57,7 +77,7 @@ const PricingSection = () => {
           </p>
         </div>
 
-        <div className="mx-auto grid max-w-3xl gap-6 md:grid-cols-2">
+        <div className="mx-auto grid max-w-5xl gap-6 md:grid-cols-3">
           {plans.map((plan) => (
             <div
               key={plan.name}

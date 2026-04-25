@@ -18,6 +18,7 @@ type Plan string
 const (
 	PlanBase   Plan = "base"
 	PlanGuided Plan = "guided"
+	PlanPlus   Plan = "plus"
 )
 
 type ContentType string

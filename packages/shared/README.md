@@ -1,4 +1,4 @@
-# @bajonivel/shared
+# @koko/shared
 
 Contratos compartidos entre servicios.
 

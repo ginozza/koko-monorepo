@@ -7,7 +7,8 @@ import { Terminal } from "lucide-react";
 
 const planPrices: Record<string, { current: string; previous?: string }> = {
   base: { current: "39.000" },
-  guided: { current: "99.000", previous: "129.000" },
+  guided: { current: "89.000", previous: "99.000" },
+  plus: { current: "149.000" },
 };
 
 interface UserProfile {
@@ -134,10 +135,13 @@ const Billing = () => {
             Paso temporal para validar registro: luego conectaremos una pasarela de pago compatible en Colombia.
           </p>
 
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {["base", "guided"].map((plan) => {
+          <div className="mt-6 grid gap-4 md:grid-cols-3">
+            {["base", "guided", "plus"].map((plan) => {
               const active = selectedPlan === plan;
-              const title = plan === "base" ? "Plan Base" : "Plan Guiado";
+              let title = "";
+              if (plan === "base") title = "Plan Base";
+              else if (plan === "guided") title = "Plan Guiado";
+              else if (plan === "plus") title = "Plan Plus";
               const pricing = planPrices[plan];
               return (
                 <button

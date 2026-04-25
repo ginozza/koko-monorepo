@@ -1,6 +1,6 @@
 # Infraestructura Local
 
-Este entorno levanta todos los servicios necesarios para BAJONIVEL en local:
+Este entorno levanta todos los servicios necesarios para koko en local:
 
 - web (Next.js): http://localhost:3000
 - api (Go): http://localhost:8080
