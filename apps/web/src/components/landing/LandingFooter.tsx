@@ -1,4 +1,5 @@
 import { Ghost, Github, Linkedin, Instagram, Twitter } from "lucide-react";
+import { Link } from "react-router-dom";
 
 const DiscordIcon = ({ className }: { className?: string }) => (
   <svg viewBox="0 0 24 24" fill="currentColor" className={className || "h-5 w-5"}>
@@ -8,17 +9,17 @@ const DiscordIcon = ({ className }: { className?: string }) => (
 
 const footerLinks = {
   Plataforma: [
-    { label: "Rutas de aprendizaje", href: "#rutas" },
-    { label: "Precios", href: "#precios" },
-    { label: "Comunidad", href: "#comunidad" },
+    { label: "Rutas de aprendizaje", href: "/courses" },
+    { label: "Precios", href: "/pricing" },
+    { label: "Comunidad", href: "/community" },
   ],
   Legal: [
-    { label: "Términos de servicio", href: "#" },
-    { label: "Política de privacidad", href: "#" },
+    { label: "Términos de servicio", href: "/terms" },
+    { label: "Política de privacidad", href: "/privacy" },
   ],
   Contacto: [
     { label: "hola@koko.dev", href: "mailto:hola@koko.dev" },
-    { label: "Quiénes somos", href: "#" },
+    { label: "Quiénes somos", href: "/about" },
   ],
 };
 
@@ -52,9 +53,15 @@ const LandingFooter = () => {
               <ul className="space-y-2">
                 {links.map((link) => (
                   <li key={link.label}>
-                    <a href={link.href} className="text-sm text-warm-gray hover:text-terracotta transition-colors">
-                      {link.label}
-                    </a>
+                    {link.href.startsWith("/") ? (
+                      <Link to={link.href} className="text-sm text-warm-gray hover:text-terracotta transition-colors">
+                        {link.label}
+                      </Link>
+                    ) : (
+                      <a href={link.href} className="text-sm text-warm-gray hover:text-terracotta transition-colors">
+                        {link.label}
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>

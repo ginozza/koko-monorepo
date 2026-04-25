@@ -89,21 +89,25 @@ const HeroSection = () => {
       title: "Laboratorios prácticos",
       icon: <Terminal className="h-4 w-4 text-terracotta" />,
       filename: "shell_sandbox",
+      isFullBleed: true,
       content: (
-        <div className="bg-slate-950 rounded p-4 font-mono text-xs text-slate-200">
-          <div className="flex gap-1.5 mb-2">
-            <div className="w-2 h-2 rounded-full bg-red-500" />
-            <div className="w-2 h-2 rounded-full bg-amber-500" />
-            <div className="w-2 h-2 rounded-full bg-emerald-500" />
+        <div className="bg-slate-950 h-full w-full p-6 font-mono text-xs text-slate-200 border-none rounded-none">
+          <div className="flex gap-1.5 mb-4">
+            <div className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
+            <div className="w-2.5 h-2.5 rounded-full bg-amber-500/80" />
+            <div className="w-2.5 h-2.5 rounded-full bg-emerald-500/80" />
           </div>
-          <p className="text-emerald-400">koko@sandbox:~$ <span className="text-slate-200">ls -la</span></p>
-          <p>total 12</p>
-          <p>drwxr-xr-x  2 koko koko 4096 Apr 24 18:00 .</p>
-          <p>drwxr-xr-x 12 koko koko 4096 Apr 24 18:00 ..</p>
-          <p>-rw-r--r--  1 koko koko  124 Apr 24 18:00 main.c</p>
-          <p className="mt-2 text-emerald-400">koko@sandbox:~$ <span className="text-slate-200">gcc main.c -o out</span></p>
-          <p className="text-emerald-400">koko@sandbox:~$ <span className="text-slate-200">./out</span></p>
-          <p className="text-white font-bold animate-pulse">&gt; Hello from Kernel Space!</p>
+          <div className="space-y-1">
+            <p className="text-emerald-400">koko@sandbox:~$ <span className="text-slate-200">ls -la</span></p>
+            <p className="opacity-80">total 12</p>
+            <p className="opacity-80">drwxr-xr-x  2 koko koko 4096 Apr 24 18:00 .</p>
+            <p className="opacity-80">drwxr-xr-x 12 koko koko 4096 Apr 24 18:00 ..</p>
+            <p className="opacity-80">-rw-r--r--  1 koko koko  124 Apr 24 18:00 main.c</p>
+            <p className="pt-3 text-emerald-400">koko@sandbox:~$ <span className="text-slate-200">gcc main.c -o out</span></p>
+            <p className="text-emerald-400">koko@sandbox:~$ <span className="text-slate-200">./out</span></p>
+            <p className="pt-2 text-white font-bold animate-pulse">&gt; Hello from Kernel Space!</p>
+            <p className="text-emerald-400">koko@sandbox:~$ <span className="animate-blink">_</span></p>
+          </div>
         </div>
       )
     }
@@ -159,10 +163,10 @@ const HeroSection = () => {
               </div>
               
               <div className="embla" ref={emblaRef}>
-                <div className="embla__container flex">
+                <div className="embla__container flex h-full">
                   {slides.map((slide, index) => (
-                    <div key={index} className="embla__slide flex-[0_0_100%] min-w-0 p-8">
-                      <div className="min-h-[280px]">
+                    <div key={index} className={`embla__slide flex-[0_0_100%] min-w-0 ${slide.isFullBleed ? "p-0" : "p-8"}`}>
+                      <div className="min-h-[300px] h-full">
                         {slide.content}
                       </div>
                     </div>

@@ -30,6 +30,11 @@ import NotFound from "./pages/NotFound.tsx";
 import ContentManagement from "./pages/ContentManagement.tsx";
 import { isBillingRequired } from "@/lib/billing";
 import RequireLearnerRole from "@/components/auth/RequireLearnerRole";
+import Terms from "./pages/Terms.tsx";
+import Privacy from "./pages/Privacy.tsx";
+import About from "./pages/About.tsx";
+import Pricing from "./pages/Pricing.tsx";
+import { ScrollToTop } from "./components/layout/ScrollToTop";
 
 const queryClient = new QueryClient();
 
@@ -47,6 +52,7 @@ const App = () => (
       <Sonner />
       <AuthProvider>
         <BrowserRouter>
+          <ScrollToTop />
           <AppLayout>
             <Routes>
           <Route path="/" element={<RequireNoPendingBilling><Index /></RequireNoPendingBilling>} />
@@ -181,6 +187,10 @@ const App = () => (
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/billing" element={<Billing />} />
+          <Route path="/pricing" element={<Pricing />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/about" element={<About />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
             </Routes>

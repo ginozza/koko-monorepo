@@ -9,8 +9,19 @@ export const AppLayout = ({ children }: { children: ReactNode }) => {
   const { user, loading } = useAuth();
   const location = useLocation();
 
-  // Pages that don't need the header (Login, Register, etc.)
-  const publicPages = ["/login", "/register", "/forgot-password", "/reset-password", "/billing"];
+  // Pages that handle their own headers or don't need the platform header
+  const publicPages = [
+    "/", 
+    "/login", 
+    "/register", 
+    "/forgot-password", 
+    "/reset-password", 
+    "/billing", 
+    "/pricing", 
+    "/about", 
+    "/privacy", 
+    "/terms"
+  ];
   const isPublic = publicPages.includes(location.pathname);
 
   if (loading && !isPublic) {
