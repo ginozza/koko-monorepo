@@ -1049,6 +1049,7 @@ func (s *PlatformService) ListMyActivity(userID string, limit int) []domain.Audi
 		"community_speak_thread_xp":   {},
 		"verified_monitor_comment_xp": {},
 		"live_attendance_25m_xp":      {},
+		"client_error":                {},
 	}
 
 	items := s.repo.ListAuditLogs()

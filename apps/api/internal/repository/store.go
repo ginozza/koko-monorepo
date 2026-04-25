@@ -132,6 +132,7 @@ func (s *MemoryStore) seed() {
 	baseEmail, basePassword := seedCredential("SEED_BASE_EMAIL", "SEED_BASE_PASSWORD", "u-base@seed.local")
 	guidedEmail, guidedPassword := seedCredential("SEED_GUIDED_EMAIL", "SEED_GUIDED_PASSWORD", "u-guided@seed.local")
 	juanEmail, juanPassword := seedCredential("SEED_JUAN_EMAIL", "SEED_JUAN_PASSWORD", "u-juan@seed.local")
+	instructorEmail, instructorPassword := seedCredential("SEED_INSTRUCTOR_EMAIL", "SEED_INSTRUCTOR_PASSWORD", "u-instructor@seed.local")
 
 	seedUsers := []domain.User{
 		{ID: "u-admin", Name: "Juan Simancas", Username: "juansadmin", University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, Email: adminEmail, AvatarPreset: 4, Password: adminPassword, Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1800, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
@@ -142,6 +143,7 @@ func (s *MemoryStore) seed() {
 			domain.User{ID: "u-base", Name: "Estudiante Base", Username: "hornoautomatamago", University: "Universidad del Valle", Bio: "Estudiante autodidacta de compiladores y sistemas.", Links: []string{"https://leetcode.com"}, Email: baseEmail, AvatarPreset: 2, Password: basePassword, Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 210, DomainXP: map[string]int{"compilers": 120, "operating-systems": 60, "ai": 30}, Level: 1, Streak: 4, Achievements: []string{"Primer Commit Mental"}},
 			domain.User{ID: "u-guided", Name: "Estudiante Guided", Username: "pinguinodinamico", University: "Universidad de los Andes", Bio: "Enfocado en laboratorios guiados con feedback de monitoría.", Links: []string{"https://huggingface.co"}, Email: guidedEmail, AvatarPreset: 3, Password: guidedPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 460, DomainXP: map[string]int{"compilers": 200, "operating-systems": 150, "ai": 110}, Level: 2, Streak: 9, Achievements: []string{"Ciclo de Estudio 7d"}, ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
 			domain.User{ID: "u-juan", Name: "Juan Simancas", Username: "juansimancas007", University: "Universidad de los Andes", Bio: "Perfil de pruebas para validar tienda, badges e iconos.", Links: []string{"https://github.com/juansimancas007"}, Email: juanEmail, AvatarPreset: 4, Password: juanPassword, Role: domain.RoleUser, Plan: domain.PlanGuided, GlobalXP: 3500, DomainXP: map[string]int{"compilers": 900, "operating-systems": 800, "ai": 700}, Level: 12, Streak: 12, Achievements: []string{"Tester de Cosmeticos"}, EquippedIcon: "", ExecutionCredits: 5, ExecutionCreditsAt: time.Now()},
+			domain.User{ID: "u-instructor", Name: "Instructor Tecnico", Username: "instructor_tecnico", University: "Universidad de los Andes", Bio: "Instructor principal de la plataforma.", Email: instructorEmail, AvatarPreset: 1, Password: instructorPassword, Role: domain.RoleInstructor, Plan: domain.PlanGuided, GlobalXP: 5000, Level: 10},
 		)
 	}
 
