@@ -81,7 +81,7 @@ const About = () => {
                     <ProfileAvatar iconItemID={mentor.iconItemID} className="h-12 w-12" />
                   </div>
                   <p className="text-lg font-semibold text-foreground">{mentor.name}</p>
-                  <p className="mt-1 text-sm text-foreground/70">{mentor.role}</p>
+                  <p className="mt-1 text-sm italic text-foreground/50">{mentor.role}</p>
                   <p className="mt-1 text-sm text-warm-gray">{mentor.house}</p>
                   {mentor.background ? <p className="mt-1 text-sm text-warm-gray">{mentor.background}</p> : null}
                 </article>
