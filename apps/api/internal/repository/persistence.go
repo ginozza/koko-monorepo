@@ -655,8 +655,6 @@ ORDER BY created_at DESC
 		s.auditLogs = audits
 	}
 
-
-
 	return nil
 }
 
@@ -737,7 +735,6 @@ func (s *MemoryStore) loadContentCatalogStateLocked() error {
 	s.publishedContentCatalogVersion = publishedVersion
 	return nil
 }
-
 
 func (s *MemoryStore) persistCommunitySnapshotLocked() error {
 	for _, post := range s.posts {
@@ -1024,7 +1021,6 @@ func (s *MemoryStore) persistUser(user domain.User) error {
 	return persistUserWithDB(db, user)
 }
 
-
 func persistPostWithDB(db *sql.DB, post domain.CommunityPost) error {
 	_, err := db.Exec(`
 INSERT INTO community_posts (id, author_id, author_name, category, title, body, hidden, created_at)
@@ -1236,7 +1232,6 @@ ON CONFLICT (id) DO UPDATE SET
 	)
 	return err
 }
-
 
 func persistContentCatalogWithDB(db *sql.DB, payload []byte) error {
 	if len(payload) == 0 {

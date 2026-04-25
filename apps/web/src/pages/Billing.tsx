@@ -72,11 +72,28 @@ const Billing = () => {
     setSelectedBillingPlan(selectedPlan);
   }, [incomingPlan, selectedPlan]);
 
-  const continueWithPlan = () => {
+  const continueWithPlan = async () => {
     setSubmitting(true);
-    clearBillingState();
-    setSubmitting(false);
-    navigate("/dashboard", { replace: true });
+    try {
+      const response = await fetch("/api/auth/membership", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ plan: selectedPlan }),
+      });
+
+      if (!response.ok) {
+        throw new Error("No fue posible actualizar el plan.");
+      }
+
+      clearBillingState();
+      navigate("/dashboard", { replace: true });
+    } catch (error) {
+      console.error("Error updating plan:", error);
+      alert("Hubo un error al procesar tu plan. Por favor intenta de nuevo.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (loading) {

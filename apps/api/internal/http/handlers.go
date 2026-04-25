@@ -624,7 +624,6 @@ func (h *Handler) SaveMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, item)
 }
 
-
 func (h *Handler) ReportClientError(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
@@ -666,7 +665,6 @@ func (h *Handler) ReportAccessAttempt(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "accepted"})
 }
-
 
 func (h *Handler) SubmitContent(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)

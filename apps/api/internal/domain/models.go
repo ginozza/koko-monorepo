@@ -123,6 +123,7 @@ type GuidedCourse struct {
 	LearningPathID string   `json:"learningPathId"`
 	Title          string   `json:"title"`
 	Description    string   `json:"description"`
+	VideoURL       string   `json:"videoUrl,omitempty"`
 	RequiresPlan   Plan     `json:"requiresPlan"`
 	ModuleIDs      []string `json:"moduleIds"`
 }
@@ -190,11 +191,11 @@ type CourseProgress struct {
 type SessionPlatform string
 
 const (
-	SessionPlatformMeet   SessionPlatform = "meet"
-	SessionPlatformTeams  SessionPlatform = "teams"
-	SessionPlatformSkype  SessionPlatform = "skype"
-	SessionPlatformZoom   SessionPlatform = "zoom"
-	SessionPlatformOther  SessionPlatform = "other"
+	SessionPlatformMeet  SessionPlatform = "meet"
+	SessionPlatformTeams SessionPlatform = "teams"
+	SessionPlatformSkype SessionPlatform = "skype"
+	SessionPlatformZoom  SessionPlatform = "zoom"
+	SessionPlatformOther SessionPlatform = "other"
 )
 
 type SessionStatus string

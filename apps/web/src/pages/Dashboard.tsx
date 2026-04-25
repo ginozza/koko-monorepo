@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -13,8 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import MonitorHeader from "@/components/layout/MonitorHeader";
-import PlatformHeader from "@/components/layout/PlatformHeader";
+import { useAuth } from "@/contexts/AuthContext";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 
 const API_URL = "/api";
@@ -162,14 +161,6 @@ const describeAction = (
   return item.action.split("_").join(" ");
 };
 
-const getAwardedXP = (item: ActivityEvent) => {
-  const value = Number(item.meta?.xpAwarded || "0");
-  if (!Number.isFinite(value) || value <= 0) {
-    return 0;
-  }
-  return Math.floor(value);
-};
-
 const formatDate = (value: string) => new Date(value).toLocaleString("es-CO");
 
 const proposalTargetLabel: Record<ProposalTarget, string> = {
@@ -195,9 +186,9 @@ const proposalStatusLabel: Record<ContentProposal["status"], string> = {
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const { user, loading: authLoading } = useAuth();
 
   const [loading, setLoading] = useState(true);
-  const [user, setUser] = useState<SessionUser | null>(null);
   const [courseTitleByID, setCourseTitleByID] = useState<Map<string, string>>(new Map());
   const [contentTitleByID, setContentTitleByID] = useState<Map<string, string>>(new Map());
 
@@ -211,24 +202,28 @@ const Dashboard = () => {
   const [reviewQueue, setReviewQueue] = useState<ReviewTicket[]>([]);
   const [reportHistory, setReportHistory] = useState<ReportHistoryItem[]>([]);
   const [liveRooms, setLiveRooms] = useState<LiveRoom[]>([]);
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [proposalError, setProposalError] = useState("");
+  const [proposalSuccess, setProposalSuccess] = useState("");
+  const [proposalHistory, setProposalHistory] = useState<ContentProposal[]>([]);
+  const [proposalForm, setProposalForm] = useState({
+    operation: "create" as ProposalOperation,
+    target: "guided_course" as ProposalTarget,
+    entityId: "",
+    entityTitle: "",
+    summary: "",
+    videoUrl: "",
+    monitorIds: "",
+    contentType: "exercise" as ContentKind,
+  });
 
   useEffect(() => {
-    const loadSession = async () => {
+    if (authLoading) return;
+    if (!user) { navigate("/login"); return; }
+
+    const loadDashboardData = async () => {
       try {
-        const meResponse = await fetch(`${API_URL}/auth/me`, {
-          method: "GET",
-          credentials: "include",
-        });
-
-        if (!meResponse.ok) {
-          navigate("/login", { replace: true });
-          return;
-        }
-
-        const mePayload = (await meResponse.json()) as SessionUser;
-        setUser(mePayload);
-
-        const isMonitor = mePayload.role === "instructor" || mePayload.role === "admin";
+        const isMonitor = user.role === "instructor" || user.role === "admin";
 
         if (isMonitor) {
           const [queueResponse, historyResponse, liveRoomsResponse] = await Promise.all([
@@ -311,8 +306,8 @@ const Dashboard = () => {
       }
     };
 
-    void loadSession();
-  }, [navigate]);
+    void loadDashboardData();
+  }, [navigate, user, authLoading]);
 
   useEffect(() => {
     const loadCatalogTitles = async () => {
@@ -390,6 +385,7 @@ const Dashboard = () => {
           learningPathId: "lp-compilers",
           title: entityTitle,
           description: summary,
+          videoUrl: proposalForm.videoUrl.trim(),
           requiresPlan: "guided",
           moduleIds: [],
         },
@@ -418,6 +414,7 @@ const Dashboard = () => {
           title: entityTitle,
           summary,
           theory: summary,
+          videoUrl: proposalForm.videoUrl.trim(),
           monitorIds: monitorIDs,
           contentIds: [],
         },
@@ -475,7 +472,7 @@ const Dashboard = () => {
       }
 
       setProposalSuccess("Solicitud LMS enviada para aprobacion de admin.");
-      setProposalForm((current) => ({ ...current, entityId: "", entityTitle: "", summary: "", monitorIds: "" }));
+      setProposalForm((current) => ({ ...current, entityId: "", entityTitle: "", summary: "", videoUrl: "", monitorIds: "" }));
     } finally {
       setProposalBusy(false);
     }
@@ -516,11 +513,16 @@ const Dashboard = () => {
     [reportHistory],
   );
 
+  if (authLoading || loading) {
+    return (
+        <div className="bn-page flex items-center justify-center min-h-screen">
+          <Skeleton className="h-12 w-12 rounded-full" />
+        </div>
+    );
+  }
 
   return (
     <div className="bn-page">
-      {isMonitor ? <MonitorHeader user={user} /> : <PlatformHeader user={user} />}
-
       <main className="bn-container py-8 md:py-10">
         {isMonitor ? (
           <section className="bn-hero-block mb-8 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
@@ -721,6 +723,110 @@ const Dashboard = () => {
                       ))}
                     </div>
                   )}
+                </article>
+
+                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+                  <h2 className="mb-4 inline-flex items-center gap-2 text-xl font-bold text-foreground">
+                    <GraduationCap className="h-5 w-5 text-primary" /> Proponer cambio LMS
+                  </h2>
+                  <p className="mb-5 text-sm text-muted-foreground">
+                    Como monitor puedes proponer la creacion o edicion de contenido. Tu solicitud sera revisada por un administrador antes de ser integrada al catalogo.
+                  </p>
+
+                  <form className="space-y-4" onSubmit={onSubmitProposal}>
+                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Accion</label>
+                        <select
+                          className="w-full rounded-xl border border-border/35 bg-background/60 px-3 py-2 text-sm text-foreground focus:ring-2 focus:ring-primary/20"
+                          value={proposalForm.operation}
+                          onChange={(e) => setProposalForm({ ...proposalForm, operation: e.target.value as ProposalOperation })}
+                        >
+                          <option value="create">Crear nuevo</option>
+                          <option value="update">Editar existente</option>
+                          <option value="delete">Eliminar</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tipo de entidad</label>
+                        <select
+                          className="w-full rounded-xl border border-border/35 bg-background/60 px-3 py-2 text-sm text-foreground focus:ring-2 focus:ring-primary/20"
+                          value={proposalForm.target}
+                          onChange={(e) => setProposalForm({ ...proposalForm, target: e.target.value as ProposalTarget })}
+                        >
+                          <option value="guided_course">Curso guiado</option>
+                          <option value="module">Modulo</option>
+                          <option value="lesson">Leccion</option>
+                          <option value="content">Laboratorio/Ejercicio</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">ID Entidad (Slug)</label>
+                        <input
+                          className="w-full rounded-xl border border-border/35 bg-background/60 px-3 py-2 text-sm text-foreground focus:ring-2 focus:ring-primary/20"
+                          placeholder="ej: compilers-intro"
+                          value={proposalForm.entityId}
+                          onChange={(e) => setProposalForm({ ...proposalForm, entityId: e.target.value })}
+                        />
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Titulo publico</label>
+                        <input
+                          className="w-full rounded-xl border border-border/35 bg-background/60 px-3 py-2 text-sm text-foreground focus:ring-2 focus:ring-primary/20"
+                          placeholder="ej: Introduccion a Compiladores"
+                          value={proposalForm.entityTitle}
+                          onChange={(e) => setProposalForm({ ...proposalForm, entityTitle: e.target.value })}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Resumen / Teoria (Markdown)</label>
+                        <textarea
+                          className="min-h-[120px] w-full rounded-xl border border-border/35 bg-background/60 px-3 py-2 text-sm text-foreground focus:ring-2 focus:ring-primary/20"
+                          placeholder="Describe el cambio o contenido..."
+                          value={proposalForm.summary}
+                          onChange={(e) => setProposalForm({ ...proposalForm, summary: e.target.value })}
+                        />
+                      </div>
+
+                      <div className="space-y-4">
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">URL Video (Opcional)</label>
+                          <input
+                            className="w-full rounded-xl border border-border/35 bg-background/60 px-3 py-2 text-sm text-foreground focus:ring-2 focus:ring-primary/20"
+                            placeholder="https://youtube.com/..."
+                            value={proposalForm.videoUrl}
+                            onChange={(e) => setProposalForm({ ...proposalForm, videoUrl: e.target.value })}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Monitores IDs (Comas)</label>
+                          <input
+                            className="w-full rounded-xl border border-border/35 bg-background/60 px-3 py-2 text-sm text-foreground focus:ring-2 focus:ring-primary/20"
+                            placeholder="mon-juan, mon-ana"
+                            value={proposalForm.monitorIds}
+                            onChange={(e) => setProposalForm({ ...proposalForm, monitorIds: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {proposalError && (
+                      <p className="rounded-lg bg-destructive/10 p-3 text-xs font-medium text-destructive">{proposalError}</p>
+                    )}
+                    {proposalSuccess && (
+                      <p className="rounded-lg bg-emerald-500/10 p-3 text-xs font-medium text-emerald-300">{proposalSuccess}</p>
+                    )}
+
+                    <Button type="submit" disabled={proposalBusy} className="gap-2">
+                      {proposalBusy ? "Enviando..." : "Enviar propuesta de cambio"}
+                    </Button>
+                  </form>
                 </article>
 
               </>

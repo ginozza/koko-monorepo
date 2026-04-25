@@ -15,9 +15,8 @@ type HeaderUser = {
 };
 
 const monitorNavItems = [
-  { to: "/monitor/dashboard", label: "Inicio", icon: Home },
   { to: "/live/monitorias", label: "Monitorias", icon: Video },
-  { to: "/instructor/content", label: "Contenido", icon: BookMarked },
+  { to: "/instructor/content", label: "Rutas", icon: BookMarked },
 ] as const;
 
 const adminExtraNavItems = [

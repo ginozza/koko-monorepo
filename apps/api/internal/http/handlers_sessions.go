@@ -23,64 +23,8 @@ var (
 	sessions   = make(map[string]domain.MentoringSession)
 )
 
-func init() {
-	// Seed a few example sessions so monitors can see the UI right away.
-	now := time.Now()
-	seedSessions := []domain.MentoringSession{
-		{
-			ID:              "sess-001",
-			MonitorID:       "u-instructor",
-			MonitorName:     "Instructora Sistemas",
-			MonitorUsername: "instructora_so",
-			CourseID:        "lp-compilers",
-			Title:           "Dudas de Compiladores — Sesión abierta LR",
-			Description:     "Revisión de conflictos shift/reduce y preguntas de parcial. Traigan sus dudas y sus tablas LR.",
-			Platform:        domain.SessionPlatformMeet,
-			SessionURL:      "https://meet.google.com/abc-defg-hij",
-			ScheduledAt:     now.Add(2 * 24 * time.Hour),
-			DurationMinutes: 60,
-			Status:          domain.SessionStatusUpcoming,
-			CreatedAt:       now.Add(-3 * time.Hour),
-			UpdatedAt:       now.Add(-3 * time.Hour),
-		},
-		{
-			ID:              "sess-002",
-			MonitorID:       "u-instructor",
-			MonitorName:     "Instructora Sistemas",
-			MonitorUsername: "instructora_so",
-			CourseID:        "lp-os",
-			Title:           "Linux Internals — Scheduler y latencia",
-			Description:     "Análisis de scheduling policies: Round Robin vs MLFQ. Laboratorio en vivo con tracing de procesos.",
-			Platform:        domain.SessionPlatformTeams,
-			SessionURL:      "https://teams.microsoft.com/l/meetup/dummy",
-			RecordingURL:    "https://drive.google.com/file/d/dummy-recording",
-			ScheduledAt:     now.Add(-5 * 24 * time.Hour),
-			DurationMinutes: 90,
-			Status:          domain.SessionStatusEnded,
-			CreatedAt:       now.Add(-10 * 24 * time.Hour),
-			UpdatedAt:       now.Add(-4 * 24 * time.Hour),
-		},
-		{
-			ID:              "sess-003",
-			MonitorID:       "u-instructor",
-			MonitorName:     "Instructora Sistemas",
-			MonitorUsername: "instructora_so",
-			CourseID:        "lp-ai",
-			Title:           "IA — Backpropagation desde cero",
-			Description:     "Implementación paso a paso de backprop en Python. Sin frameworks. Lleva tu código.",
-			Platform:        domain.SessionPlatformSkype,
-			SessionURL:      "https://join.skype.com/invite/dummy",
-			ScheduledAt:     now.Add(7 * 24 * time.Hour),
-			DurationMinutes: 75,
-			Status:          domain.SessionStatusUpcoming,
-			CreatedAt:       now.Add(-1 * 24 * time.Hour),
-			UpdatedAt:       now.Add(-1 * 24 * time.Hour),
-		},
-	}
-	for _, s := range seedSessions {
-		sessions[s.ID] = s
-	}
-}
+
+
 
 // computeSessionStatus derives the session status from ScheduledAt + DurationMinutes.
 func computeSessionStatus(s domain.MentoringSession) domain.SessionStatus {

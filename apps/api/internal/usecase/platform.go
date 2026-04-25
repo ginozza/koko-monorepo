@@ -69,37 +69,8 @@ var shopIconAvatarPresetMap = map[int]bool{
 
 var baseAvatarPresetPool = []int{1, 2, 3, 4, 5, 9}
 
-const mockLiveRoomID = "mock-so-live-room"
-
-var liveRoomMetadata = map[string]struct {
-	Title string
-	Topic string
-}{
-	"so-live-mentoria": {
-		Title: "Monitoria SO - Scheduler y concurrencia",
-		Topic: "Round Robin, fairness y laboratorios de sistema",
-	},
-	"compilers-live-mentoria": {
-		Title: "Monitoria Compiladores - Parsing",
-		Topic: "LL/LR, tablas de parsing y errores sintacticos",
-	},
-	"ai-live-mentoria": {
-		Title: "Monitoria IA - Modelos base",
-		Topic: "Optimizacion, evaluacion y laboratorio guiado",
-	},
-}
-
 func mockLiveRoomEnabled() bool {
-	value := strings.ToLower(strings.TrimSpace(os.Getenv("ENABLE_MOCK_LIVE_ROOM")))
-	if value == "" {
-		return true
-	}
-	switch value {
-	case "1", "true", "yes", "on":
-		return true
-	default:
-		return false
-	}
+	return false
 }
 
 type PlatformService struct {
@@ -191,7 +162,6 @@ type ProfileUpdateRequest struct {
 	Links        []string `json:"links"`
 	AvatarPreset int      `json:"avatarPreset"`
 }
-
 
 type ClientErrorTelemetryRequest struct {
 	Message        string `json:"message"`
@@ -1099,7 +1069,6 @@ func (s *PlatformService) ListMyActivity(userID string, limit int) []domain.Audi
 
 	return result
 }
-
 
 func (s *PlatformService) RecordClientError(userID string, req ClientErrorTelemetryRequest) error {
 	message := strings.TrimSpace(req.Message)
@@ -2123,8 +2092,6 @@ func (s *PlatformService) ListMonitorPerformance() []MonitorPerformance {
 		}
 		learnerCourseSet[user.ID] = courseSet
 	}
-
-
 
 	result := make([]MonitorPerformance, 0, len(monitors))
 	for _, monitor := range monitors {

@@ -41,12 +41,12 @@ type MemoryStore struct {
 	replies                        map[string][]domain.CommunityReply
 	reports                        []domain.CommunityReport
 	shopCatalog                    []domain.ShopItem
-	auditLogs       []domain.AuditLog
-	payments        []domain.PaymentEvent
-	xpConfig        domain.XPConfig
-	proposals       map[string]domain.ContentProposal
-	authRateLimit   domain.AuthRateLimitConfig
-	executionEvents map[string][]time.Time
+	auditLogs                      []domain.AuditLog
+	payments                       []domain.PaymentEvent
+	xpConfig                       domain.XPConfig
+	proposals                      map[string]domain.ContentProposal
+	authRateLimit                  domain.AuthRateLimitConfig
+	executionEvents                map[string][]time.Time
 }
 
 type passwordResetRecord struct {
@@ -101,10 +101,10 @@ func NewMemoryStore() *MemoryStore {
 		posts:                          make(map[string]domain.CommunityPost),
 		replies:                        make(map[string][]domain.CommunityReply),
 		reports:                        []domain.CommunityReport{},
-		auditLogs:       []domain.AuditLog{},
-		payments:        []domain.PaymentEvent{},
-		proposals:       make(map[string]domain.ContentProposal),
-		executionEvents: make(map[string][]time.Time),
+		auditLogs:                      []domain.AuditLog{},
+		payments:                       []domain.PaymentEvent{},
+		proposals:                      make(map[string]domain.ContentProposal),
+		executionEvents:                make(map[string][]time.Time),
 	}
 	s.seed()
 	return s
@@ -352,25 +352,25 @@ func (s *MemoryStore) seed() {
 		{
 			ID:         "lesson-comp-lex-1",
 			ModuleID:   "mod-comp-lex",
-			Title:      "Tokenizacion y expresiones regulares",
-			Summary:    "Construye el scanner y valida tokens validos vs errores lexico.",
-			Theory:     "Un analizador lexico convierte una secuencia de caracteres en tokens. Define reglas regulares, prioridades y manejo de errores para entradas invalidas.",
+			Title:      "Tokenización y Expresiones Regulares",
+			Summary:    "Implementación de scanners deterministas (DFA) para la identificación de unidades léxicas.",
+			Theory:     "Un analizador léxico (scanner) transforma un flujo de caracteres en una secuencia de tokens. Este proceso se basa formalmente en expresiones regulares que definen patrones léxicos (identificadores, literales, palabras clave). La implementación estándar utiliza un Autómata Finito Determinista (DFA) generado mediante la construcción de subconjuntos a partir de un NFA, minimizando estados para optimizar el rendimiento de la lectura del código fuente.",
 			ContentIDs: []string{"content-ex-lexer", "content-lab-lexer-rust"},
 		},
 		{
 			ID:         "lesson-comp-parse-1",
 			ModuleID:   "mod-comp-parse",
-			Title:      "LL(1), LR(0) y decisiones de parsing",
-			Summary:    "Construye tablas y valida derivaciones con conflictos shift/reduce.",
-			Theory:     "El parsing sintactico decide si una cadena pertenece al lenguaje. LL usa derivacion izquierda predictiva; LR usa automatas de items para derivacion derecha en reversa.",
+			Title:      "Análisis Sintáctico: LL(1) vs LR",
+			Summary:    "Construcción de tablas de parsing y resolución de conflictos shift/reduce.",
+			Theory:     "El análisis sintáctico verifica que la secuencia de tokens cumpla con la gramática libre de contexto del lenguaje. Los parsers descendentes (LL) utilizan derivación izquierda y requieren gramáticas no recursivas por la izquierda, mientras que los parsers ascendentes (LR/LALR) utilizan derivación derecha en reversa, permitiendo gramáticas más potentes mediante el uso de pilas de estados y autómatas de ítems LR(0)/LR(1).",
 			ContentIDs: []string{"content-exam-lr", "content-project-parser"},
 		},
 		{
 			ID:         "lesson-os-proc-1",
 			ModuleID:   "mod-os-proc",
-			Title:      "fork/exec, señales e IPC",
-			Summary:    "Modela procesos reales y sincroniza comunicacion con pipes y memoria compartida.",
-			Theory:     "fork duplica el proceso actual, exec reemplaza la imagen de proceso. Las señales coordinan eventos asincronos y los pipes conectan flujos entre procesos.",
+			Title:      "Primitivas de Procesos: fork, exec y señales",
+			Summary:    "Modelado de jerarquías de procesos y comunicación mediante pipes y memoria compartida.",
+			Theory:     "En sistemas POSIX, un proceso se crea mediante la copia exacta del espacio de direcciones del padre (fork) y la posterior sustitución por un nuevo binario (exec). El sistema operativo gestiona el Bloque de Control de Procesos (PCB), permitiendo la comunicación asíncrona mediante señales y la transferencia de datos a través de mecanismos de IPC como tuberías anónimas, sockets de dominio Unix y memoria compartida protegida por semáforos.",
 			ContentIDs: []string{"content-lab-fork-c", "content-project-ipc"},
 		},
 		{
@@ -1278,8 +1278,6 @@ func (s *MemoryStore) ListCourseProgressByUser(userID string) []domain.CoursePro
 
 	return items
 }
-
-
 
 func (s *MemoryStore) RegisterExecutionAttempt(userID string, now time.Time, window time.Duration, maxEvents int) (bool, time.Duration, int) {
 	s.mu.Lock()

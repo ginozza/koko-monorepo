@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -7,7 +7,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Binary, BookOpen, BrainCircuit, MonitorCog } from "lucide-react";
-import PlatformHeader from "@/components/layout/PlatformHeader";
+import { useAuth } from "@/contexts/AuthContext";
 
 type SessionUser = {
   id: string;
@@ -65,74 +65,52 @@ const domainToBranch: Record<string, BranchID> = {
 
 const Courses = () => {
   const navigate = useNavigate();
-  const [user, setUser] = useState<SessionUser | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [courses, setCourses] = useState<GuidedCourse[]>([]);
   const [progressByCourse, setProgressByCourse] = useState<Record<string, CourseProgressMeta>>({});
   const [openBranch, setOpenBranch] = useState<BranchID | "">("operating-systems");
 
   useEffect(() => {
-    const loadSession = async () => {
+    if (authLoading) return;
+    if (!user) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    const loadData = async () => {
       try {
-        const response = await fetch("/api/auth/me", { credentials: "include" });
-        if (!response.ok) {
-          navigate("/login", { replace: true });
-          return;
+        const [coursesRes, progressRes] = await Promise.all([
+          fetch("/api/guided-courses", { credentials: "include" }),
+          fetch("/api/progress/courses", { credentials: "include" }),
+        ]);
+
+        if (coursesRes.ok) {
+          setCourses(await coursesRes.json());
         }
-        setUser(await response.json());
-      } catch {
-        navigate("/login", { replace: true });
+
+        if (progressRes.ok) {
+          const payload = await progressRes.json();
+          const mapped = (payload || []).reduce<Record<string, CourseProgressMeta>>((acc, item: any) => {
+            acc[item.courseId] = {
+              percent: Math.round(((item.completed ? 1 : (item.classIndex || 0) / 1) * 100)),
+              completed: item.completed || false,
+              updatedAt: item.updatedAt,
+            };
+            return acc;
+          }, {});
+          setProgressByCourse(mapped);
+        }
+      } catch (err) {
+        console.error(err);
       } finally {
         setLoading(false);
       }
     };
-    loadSession().catch(() => {});
-  }, [navigate]);
 
-  useEffect(() => {
-    const loadCatalog = async () => {
-      try {
-        const res = await fetch("/api/guided-courses", { credentials: "include" });
-        if (!res.ok) return;
-        setCourses((await res.json()) as GuidedCourse[]);
-      } catch {
-        setCourses([]);
-      }
-    };
-    if (!loading) {
-      loadCatalog().catch(() => {});
-    }
-  }, [loading]);
-
-  useEffect(() => {
-    if (loading || !user) return;
-
-    const loadProgress = async () => {
-      try {
-        const res = await fetch("/api/progress/courses", { credentials: "include" });
-        if (!res.ok) return;
-        const payload = await res.json();
-
-        const mapped = (payload || []).reduce<Record<string, CourseProgressMeta>>((acc, item: any) => {
-          const course = courses.find((c) => c.id === item.courseId);
-          if (!course) return acc;
-          const totalSteps = Math.max(1, course.moduleCount);
-          const currentStep = item.completed ? totalSteps : Math.min(totalSteps, (item.classIndex || 0) + 1);
-          acc[item.courseId] = {
-            percent: Math.round((currentStep / totalSteps) * 100),
-            completed: item.completed || false,
-            updatedAt: item.updatedAt,
-          };
-          return acc;
-        }, {});
-        setProgressByCourse(mapped);
-      } catch {
-        setProgressByCourse({});
-      }
-    };
-
-    loadProgress().catch(() => {});
-  }, [loading, user, courses]);
+    loadData();
+  }, [authLoading, user, navigate]);
 
   const coursesByBranch = useMemo(() => {
     const branches: Record<BranchID, GuidedCourse[]> = {
@@ -200,14 +178,12 @@ const Courses = () => {
     );
   };
 
-  if (loading) {
+  if (authLoading || loading) {
     return <CoursesSkeleton />;
   }
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={user} />
-
       <main className="bn-container py-8 md:py-10">
         <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
           <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Catálogo académico</p>

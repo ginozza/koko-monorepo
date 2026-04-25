@@ -27,9 +27,9 @@ const instructorNavItems = [
 ] as const;
 
 const adminNavItems = [
-  { to: "/community", label: "Comunidad", icon: Terminal },
   { to: "/courses", label: "Rutas", icon: Layers3 },
-  { to: "/live/monitorias", label: "Monitorias", icon: Video },
+  { to: "/community", label: "Comunidad", icon: Terminal },
+  { to: "/live/monitorias", label: "Monitorías", icon: Video },
   { to: "/admin/dashboard", label: "Admin", icon: ShieldCheck },
 ] as const;
 

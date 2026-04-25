@@ -20,8 +20,8 @@ const plans = [
   },
   {
     name: "Plan Guiado",
-    price: "99.000",
-    previousPrice: "129.000",
+    price: "89.000",
+    previousPrice: "99.000",
     description: "Aprendizaje acompañado con instructores y mentorías.",
     features: [
       "Todo del Plan Base",

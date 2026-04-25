@@ -38,7 +38,7 @@ Build and maintain an academically rigorous technical learning platform for Comp
 
 ## UX Principles
 - Serious technical interface inspired by structured academic platforms (Claude/Anthropic editorial style).
-- Light theme based on Parchment (#f5f4ed), Ivory (#fcfbf9), and Terracotta (#c96442).
+- Light theme based on Parchment (#f5f4ed), Ivory (#fcfbf9), and Purple (#8f43cb).
 - Elegant typography mixing sans-serif (Inter) for UI and serif (Playfair Display) for headings.
 - XP is visible but secondary to learning depth.
 - Learning paths and guided courses must remain visually and conceptually distinct.

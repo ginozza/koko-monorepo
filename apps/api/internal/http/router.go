@@ -68,6 +68,7 @@ func (h *Handler) Router() http.Handler {
 		r.Post("/equip", h.EquipShopItem)
 	})
 
+
 	r.With(h.RequireAuth).Get("/profiles/{username}", h.GetPublicProfile)
 	r.With(h.RequireAuth).Get("/profiles/id/{id}", h.GetPublicProfileByID)
 

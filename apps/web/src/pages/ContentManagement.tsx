@@ -97,6 +97,7 @@ type CourseDraft = {
   id: string;
   title: string;
   subtitle: string;
+  videoUrl: string;
   domain: DomainType;
   tier: TierType;
   estimatedHours: number;
@@ -111,6 +112,7 @@ type NewCourseDraft = {
   id: string;
   title: string;
   subtitle: string;
+  videoUrl: string;
   domain: DomainType;
   tier: TierType;
 };
@@ -364,6 +366,7 @@ const ContentManagement = () => {
     id: "",
     title: "",
     subtitle: "",
+    videoUrl: "",
     domain: "compilers",
     tier: "base",
   });
@@ -481,7 +484,7 @@ const ContentManagement = () => {
       }
 
       setCourseSuccess(`Curso "${created.title}" creado.`);
-      setNewCourse({ id: "", title: "", subtitle: "", domain: "compilers", tier: "base" });
+      setNewCourse({ id: "", title: "", subtitle: "", videoUrl: "", domain: "compilers", tier: "base" });
       setTab("courses");
     } finally {
       setSavingCourse(false);
@@ -814,6 +817,16 @@ const ContentManagement = () => {
                   onChange={(event) => setNewCourse({ ...newCourse, subtitle: event.target.value })}
                 />
               </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="create-video">Video de introducción (YouTube/Link)</Label>
+                <Input
+                  id="create-video"
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  value={newCourse.videoUrl}
+                  onChange={(event) => setNewCourse({ ...newCourse, videoUrl: event.target.value })}
+                />
+              </div>
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Dominio</label>
@@ -915,6 +928,16 @@ const ContentManagement = () => {
                     className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
                     value={editingCourse.subtitle}
                     onChange={(event) => setEditingCourse({ ...editingCourse, subtitle: event.target.value })}
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="edit-video">Video de introducción (YouTube/Link)</Label>
+                  <Input
+                    id="edit-video"
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    value={editingCourse.videoUrl || ""}
+                    onChange={(event) => setEditingCourse({ ...editingCourse, videoUrl: event.target.value })}
                   />
                 </div>
                 <div>

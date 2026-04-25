@@ -999,7 +999,7 @@ const AdminDashboard = () => {
 
             <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
               <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-bold text-foreground">
-                <GitPullRequest className="h-5 w-5 text-primary" /> Solicitudes LMS monitor a admin
+                <GitPullRequest className="h-5 w-5 text-primary" /> Solicitudes LMS
               </h2>
               {proposalError ? <p className="mb-3 text-sm text-destructive">{proposalError}</p> : null}
 
