@@ -92,7 +92,7 @@ const Courses = () => {
 
         if (progressRes.ok) {
           const payload = await progressRes.json();
-          const mapped = (payload || []).reduce<Record<string, CourseProgressMeta>>((acc, item: any) => {
+          const mapped = (payload || []).reduce<Record<string, CourseProgressMeta>>((acc, item: { courseId: string; completed?: boolean; classIndex?: number; updatedAt: string }) => {
             acc[item.courseId] = {
               percent: Math.round(((item.completed ? 1 : (item.classIndex || 0) / 1) * 100)),
               completed: item.completed || false,

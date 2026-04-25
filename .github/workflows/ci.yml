@@ -59,4 +59,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Verify Docker Compose Config
-        run: docker compose config
+        run: docker compose -f infra/docker-compose.yml config

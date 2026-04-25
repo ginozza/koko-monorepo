@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
-	"os"
 	"sort"
 	"strconv"
 	"strings"
