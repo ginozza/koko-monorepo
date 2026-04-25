@@ -17,7 +17,7 @@ const learnerNavItems = [
   { to: "/courses", label: "Rutas", icon: Layers3 },
   { to: "/community", label: "Comunidad", icon: Terminal },
   { to: "/rankings", label: "Rankings", icon: Trophy },
-  { to: "/shop", label: "Tienda XP", icon: ShoppingBag },
+  { to: "/shop", label: "Tienda", icon: ShoppingBag },
   { to: "/live/monitorias", label: "Monitorias", icon: Video },
 ] as const;
 

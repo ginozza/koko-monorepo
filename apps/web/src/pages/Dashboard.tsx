@@ -627,7 +627,7 @@ const Dashboard = () => {
                   <Link to="/courses" className="gap-2">Retomar ruta <ArrowRight className="h-4 w-4" /></Link>
                 </Button>
                 <Button asChild variant="secondary">
-                  <Link to="/shop">Abrir tienda XP</Link>
+                  <Link to="/shop">Abrir tienda</Link>
                 </Button>
               </div>
             </aside>

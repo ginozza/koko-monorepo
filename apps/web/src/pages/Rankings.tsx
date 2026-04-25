@@ -105,7 +105,7 @@ const Rankings = () => {
             <div className="mt-6 flex flex-wrap gap-3">
               <Button asChild>
                 <Link to="/shop" className="gap-2">
-                  Ir a tienda XP <ArrowRight className="h-4 w-4" />
+                  Ir a tienda <ArrowRight className="h-4 w-4" />
                 </Link>
               </Button>
               <Button asChild variant="secondary">

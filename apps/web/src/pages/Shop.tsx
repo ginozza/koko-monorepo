@@ -199,7 +199,7 @@ const Shop = () => {
         <section className="bn-hero-block mb-8 grid gap-7 lg:grid-cols-[1.4fr_1fr]">
           <div>
             <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-              <ShoppingBag className="h-3.5 w-3.5" /> Tienda XP
+              <ShoppingBag className="h-3.5 w-3.5" /> Tienda
             </p>
             <h1 className="text-3xl font-bold leading-tight md:text-5xl">Desbloquea estilo para tu perfil</h1>
             <p className="mt-3 max-w-xl text-sm text-muted-foreground md:text-base">

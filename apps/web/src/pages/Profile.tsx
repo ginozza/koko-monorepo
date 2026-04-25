@@ -726,7 +726,7 @@ const Profile = () => {
                         : <span className="text-xs text-muted-foreground">Sin badges desbloqueadas aún.</span>}
                     </div>
                     <Button asChild size="sm" variant="secondary" className="mt-3">
-                      <Link to="/shop">Abrir tienda XP</Link>
+                      <Link to="/shop">Abrir tienda</Link>
                     </Button>
                   </div>
                 </article>
