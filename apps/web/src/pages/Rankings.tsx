@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Crown, Flame, Sparkles, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import { getCosmeticVisual } from "@/lib/cosmetics";
@@ -135,7 +136,7 @@ const Rankings = () => {
         </section>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Cargando ranking...</p>
+          <RankingsSkeleton />
         ) : (
           <>
             <section className="mb-8 grid gap-4 md:grid-cols-3">
@@ -208,6 +209,53 @@ const Rankings = () => {
         )}
       </main>
     </div>
+  );
+};
+
+const RankingsSkeleton = () => {
+  return (
+    <>
+      <section className="mb-8 grid gap-4 md:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <article key={index} className="rounded-2xl border border-border/35 bg-background/35 p-5">
+            <Skeleton className="mb-4 h-4 w-24 rounded-full" />
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-12 w-12 rounded-full" />
+              <div className="space-y-2">
+                <Skeleton className="h-5 w-40 rounded-md" />
+                <Skeleton className="h-4 w-28 rounded-md" />
+              </div>
+            </div>
+            <div className="mt-4 flex items-center justify-between">
+              <Skeleton className="h-4 w-20 rounded-md" />
+              <Skeleton className="h-4 w-16 rounded-md" />
+            </div>
+          </article>
+        ))}
+      </section>
+
+      <section className="space-y-3">
+        {Array.from({ length: 5 }).map((_, index) => (
+          <article key={index} className="grid gap-3 rounded-2xl border border-border/25 bg-background/35 p-4 md:grid-cols-[auto_1fr_auto] md:items-center">
+            <Skeleton className="h-6 w-10 rounded-md" />
+            <div className="space-y-2">
+              <div className="flex items-center gap-3">
+                <Skeleton className="h-9 w-9 rounded-full" />
+                <div className="space-y-2">
+                  <Skeleton className="h-4 w-36 rounded-md" />
+                  <Skeleton className="h-3 w-24 rounded-md" />
+                </div>
+              </div>
+              <Skeleton className="h-1.5 w-full rounded-full" />
+            </div>
+            <div className="space-y-2 text-right">
+              <Skeleton className="ml-auto h-4 w-16 rounded-md" />
+              <Skeleton className="ml-auto h-3 w-20 rounded-md" />
+            </div>
+          </article>
+        ))}
+      </section>
+    </>
   );
 };
 

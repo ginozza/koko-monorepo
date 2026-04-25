@@ -13,7 +13,7 @@ const LandingHeader = () => {
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" size="sm" className="text-foreground hover:text-terracotta">
+          <Button asChild variant="outline" size="sm" className="border-cream-border bg-ivory text-foreground hover:bg-[#f0eee4] hover:text-terracotta transition-all hover:-translate-y-0.5 active:translate-y-0 ring-shadow">
             <Link to="/login">Iniciar sesión</Link>
           </Button>
           <Button asChild size="sm" className="bg-terracotta text-white hover:bg-terracotta-hover shadow-md transition-shadow">

@@ -5,7 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Binary, BookOpen, BrainCircuit, Loader2, MonitorCog } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Binary, BookOpen, BrainCircuit, MonitorCog } from "lucide-react";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 
 type SessionUser = {
@@ -200,11 +201,7 @@ const Courses = () => {
   };
 
   if (loading) {
-    return (
-      <div className="bn-page flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <CoursesSkeleton />;
   }
 
   return (
@@ -280,6 +277,44 @@ const Courses = () => {
             })}
           </Accordion>
         </section>
+      </main>
+    </div>
+  );
+};
+
+const CoursesSkeleton = () => {
+  return (
+    <div className="bn-page">
+      <PlatformHeader user={null} />
+      <main className="bn-container py-8 md:py-10">
+        <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
+          <Skeleton className="h-4 w-36 rounded-md" />
+          <Skeleton className="mt-3 h-8 w-64 rounded-md" />
+          <Skeleton className="mt-3 h-4 w-full max-w-2xl rounded-md" />
+        </div>
+
+        <div className="rounded-2xl border border-border/30 bg-background/30 px-5 py-4">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="mb-4 rounded-2xl border border-border/25 bg-background/40 p-4 last:mb-0">
+              <div className="flex items-center justify-between gap-4">
+                <div className="space-y-2">
+                  <Skeleton className="h-5 w-52 rounded-md" />
+                  <Skeleton className="h-4 w-72 rounded-md" />
+                </div>
+                <Skeleton className="h-8 w-20 rounded-full" />
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {Array.from({ length: 3 }).map((__, cardIndex) => (
+                  <div key={cardIndex} className="rounded-xl border border-border/25 bg-background/40 p-3">
+                    <Skeleton className="mb-2 h-4 w-28 rounded-md" />
+                    <Skeleton className="mb-2 h-4 w-5/6 rounded-md" />
+                    <Skeleton className="h-2 w-full rounded-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
       </main>
     </div>
   );

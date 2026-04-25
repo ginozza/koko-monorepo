@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Eye, EyeOff, Ghost } from "lucide-react";
+import { Eye, EyeOff, Ghost, Loader2 } from "lucide-react";
 import { clearBillingState, setBillingRequired } from "@/lib/billing";
 import { STRONG_PASSWORD_HINT, validateStrongPassword } from "@/lib/password";
 
@@ -264,7 +265,12 @@ const Register = () => {
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
             <Button type="submit" className="h-11 w-full" disabled={loading || googleLoading}>
-              {loading ? "Creando..." : "Crear cuenta"}
+              {loading ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Creando...
+                </span>
+              ) : "Crear cuenta"}
             </Button>
           </form>
 
@@ -279,12 +285,7 @@ const Register = () => {
               <div className="flex justify-center">
                 <div ref={googleButtonRef} className="min-h-11" />
               </div>
-              {googleLoading ? (
-                <p className="text-center text-xs text-muted-foreground">Conectando con Google...</p>
-              ) : null}
-              {!googleReady ? (
-                <p className="text-center text-xs text-muted-foreground">Cargando Google OAuth...</p>
-              ) : null}
+              {googleLoading || !googleReady ? <Skeleton className="mx-auto h-3 w-44 rounded-full" /> : null}
             </div>
           ) : (
             <p className="text-center text-xs text-muted-foreground">

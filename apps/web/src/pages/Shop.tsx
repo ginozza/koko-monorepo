@@ -8,6 +8,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import { CosmeticKind, getCosmeticLabel, getCosmeticVisual } from "@/lib/cosmetics";
@@ -226,7 +227,7 @@ const Shop = () => {
         </section>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Cargando tienda...</p>
+          <ShopSkeleton />
         ) : (
           <>
             <section className="mb-8 grid gap-4 lg:grid-cols-[1.25fr_2fr]">
@@ -350,6 +351,65 @@ const Shop = () => {
         )}
       </main>
     </div>
+  );
+};
+
+const ShopSkeleton = () => {
+  return (
+    <>
+      <section className="mb-8 grid gap-4 lg:grid-cols-[1.25fr_2fr]">
+        <div className="rounded-2xl border border-border/35 bg-background/45 p-5">
+          <Skeleton className="mb-3 h-4 w-28 rounded-md" />
+          <Skeleton className="mb-3 h-9 w-80 max-w-full rounded-md" />
+          <Skeleton className="h-4 w-full rounded-md" />
+          <Skeleton className="mt-2 h-4 w-5/6 rounded-md" />
+          <div className="mt-6 flex gap-3">
+            <Skeleton className="h-10 w-28 rounded-md" />
+            <Skeleton className="h-10 w-28 rounded-md" />
+          </div>
+        </div>
+        <div className="rounded-2xl border border-border/35 bg-background/45 p-5">
+          <Skeleton className="h-4 w-32 rounded-md" />
+          <Skeleton className="mt-2 h-10 w-24 rounded-md" />
+          <Skeleton className="mt-3 h-4 w-64 max-w-full rounded-md" />
+          <Skeleton className="mt-5 h-4 w-40 rounded-md" />
+        </div>
+      </section>
+
+      <section className="mb-8 grid gap-4 lg:grid-cols-[1.25fr_2fr]">
+        <div className="rounded-2xl border border-border/35 bg-background/35 p-5">
+          <Skeleton className="mb-4 h-4 w-28 rounded-md" />
+          <div className="flex items-center gap-3">
+            <Skeleton className="h-16 w-16 rounded-2xl" />
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-32 rounded-md" />
+              <Skeleton className="h-4 w-40 rounded-md" />
+              <Skeleton className="h-4 w-24 rounded-md" />
+            </div>
+          </div>
+        </div>
+        <div className="rounded-2xl border border-border/35 bg-background/35 p-5">
+          <Skeleton className="mb-4 h-4 w-28 rounded-md" />
+          <div className="grid gap-3 md:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <Skeleton key={index} className="h-10 rounded-lg" />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <article key={index} className="rounded-2xl border border-border/35 bg-background/35 p-5">
+            <Skeleton className="mb-3 h-4 w-24 rounded-full" />
+            <Skeleton className="mb-3 h-6 w-5/6 rounded-md" />
+            <Skeleton className="mb-2 h-4 w-full rounded-md" />
+            <Skeleton className="mb-2 h-4 w-11/12 rounded-md" />
+            <Skeleton className="h-10 w-full rounded-md" />
+          </article>
+        ))}
+      </section>
+    </>
   );
 };
 

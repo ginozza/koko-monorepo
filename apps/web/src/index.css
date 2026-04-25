@@ -14,8 +14,8 @@
     --near-black: 60 3% 8%; /* #141413 */
     --warm-gray: 30 4% 35%; /* For secondary text */
     
-    --terracotta: 15 57% 52%; /* #c96442 */
-    --terracotta-hover: 15 65% 45%;
+    --terracotta: 274 57% 52%; /* #8f43cb */
+    --terracotta-hover: 274 65% 45%;
 
     /* Standard mappings */
     --background: var(--parchment);

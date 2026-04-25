@@ -8,12 +8,14 @@ import {
   Edit,
   GraduationCap,
   Hourglass,
+  Loader2,
   Plus,
   Save,
   Trash2,
   Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import MonitorHeader from "@/components/layout/MonitorHeader";
 
 const API_URL = "/api";
@@ -666,7 +668,7 @@ const ContentManagement = () => {
       <div className="bn-page">
         <MonitorHeader user={user} />
         <main className="bn-container py-8">
-          <p className="text-sm text-muted-foreground">Validando acceso...</p>
+          <ContentManagementSkeleton />
         </main>
       </div>
     );
@@ -734,7 +736,7 @@ const ContentManagement = () => {
         {tab === "courses" ? (
           <section>
             {coursesLoading ? (
-              <p className="text-sm text-muted-foreground">Cargando cursos...</p>
+              <ContentManagementListSkeleton />
             ) : (
               <div className="grid gap-4">
                 {courses.map((course) => (
@@ -847,7 +849,17 @@ const ContentManagement = () => {
               </div>
               <div className="flex gap-2 pt-2">
                 <Button disabled={savingCourse} onClick={() => void handleCreateCourse()} className="gap-2">
-                  <Plus className="h-4 w-4" /> {savingCourse ? "Creando..." : "Crear curso"}
+                  {savingCourse ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Creando...
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4" />
+                      Crear curso
+                    </>
+                  )}
                 </Button>
                 <Button variant="outline" onClick={() => setTab("courses")}>Cancelar</Button>
               </div>
@@ -873,7 +885,17 @@ const ContentManagement = () => {
                     <ArrowLeft className="mr-1.5 h-4 w-4" /> Volver
                   </Button>
                   <Button onClick={() => void saveEditedCourse()} disabled={savingEdit} className="gap-2">
-                    <Save className="h-4 w-4" /> {savingEdit ? "Guardando..." : "Guardar"}
+                    {savingEdit ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Guardando...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-4 w-4" />
+                        Guardar
+                      </>
+                    )}
                   </Button>
                 </div>
               </div>
@@ -1576,6 +1598,41 @@ const ContentManagement = () => {
           </section>
         ) : null}
       </main>
+    </div>
+  );
+};
+
+const ContentManagementSkeleton = () => {
+  return (
+    <div className="space-y-4">
+      <Skeleton className="h-10 w-44 rounded-md" />
+      <Skeleton className="h-4 w-80 max-w-full rounded-md" />
+      <div className="rounded-2xl border border-border/30 bg-background/35 p-5">
+        <Skeleton className="h-10 w-72 rounded-md" />
+      </div>
+    </div>
+  );
+};
+
+const ContentManagementListSkeleton = () => {
+  return (
+    <div className="grid gap-4">
+      {Array.from({ length: 4 }).map((_, index) => (
+        <article key={index} className="rounded-2xl border border-border/30 bg-background/35 p-5">
+          <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-5 w-52 rounded-md" />
+              <Skeleton className="h-4 w-72 rounded-md" />
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+                <Skeleton className="h-5 w-16 rounded-full" />
+              </div>
+            </div>
+            <Skeleton className="h-9 w-28 rounded-md" />
+          </div>
+        </article>
+      ))}
     </div>
   );
 };

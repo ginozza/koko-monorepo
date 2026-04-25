@@ -6,7 +6,7 @@ import { setBillingRequired, setSelectedBillingPlan } from "@/lib/billing";
 const plans = [
   {
     name: "Plan Base",
-    price: "39,000",
+    price: "39.000",
     description: "Todo lo esencial para aprender a tu ritmo.",
     features: [
       "Teoría completa",
@@ -20,7 +20,8 @@ const plans = [
   },
   {
     name: "Plan Guiado",
-    price: "89,000",
+    price: "99.000",
+    previousPrice: "129.000",
     description: "Aprendizaje acompañado con instructores y mentorías.",
     features: [
       "Todo del Plan Base",
@@ -75,6 +76,9 @@ const PricingSection = () => {
               <p className="mb-4 text-sm text-warm-gray">{plan.description}</p>
               <div className="mb-6">
                 <span className="text-3xl font-extrabold text-foreground">${plan.price}</span>
+                {"previousPrice" in plan && plan.previousPrice ? (
+                  <span className="ml-2 text-lg font-semibold text-warm-gray/70 line-through">${plan.previousPrice}</span>
+                ) : null}
                 <span className="text-sm text-warm-gray"> COP/mes</span>
               </div>
               <ul className="mb-8 space-y-2.5">

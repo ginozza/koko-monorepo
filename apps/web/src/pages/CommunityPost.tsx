@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -331,7 +332,7 @@ const CommunityPostPage = () => {
         </div>
 
         {loadingSession || loadingPost ? (
-          <p className="text-sm text-muted-foreground">Cargando publicación...</p>
+          <CommunityPostSkeleton />
         ) : postError ? (
           <p className="text-sm text-destructive">{postError}</p>
         ) : post ? (
@@ -499,6 +500,39 @@ const CommunityPostPage = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+};
+
+const CommunityPostSkeleton = () => {
+  return (
+    <div className="space-y-4">
+      <Card className="border-border/60 bg-card/40">
+        <CardHeader>
+          <Skeleton className="mb-2 h-4 w-28 rounded-full" />
+          <Skeleton className="mb-2 h-8 w-4/5 rounded-md" />
+          <Skeleton className="h-4 w-1/2 rounded-md" />
+        </CardHeader>
+        <CardContent>
+          <Skeleton className="h-4 w-full rounded-md" />
+          <Skeleton className="mt-2 h-4 w-11/12 rounded-md" />
+        </CardContent>
+      </Card>
+
+      <Card className="border-border/60 bg-card/40">
+        <CardHeader>
+          <Skeleton className="h-5 w-28 rounded-md" />
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="rounded border border-border/60 bg-background/60 p-3">
+              <Skeleton className="mb-2 h-4 w-32 rounded-md" />
+              <Skeleton className="mb-2 h-4 w-full rounded-md" />
+              <Skeleton className="h-4 w-2/3 rounded-md" />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
     </div>
   );
 };

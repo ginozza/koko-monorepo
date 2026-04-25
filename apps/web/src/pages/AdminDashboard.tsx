@@ -7,12 +7,14 @@ import {
   FileClock,
   GitPullRequest,
   HandCoins,
+  Loader2,
   ShieldAlert,
   SlidersHorizontal,
   Users,
 } from "lucide-react";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -890,7 +892,7 @@ const AdminDashboard = () => {
         </section>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Cargando panel admin...</p>
+          <AdminDashboardSkeleton />
         ) : (
           <section className="grid gap-5 lg:grid-cols-12">
             <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
@@ -955,7 +957,12 @@ const AdminDashboard = () => {
                                 onClick={() => void onReviewTicket(ticket.ticketId, "resolve")}
                                 disabled={ticketActionByID[ticket.ticketId]}
                               >
-                                Resolver
+                                {ticketActionByID[ticket.ticketId] ? (
+                                  <span className="inline-flex items-center gap-2">
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    Procesando...
+                                  </span>
+                                ) : "Resolver"}
                               </Button>
                               <Button
                                 type="button"
@@ -964,7 +971,12 @@ const AdminDashboard = () => {
                                 onClick={() => void onReviewTicket(ticket.ticketId, "dismiss")}
                                 disabled={ticketActionByID[ticket.ticketId]}
                               >
-                                Descartar
+                                {ticketActionByID[ticket.ticketId] ? (
+                                  <span className="inline-flex items-center gap-2">
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                    Procesando...
+                                  </span>
+                                ) : "Descartar"}
                               </Button>
                             </div>
                           </td>
@@ -1175,7 +1187,12 @@ const AdminDashboard = () => {
                       onClick={() => void onPublishTargetVersion()}
                       disabled={catalogActionLoading || !selectedTargetVersion}
                     >
-                      {catalogActionLoading ? "Procesando..." : `Publicar v${selectedTargetVersion || ""}`}
+                      {catalogActionLoading ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Procesando...
+                        </span>
+                      ) : `Publicar v${selectedTargetVersion || ""}`}
                     </Button>
                     <Button
                       type="button"
@@ -1184,7 +1201,12 @@ const AdminDashboard = () => {
                       onClick={() => void onRollbackBaseVersion()}
                       disabled={catalogActionLoading || !selectedBaseVersion}
                     >
-                      {catalogActionLoading ? "Procesando..." : `Rollback a v${selectedBaseVersion || ""}`}
+                      {catalogActionLoading ? (
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Procesando...
+                        </span>
+                      ) : `Rollback a v${selectedBaseVersion || ""}`}
                     </Button>
                   </div>
                 </div>
@@ -1221,7 +1243,12 @@ const AdminDashboard = () => {
                 </div>
                 <div className="flex items-end">
                   <Button type="button" onClick={() => void loadCatalogComparison()} disabled={catalogDiffLoading || !selectedBaseVersion || !selectedTargetVersion}>
-                    {catalogDiffLoading ? "Comparando..." : "Comparar versiones"}
+                    {catalogDiffLoading ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Comparando...
+                      </span>
+                    ) : "Comparar versiones"}
                   </Button>
                 </div>
               </div>
@@ -1677,6 +1704,37 @@ const AdminDashboard = () => {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+};
+
+const AdminDashboardSkeleton = () => {
+  return (
+    <section className="grid gap-5 lg:grid-cols-12">
+      <div className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
+        <Skeleton className="h-4 w-20 rounded-md" />
+        <Skeleton className="mt-2 h-8 w-16 rounded-md" />
+      </div>
+      <div className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
+        <Skeleton className="h-4 w-20 rounded-md" />
+        <Skeleton className="mt-2 h-8 w-16 rounded-md" />
+      </div>
+      <div className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
+        <Skeleton className="h-4 w-28 rounded-md" />
+        <Skeleton className="mt-2 h-8 w-16 rounded-md" />
+      </div>
+      <div className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
+        <Skeleton className="h-4 w-28 rounded-md" />
+        <Skeleton className="mt-2 h-8 w-16 rounded-md" />
+      </div>
+      <div className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+        <Skeleton className="mb-4 h-6 w-56 rounded-md" />
+        <div className="space-y-2">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <Skeleton key={index} className="h-12 w-full rounded-lg" />
+          ))}
+        </div>
+      </div>
+    </section>
   );
 };
 

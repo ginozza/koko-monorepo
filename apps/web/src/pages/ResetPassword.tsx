@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Ghost } from "lucide-react";
+import { Ghost, Loader2 } from "lucide-react";
 import { STRONG_PASSWORD_HINT, validateStrongPassword } from "@/lib/password";
 
 const API_URL = "/api";
@@ -117,7 +117,12 @@ const ResetPassword = () => {
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
             <Button type="submit" className="h-11 w-full" disabled={loading}>
-              {loading ? "Actualizando..." : "Actualizar contraseña"}
+              {loading ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Actualizando...
+                </span>
+              ) : "Actualizar contraseña"}
             </Button>
           </form>
 

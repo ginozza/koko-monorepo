@@ -5,6 +5,8 @@ import ProfileButton from "@/components/profile/ProfileButton";
 import { cn } from "@/lib/utils";
 
 type HeaderUser = {
+  id?: string;
+  name?: string;
   username?: string;
   role?: string;
   avatarPreset?: number;

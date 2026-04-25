@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Flame, GraduationCap, Sparkles, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CosmeticKind, getCosmeticLabel, getCosmeticVisual } from "@/lib/cosmetics";
@@ -111,7 +112,7 @@ const PublicProfilePage = () => {
         </Button>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Cargando perfil...</p>
+          <PublicProfileSkeleton />
         ) : error ? (
           <p className="text-sm text-destructive">{error}</p>
         ) : profile ? (
@@ -211,6 +212,38 @@ const PublicProfilePage = () => {
         ) : null}
       </main>
     </div>
+  );
+};
+
+const PublicProfileSkeleton = () => {
+  return (
+    <section className="grid gap-5 lg:grid-cols-[1.1fr_1fr]">
+      <article className="bn-hero-block">
+        <div className="flex flex-wrap items-start gap-4">
+          <Skeleton className="h-20 w-20 rounded-2xl" />
+          <div className="flex-1 space-y-3">
+            <Skeleton className="h-8 w-64 rounded-md" />
+            <Skeleton className="h-4 w-40 rounded-md" />
+            <Skeleton className="h-4 w-52 rounded-md" />
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <Skeleton className="h-6 w-16 rounded-full" />
+              <Skeleton className="h-6 w-16 rounded-full" />
+            </div>
+          </div>
+        </div>
+        <Skeleton className="mt-5 h-4 w-full rounded-md" />
+        <Skeleton className="mt-2 h-4 w-11/12 rounded-md" />
+      </article>
+
+      <article className="rounded-2xl border border-border/30 bg-background/35 p-5">
+        <Skeleton className="mb-4 h-6 w-56 rounded-md" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <Skeleton key={index} className="h-20 rounded-xl" />
+          ))}
+        </div>
+      </article>
+    </section>
   );
 };
 

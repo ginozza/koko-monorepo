@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { setBillingRequired, setSelectedBillingPlan, getSelectedBillingPlan, clearBillingState } from "@/lib/billing";
 import { Terminal } from "lucide-react";
 
-const planPrices: Record<string, string> = {
-  base: "39,000",
-  guided: "89,000",
+const planPrices: Record<string, { current: string; previous?: string }> = {
+  base: { current: "39.000" },
+  guided: { current: "99.000", previous: "129.000" },
 };
 
 interface UserProfile {
@@ -79,11 +80,7 @@ const Billing = () => {
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center">
-        <div className="text-muted-foreground">Cargando...</div>
-      </div>
-    );
+    return <BillingSkeleton />;
   }
 
   return (
@@ -124,6 +121,7 @@ const Billing = () => {
             {["base", "guided"].map((plan) => {
               const active = selectedPlan === plan;
               const title = plan === "base" ? "Plan Base" : "Plan Guiado";
+              const pricing = planPrices[plan];
               return (
                 <button
                   key={plan}
@@ -137,7 +135,13 @@ const Billing = () => {
                   }`}
                 >
                   <p className="text-sm font-semibold text-foreground">{title}</p>
-                  <p className="mt-1 text-lg font-bold text-primary">${planPrices[plan]} COP/mes</p>
+                  <p className="mt-1 flex items-baseline gap-2 text-lg font-bold text-primary">
+                    <span>${pricing.current}</span>
+                    {pricing.previous ? (
+                      <span className="text-sm font-semibold text-muted-foreground/70 line-through">${pricing.previous}</span>
+                    ) : null}
+                    <span className="text-sm font-medium text-muted-foreground">COP/mes</span>
+                  </p>
                 </button>
               );
             })}
@@ -157,6 +161,43 @@ const Billing = () => {
               Cancelar
             </Button>
           </div>
+        </div>
+      </main>
+    </div>
+  );
+};
+
+const BillingSkeleton = () => {
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
+        <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-8 w-8 rounded-lg" />
+            <Skeleton className="h-5 w-20 rounded-md" />
+          </div>
+        </div>
+      </header>
+
+      <main className="container mx-auto flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12 md:px-8">
+        <div className="w-full max-w-2xl rounded-xl border border-border/60 bg-card/40 p-6 shadow-xl shadow-primary/5">
+          <Skeleton className="h-8 w-56 rounded-md" />
+          <Skeleton className="mt-2 h-4 w-80 max-w-full rounded-md" />
+          <div className="mt-6 grid gap-4 md:grid-cols-2">
+            {Array.from({ length: 2 }).map((_, index) => (
+              <div key={index} className="rounded-lg border border-border/50 bg-background/50 p-4">
+                <Skeleton className="h-4 w-24 rounded-md" />
+                <Skeleton className="mt-2 h-5 w-32 rounded-md" />
+                <Skeleton className="mt-4 h-4 w-full rounded-md" />
+                <Skeleton className="mt-2 h-4 w-5/6 rounded-md" />
+              </div>
+            ))}
+          </div>
+          <div className="mt-6 flex gap-3">
+            <Skeleton className="h-11 flex-1 rounded-md" />
+            <Skeleton className="h-11 flex-1 rounded-md" />
+          </div>
+          <Skeleton className="mt-6 h-11 w-full rounded-md" />
         </div>
       </main>
     </div>

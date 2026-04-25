@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Crown, Loader2 } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { BookOpen, Crown } from "lucide-react";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 
 type SessionUser = {
@@ -145,11 +146,7 @@ const CourseInfo = () => {
   }
 
   if (loading) {
-    return (
-      <div className="bn-page flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-      </div>
-    );
+    return <CourseInfoSkeleton />;
   }
   return (
     <div className="bn-page">
@@ -181,8 +178,10 @@ const CourseInfo = () => {
               </div>
             ) : null}
             {loadingModules ? (
-              <div className="flex justify-center py-4">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              <div className="space-y-2 py-2">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <Skeleton key={index} className="h-4 w-full rounded-md" />
+                ))}
               </div>
             ) : modules.length > 0 ? (
               <div className="space-y-2">
@@ -199,6 +198,43 @@ const CourseInfo = () => {
             <div className="flex items-center gap-2">
               <Button asChild variant="outline"><Link to="/courses">Volver</Link></Button>
               <Button asChild><Link to={`/courses/${courseID}/workspace`}>Entrar al curso</Link></Button>
+            </div>
+          </CardFooter>
+        </Card>
+      </main>
+    </div>
+  );
+};
+
+const CourseInfoSkeleton = () => {
+  return (
+    <div className="bn-page">
+      <PlatformHeader user={null} />
+      <main className="bn-container py-8 md:py-10">
+        <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
+          <Skeleton className="h-4 w-32 rounded-md" />
+          <Skeleton className="mt-3 h-8 w-80 max-w-full rounded-md" />
+          <Skeleton className="mt-3 h-4 w-3/4 rounded-md" />
+        </div>
+
+        <Card className="border-border/60 bg-card/30">
+          <CardHeader className="space-y-4 pb-4">
+            <Skeleton className="h-6 w-24 rounded-full" />
+            <Skeleton className="h-4 w-40 rounded-md" />
+          </CardHeader>
+          <CardContent className="space-y-4 pt-0">
+            <Skeleton className="h-4 w-28 rounded-md" />
+            <div className="space-y-2">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <Skeleton key={index} className="h-4 w-full rounded-md" />
+              ))}
+            </div>
+          </CardContent>
+          <CardFooter className="flex flex-wrap items-center justify-between gap-2">
+            <Skeleton className="h-9 w-20 rounded-md" />
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-9 w-20 rounded-md" />
+              <Skeleton className="h-9 w-28 rounded-md" />
             </div>
           </CardFooter>
         </Card>

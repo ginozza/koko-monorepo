@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Eye, EyeOff, Terminal } from "lucide-react";
+import { Eye, EyeOff, Loader2, Terminal } from "lucide-react";
 import { clearBillingState } from "@/lib/billing";
 
 type LoginPayload = {
@@ -172,7 +172,12 @@ const MonitorLogin = () => {
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
             <Button type="submit" className="h-11 w-full" disabled={loading}>
-              {loading ? "Validando..." : "Entrar"}
+              {loading ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Validando...
+                </span>
+              ) : "Entrar"}
             </Button>
           </form>
         </div>

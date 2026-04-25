@@ -12,6 +12,7 @@ import {
   Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import MonitorHeader from "@/components/layout/MonitorHeader";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import RetroAvatar from "@/components/profile/RetroAvatar";
@@ -632,7 +633,25 @@ const Dashboard = () => {
         )}
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Cargando panel...</p>
+          <div className="grid gap-5 lg:grid-cols-12">
+            <div className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-4">
+              <Skeleton className="mb-3 h-6 w-44 rounded-md" />
+              <Skeleton className="mb-4 h-4 w-3/5 rounded-md" />
+              <Skeleton className="h-24 w-full rounded-xl" />
+            </div>
+            <div className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-8">
+              <Skeleton className="mb-4 h-6 w-52 rounded-md" />
+              <div className="grid gap-3 md:grid-cols-2">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <div key={index} className="rounded-xl bg-background/50 p-4">
+                    <Skeleton className="mb-3 h-4 w-5/6 rounded-md" />
+                    <Skeleton className="mb-2 h-4 w-2/3 rounded-md" />
+                    <Skeleton className="h-4 w-1/2 rounded-md" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         ) : (
           <section className="grid gap-5 lg:grid-cols-12">
             {isMonitor ? (

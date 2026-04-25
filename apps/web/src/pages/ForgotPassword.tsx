@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Ghost } from "lucide-react";
+import { Ghost, Loader2 } from "lucide-react";
 
 const API_URL = "/api";
 
@@ -83,7 +83,12 @@ const ForgotPassword = () => {
             {message ? <p className="text-sm text-emerald-500">{message}</p> : null}
 
             <Button type="submit" className="h-11 w-full" disabled={loading}>
-              {loading ? "Enviando..." : "Enviar"}
+              {loading ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Enviando...
+                </span>
+              ) : "Enviar"}
             </Button>
           </form>
 

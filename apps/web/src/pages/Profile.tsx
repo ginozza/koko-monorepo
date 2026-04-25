@@ -15,6 +15,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
@@ -109,7 +110,7 @@ const Profile = () => {
   const [emailDraft, setEmailDraft] = useState("");
   const [universityDraft, setUniversityDraft] = useState("");
   const [bioDraft, setBioDraft] = useState("");
-  const [linksDraft, setLinksDraft] = useState<string[]>(["", "", ""]);
+  const [linksDraft, setLinksDraft] = useState<string[]>([""]);
   const [avatarPresetDraft, setAvatarPresetDraft] = useState(0);
 
   useEffect(() => {
@@ -133,7 +134,8 @@ const Profile = () => {
         setEmailDraft(session.email || "");
         setUniversityDraft(session.university || "");
         setBioDraft(session.bio || "");
-        setLinksDraft([(session.links || [])[0] || "", (session.links || [])[1] || "", (session.links || [])[2] || ""]);
+        const initialLinks = (session.links || []).filter((item) => item.trim().length > 0);
+        setLinksDraft(initialLinks.length > 0 ? initialLinks : [""]);
         setAvatarPresetDraft(session.avatarPreset || 0);
 
         const [progressResponse, courseResponse, shopResponse] = await Promise.all([
@@ -234,6 +236,20 @@ const Profile = () => {
     setLinksDraft((current) => current.map((item, idx) => (idx === index ? value : item)));
   };
 
+  const onAddLink = () => {
+    setLinksDraft((current) => [...current, ""]);
+  };
+
+  const onRemoveLink = (index: number) => {
+    setLinksDraft((current) => {
+      if (current.length <= 1) {
+        return [""];
+      }
+      const next = current.filter((_, idx) => idx !== index);
+      return next.length > 0 ? next : [""];
+    });
+  };
+
   const onSave = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -318,7 +334,7 @@ const Profile = () => {
       setEmailDraft(payload.email || normalizedEmail);
       setUniversityDraft(payload.university || "");
       setBioDraft(payload.bio || "");
-      setLinksDraft([(payload.links || [])[0] || "", (payload.links || [])[1] || "", (payload.links || [])[2] || ""]);
+      setLinksDraft(preparedLinks.length > 0 ? preparedLinks : [""]);
       setAvatarPresetDraft(payload.avatarPreset || 0);
 
       toast({
@@ -492,7 +508,7 @@ const Profile = () => {
         </section>
 
         {loading ? (
-          <p className="text-sm text-muted-foreground">Cargando perfil...</p>
+          <ProfileSkeleton />
         ) : (
           <section className="grid gap-5 lg:grid-cols-12">
             <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-7">
@@ -629,14 +645,24 @@ const Profile = () => {
                   <Label>Links</Label>
                   <div className="grid gap-2">
                     {linksDraft.map((item, idx) => (
-                      <Input
-                        key={`link-${idx}`}
-                        value={item}
-                        onChange={(event) => onChangeLink(idx, event.target.value)}
-                        placeholder={`https://tu-link-${idx + 1}.com`}
-                      />
+                      <div key={`link-${idx}`} className="flex gap-2">
+                        <Input
+                          value={item}
+                          onChange={(event) => onChangeLink(idx, event.target.value)}
+                          placeholder={`https://tu-link-${idx + 1}.com`}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => onRemoveLink(idx)}
+                          disabled={linksDraft.length <= 1}
+                        >
+                          Quitar
+                        </Button>
+                      </div>
                     ))}
                   </div>
+                  <Button type="button" variant="outline" onClick={onAddLink}>Añadir link</Button>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
@@ -752,6 +778,43 @@ const Profile = () => {
         )}
       </main>
     </div>
+  );
+};
+
+const ProfileSkeleton = () => {
+  return (
+    <section className="grid gap-5 lg:grid-cols-12">
+      <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-7">
+        <div className="flex items-start gap-4">
+          <Skeleton className="h-20 w-20 rounded-2xl" />
+          <div className="flex-1 space-y-3">
+            <Skeleton className="h-8 w-64 rounded-md" />
+            <Skeleton className="h-4 w-40 rounded-md" />
+            <Skeleton className="h-4 w-56 rounded-md" />
+            <div className="flex gap-2 pt-1">
+              <Skeleton className="h-6 w-16 rounded-full" />
+              <Skeleton className="h-6 w-16 rounded-full" />
+              <Skeleton className="h-6 w-16 rounded-full" />
+            </div>
+          </div>
+        </div>
+        <Skeleton className="mt-5 h-4 w-full rounded-md" />
+        <Skeleton className="mt-2 h-4 w-11/12 rounded-md" />
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          <Skeleton className="h-20 rounded-xl" />
+          <Skeleton className="h-20 rounded-xl" />
+        </div>
+      </article>
+
+      <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
+        <Skeleton className="mb-4 h-6 w-48 rounded-md" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <Skeleton key={index} className="h-20 rounded-xl" />
+          ))}
+        </div>
+      </article>
+    </section>
   );
 };
 

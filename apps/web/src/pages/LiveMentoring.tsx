@@ -7,6 +7,7 @@ import { ExternalLink, Video, Clock, CalendarDays, Monitor, Link as LinkIcon, Ed
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import MonitorHeader from "@/components/layout/MonitorHeader";
 import PlatformHeader from "@/components/layout/PlatformHeader";
@@ -72,11 +73,7 @@ const LiveMentoring = () => {
   }, [navigate]);
 
   if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-parchment">
-        <p className="font-serif text-warm-gray text-lg">Cargando sesiones de mentoría...</p>
-      </div>
-    );
+    return <LiveMentoringSkeleton />;
   }
 
   const isMonitor = user?.role === "admin" || user?.role === "instructor";
@@ -86,7 +83,7 @@ const LiveMentoring = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-parchment">
-      {isMonitor ? <MonitorHeader /> : <PlatformHeader />}
+      {isMonitor ? <MonitorHeader user={user} /> : <PlatformHeader user={user} />}
       
       <main className="flex-1 container mx-auto p-4 md:p-8 mt-16 max-w-6xl">
         <div className="mb-10 flex items-center justify-between">
@@ -136,6 +133,73 @@ const LiveMentoring = () => {
               ))}
             </div>
           )}
+        </section>
+      </main>
+    </div>
+  );
+};
+
+const LiveMentoringSkeleton = () => {
+  return (
+    <div className="min-h-screen flex flex-col bg-parchment">
+      <header className="sticky top-0 z-40 border-b border-border/40 bg-background/75 backdrop-blur-xl">
+        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-8 w-8 rounded-lg" />
+            <Skeleton className="h-5 w-20 rounded-full" />
+          </div>
+          <div className="hidden items-center gap-1 lg:flex">
+            <Skeleton className="h-8 w-20 rounded-full" />
+            <Skeleton className="h-8 w-24 rounded-full" />
+            <Skeleton className="h-8 w-20 rounded-full" />
+          </div>
+          <Skeleton className="h-9 w-28 rounded-full" />
+        </div>
+      </header>
+
+      <main className="flex-1 container mx-auto p-4 md:p-8 mt-16 max-w-6xl">
+        <div className="mb-10 flex items-center justify-between gap-6">
+          <div className="space-y-4 max-w-2xl">
+            <Skeleton className="h-10 w-80 max-w-full rounded-md" />
+            <Skeleton className="h-5 w-full max-w-2xl rounded-md" />
+            <Skeleton className="h-5 w-5/6 rounded-md" />
+          </div>
+          <Skeleton className="hidden h-11 w-40 rounded-md md:block" />
+        </div>
+
+        <section className="mb-16">
+          <Skeleton className="mb-6 h-8 w-64 rounded-md" />
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="rounded-xl border border-cream-border bg-ivory p-5 shadow-sm ring-shadow">
+                <div className="mb-4 flex items-start justify-between gap-3">
+                  <Skeleton className="h-6 w-24 rounded-full" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                </div>
+                <Skeleton className="mb-3 h-7 w-5/6 rounded-md" />
+                <Skeleton className="mb-5 h-4 w-full rounded-md" />
+                <Skeleton className="mb-2 h-4 w-3/4 rounded-md" />
+                <Skeleton className="mb-2 h-4 w-2/3 rounded-md" />
+                <Skeleton className="mb-5 h-4 w-1/2 rounded-md" />
+                <Skeleton className="h-10 w-full rounded-md" />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <Skeleton className="mb-6 h-8 w-56 rounded-md" />
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="rounded-xl border border-cream-border bg-ivory p-5 shadow-sm ring-shadow">
+                <Skeleton className="mb-3 h-6 w-3/4 rounded-md" />
+                <Skeleton className="mb-4 h-4 w-full rounded-md" />
+                <Skeleton className="mb-2 h-4 w-2/3 rounded-md" />
+                <Skeleton className="mb-2 h-4 w-1/2 rounded-md" />
+                <Skeleton className="h-10 w-full rounded-md" />
+              </div>
+            ))}
+          </div>
         </section>
       </main>
     </div>

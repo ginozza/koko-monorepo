@@ -3,9 +3,10 @@ import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import ActivityRenderer from "@/components/courses/ActivityRenderer";
 import PlatformHeader from "@/components/layout/PlatformHeader";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface GuidedCourse {
   id: string;
@@ -350,12 +351,7 @@ const CourseWorkspace = () => {
       <div className="bn-page">
         <PlatformHeader user={user} />
         <main className="bn-container py-10">
-          <Card className="border-border/60 bg-card/40">
-            <CardContent className="flex items-center justify-center gap-2 pt-6 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Cargando módulos y contenido...
-            </CardContent>
-          </Card>
+          <CourseWorkspaceSkeleton />
         </main>
       </div>
     );
@@ -519,6 +515,43 @@ const CourseWorkspace = () => {
         </div>
       </main>
     </div>
+  );
+};
+
+const CourseWorkspaceSkeleton = () => {
+  return (
+    <>
+      <Card className="mb-4 border-border/60 bg-card/40">
+        <CardHeader>
+          <Skeleton className="h-6 w-56 rounded-md" />
+          <Skeleton className="h-4 w-80 max-w-full rounded-md" />
+        </CardHeader>
+      </Card>
+      <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
+        <Card className="border-border/60 bg-card/40">
+          <CardHeader>
+            <Skeleton className="h-5 w-32 rounded-md" />
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <Skeleton key={index} className="h-10 w-full rounded-md" />
+            ))}
+          </CardContent>
+        </Card>
+        <Card className="border-border/60 bg-card/40">
+          <CardHeader>
+            <Skeleton className="h-6 w-64 rounded-md" />
+            <Skeleton className="h-4 w-44 rounded-md" />
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Skeleton className="h-3 w-full rounded-full" />
+            <Skeleton className="h-4 w-5/6 rounded-md" />
+            <Skeleton className="h-4 w-full rounded-md" />
+            <Skeleton className="h-4 w-11/12 rounded-md" />
+          </CardContent>
+        </Card>
+      </div>
+    </>
   );
 };
 

@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowUpRight, MessageSquareText, Plus, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -397,51 +398,73 @@ const Community = () => {
 
             <div className="grid gap-4 lg:grid-cols-2">
               <div>
-                <p className="mb-2 text-xs uppercase tracking-[0.14em] text-muted-foreground">
-                  {loadingQueue ? "Actualizando cola..." : `${reviewQueue.length} tickets`}
-                </p>
+                <div className="mb-2 text-xs uppercase tracking-[0.14em] text-muted-foreground">
+                  {loadingQueue ? <Skeleton className="h-3 w-28 rounded-full" /> : `${reviewQueue.length} tickets`}
+                </div>
                 <div className="space-y-2">
-                  {reviewQueue.map((ticket) => (
-                    <article key={ticket.ticketId} className="rounded-xl bg-background/50 p-3">
-                      <p className="truncate text-sm font-semibold text-foreground">{ticket.topic}</p>
-                      <p className="text-[11px] text-muted-foreground">{new Date(ticket.createdAt).toLocaleString("es-CO")}</p>
-                      {ticket.source === "community-report" ? (
+                  {loadingQueue ? (
+                    Array.from({ length: 3 }).map((_, index) => (
+                      <article key={`queue-skeleton-${index}`} className="rounded-xl bg-background/50 p-3">
+                        <Skeleton className="mb-2 h-4 w-5/6 rounded-md" />
+                        <Skeleton className="h-3 w-1/2 rounded-md" />
                         <div className="mt-2 flex gap-2">
-                          <Button
-                            type="button"
-                            size="sm"
-                            onClick={() => void onReviewTicket(ticket.ticketId, "resolve")}
-                            disabled={reviewActionByTicket[ticket.ticketId]}
-                          >
-                            {reviewActionByTicket[ticket.ticketId] ? "Procesando..." : "Resolver"}
-                          </Button>
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            onClick={() => void onReviewTicket(ticket.ticketId, "dismiss")}
-                            disabled={reviewActionByTicket[ticket.ticketId]}
-                          >
-                            Descartar
-                          </Button>
+                          <Skeleton className="h-8 w-20 rounded-md" />
+                          <Skeleton className="h-8 w-20 rounded-md" />
                         </div>
-                      ) : null}
-                    </article>
-                  ))}
+                      </article>
+                    ))
+                  ) : (
+                    reviewQueue.map((ticket) => (
+                      <article key={ticket.ticketId} className="rounded-xl bg-background/50 p-3">
+                        <p className="truncate text-sm font-semibold text-foreground">{ticket.topic}</p>
+                        <p className="text-[11px] text-muted-foreground">{new Date(ticket.createdAt).toLocaleString("es-CO")}</p>
+                        {ticket.source === "community-report" ? (
+                          <div className="mt-2 flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() => void onReviewTicket(ticket.ticketId, "resolve")}
+                              disabled={reviewActionByTicket[ticket.ticketId]}
+                            >
+                              {reviewActionByTicket[ticket.ticketId] ? "Procesando..." : "Resolver"}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void onReviewTicket(ticket.ticketId, "dismiss")}
+                              disabled={reviewActionByTicket[ticket.ticketId]}
+                            >
+                              Descartar
+                            </Button>
+                          </div>
+                        ) : null}
+                      </article>
+                    ))
+                  )}
                 </div>
               </div>
 
               <div>
-                <p className="mb-2 text-xs uppercase tracking-[0.14em] text-muted-foreground">
-                  {loadingHistory ? "Actualizando historial..." : `${reportHistory.length} reportes recientes`}
-                </p>
+                <div className="mb-2 text-xs uppercase tracking-[0.14em] text-muted-foreground">
+                  {loadingHistory ? <Skeleton className="h-3 w-36 rounded-full" /> : `${reportHistory.length} reportes recientes`}
+                </div>
                 <div className="space-y-2">
-                  {reportHistory.map((item) => (
-                    <article key={item.id} className="rounded-xl bg-background/50 p-3">
-                      <p className="truncate text-sm font-semibold text-foreground">{item.reason}</p>
-                      <p className="text-xs uppercase tracking-wide text-primary">{item.status}</p>
-                    </article>
-                  ))}
+                  {loadingHistory ? (
+                    Array.from({ length: 3 }).map((_, index) => (
+                      <article key={`history-skeleton-${index}`} className="rounded-xl bg-background/50 p-3">
+                        <Skeleton className="mb-2 h-4 w-5/6 rounded-md" />
+                        <Skeleton className="h-3 w-20 rounded-md" />
+                      </article>
+                    ))
+                  ) : (
+                    reportHistory.map((item) => (
+                      <article key={item.id} className="rounded-xl bg-background/50 p-3">
+                        <p className="truncate text-sm font-semibold text-foreground">{item.reason}</p>
+                        <p className="text-xs uppercase tracking-wide text-primary">{item.status}</p>
+                      </article>
+                    ))
+                  )}
                 </div>
               </div>
             </div>
@@ -473,7 +496,7 @@ const Community = () => {
         {moderationError ? <p className="mb-3 text-xs text-destructive">{moderationError}</p> : null}
 
         {loadingSession || loadingPosts ? (
-          <p className="text-sm text-muted-foreground">Cargando comunidad...</p>
+          <CommunitySkeleton />
         ) : filteredPosts.length === 0 ? (
           <p className="text-sm text-muted-foreground">No hay publicaciones para este dominio.</p>
         ) : (
@@ -626,6 +649,59 @@ const Community = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+};
+
+const CommunitySkeleton = () => {
+  return (
+    <div className="space-y-6">
+      <section className="bn-hero-block grid gap-6 lg:grid-cols-[1.35fr_1fr]">
+        <div>
+          <Skeleton className="mb-3 h-6 w-24 rounded-full" />
+          <Skeleton className="h-10 w-56 max-w-full rounded-md md:h-12" />
+          <Skeleton className="mt-3 h-4 w-80 max-w-full rounded-md" />
+        </div>
+        <div className="rounded-2xl border border-border/35 bg-background/35 p-5">
+          <Skeleton className="h-4 w-36 rounded-md" />
+          <Skeleton className="mt-3 h-8 w-16 rounded-md" />
+          <Skeleton className="mt-2 h-4 w-20 rounded-md" />
+          <Skeleton className="mt-5 h-10 w-44 rounded-md" />
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-border/35 bg-background/35 p-5">
+        <Skeleton className="mb-4 h-6 w-44 rounded-md" />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="space-y-2">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="rounded-xl bg-background/50 p-3">
+                <Skeleton className="mb-2 h-4 w-24 rounded-md" />
+                <Skeleton className="h-4 w-5/6 rounded-md" />
+              </div>
+            ))}
+          </div>
+          <div className="space-y-2">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <div key={index} className="rounded-xl bg-background/50 p-3">
+                <Skeleton className="mb-2 h-4 w-24 rounded-md" />
+                <Skeleton className="h-4 w-5/6 rounded-md" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="grid gap-4 xl:grid-cols-2">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <article key={index} className="rounded-2xl border border-border/25 bg-background/35 p-5">
+            <Skeleton className="mb-2 h-4 w-28 rounded-md" />
+            <Skeleton className="mb-3 h-7 w-5/6 rounded-md" />
+            <Skeleton className="mb-4 h-4 w-full rounded-md" />
+            <Skeleton className="h-4 w-2/3 rounded-md" />
+          </article>
+        ))}
+      </section>
     </div>
   );
 };

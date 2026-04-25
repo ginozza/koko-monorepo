@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { cn } from "@/lib/utils";
@@ -23,7 +22,6 @@ const ProfileButton = ({ role, username, avatarPreset, equippedIcon, equippedFra
       <Link to={destination} aria-label="Abrir perfil">
         <ProfileAvatar avatarPreset={avatarPreset} iconItemID={equippedIcon} frameItemID={equippedFrame} className="h-5 w-5" />
         <span className="hidden sm:inline">{label}</span>
-        <UserRound className="h-4 w-4 sm:hidden" />
       </Link>
     </Button>
   );
