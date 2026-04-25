@@ -161,6 +161,24 @@ const describeAction = (
   return item.action.split("_").join(" ");
 };
 
+const getAwardedXP = (item: ActivityEvent) => {
+  if (item.action === "award_course_activity_xp") {
+    const activityXP = Number(item.meta?.activityXpAwarded || "0");
+    const readXP = Number(item.meta?.readXpAwarded || "0");
+    return activityXP + readXP;
+  }
+  if (item.action === "community_speak_thread_xp") {
+    return Number(item.meta?.xpAwarded || "0");
+  }
+  if (item.action === "verified_monitor_comment_xp") {
+    return Number(item.meta?.xpAwarded || "0");
+  }
+  if (item.action === "live_attendance_25m_xp") {
+    return Number(item.meta?.xpAwarded || "0");
+  }
+  return Number(item.meta?.xpAwarded || "0");
+};
+
 const formatDate = (value: string) => new Date(value).toLocaleString("es-CO");
 
 const proposalTargetLabel: Record<ProposalTarget, string> = {

@@ -1,4 +1,4 @@
-# BAJONIVEL Monorepo
+# koko Monorepo
 
 Plataforma de aprendizaje tecnico avanzado para Compiladores, Sistemas Operativos e Inteligencia Artificial.
 

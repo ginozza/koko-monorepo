@@ -38,12 +38,12 @@ const LandingFooter = () => {
         <div className="grid gap-10 md:grid-cols-4">
           {/* Brand */}
           <div>
-            <div className="flex items-center gap-2 mb-3">
+            <Link to="/" className="mb-3 flex items-center gap-2 transition-opacity hover:opacity-80">
               <Ghost className="h-5 w-5 text-terracotta" />
               <span className="text-xl font-serif font-bold text-foreground">
                 koko
               </span>
-            </div>
+            </Link>
           </div>
 
           {/* Link columns */}

@@ -152,16 +152,16 @@ describe("AdminDashboard e2e", () => {
     await screen.findByText("Dashboard Admin");
     expect(screen.getByText("Pagos")).toBeInTheDocument();
     expect(screen.getByText("Auditoria y logs")).toBeInTheDocument();
-    expect(screen.getByText("Solicitudes LMS monitor a admin")).toBeInTheDocument();
+    expect(screen.getByText(/solicitudes LMS pendientes/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Resolver" }));
     fireEvent.click(screen.getByRole("button", { name: "Aprobar" }));
     fireEvent.click(screen.getByRole("button", { name: "Guardar rate limit" }));
 
     await waitFor(() => {
-      expect(calledUrls.some((item) => item.includes("POST:http://localhost:8080/instructor/reports/r-1/resolve"))).toBe(true);
-      expect(calledUrls.some((item) => item.includes("POST:http://localhost:8080/admin/proposals/proposal-1/approve"))).toBe(true);
-      expect(calledUrls.some((item) => item.includes("PATCH:http://localhost:8080/admin/rate-limit/auth"))).toBe(true);
+      expect(calledUrls.some((item) => item.includes("POST:/api/instructor/reports/r-1/resolve"))).toBe(true);
+      expect(calledUrls.some((item) => item.includes("POST:/api/admin/proposals/proposal-1/approve"))).toBe(true);
+      expect(calledUrls.some((item) => item.includes("PATCH:/api/admin/rate-limit/auth"))).toBe(true);
     });
   });
 
@@ -177,7 +177,7 @@ describe("AdminDashboard e2e", () => {
       if (url.endsWith("/auth/me") && method === "GET") {
         return apiResponse({
           id: "u-admin",
-          name: "Admin BAJONIVEL",
+          name: "Admin Koko",
           username: "nucleocatedratico",
           role: "admin",
           plan: "guided",
@@ -197,7 +197,7 @@ describe("AdminDashboard e2e", () => {
         return apiResponse([
           {
             id: "u-admin",
-            name: "Admin BAJONIVEL",
+            name: "Admin Koko",
             username: "nucleocatedratico",
             email: "admin@koko.dev",
             role: "admin",
@@ -294,7 +294,7 @@ describe("AdminDashboard e2e", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Publicar v2" }));
     await waitFor(() => {
-      expect(calledUrls.some((item) => item.includes("POST:http://localhost:8080/admin/content/catalog/publish"))).toBe(true);
+      expect(calledUrls.some((item) => item.includes("POST:/api/admin/content/catalog/publish"))).toBe(true);
     });
 
     fireEvent.change(screen.getByPlaceholderText("Razon operativa (ej. rollback por error en laboratorios de compiladores)"), {
@@ -306,7 +306,7 @@ describe("AdminDashboard e2e", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Rollback a v1" }));
     await waitFor(() => {
-      expect(calledUrls.some((item) => item.includes("POST:http://localhost:8080/admin/content/catalog/rollback"))).toBe(true);
+      expect(calledUrls.some((item) => item.includes("POST:/api/admin/content/catalog/rollback"))).toBe(true);
     });
 
     await waitFor(() => {

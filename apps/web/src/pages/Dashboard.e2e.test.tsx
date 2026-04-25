@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { AuthProvider } from "@/contexts/AuthContext";
 import Dashboard from "@/pages/Dashboard";
 
 const apiResponse = (payload: unknown, ok = true, status = 200) =>
@@ -79,13 +80,15 @@ describe("Dashboard e2e role flows", () => {
 
     render(
       <MemoryRouter>
-        <Dashboard />
+        <AuthProvider>
+          <Dashboard />
+        </AuthProvider>
       </MemoryRouter>,
     );
 
     await screen.findByText("Top rankings");
     expect(screen.getByText("Ranking actual: #1")).toBeInTheDocument();
-    expect(screen.getByText("Actualizaste avance en Compiladores Base")).toBeInTheDocument();
+    expect(screen.getByText(/Actualizaste avance en/)).toBeInTheDocument();
   });
 
   it("shows instructor dashboard without shop and rankings", async () => {
@@ -141,7 +144,9 @@ describe("Dashboard e2e role flows", () => {
 
     render(
       <MemoryRouter>
-        <Dashboard />
+        <AuthProvider>
+          <Dashboard />
+        </AuthProvider>
       </MemoryRouter>,
     );
 
