@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import PlatformHeader from "@/components/layout/PlatformHeader";
 
 const API_URL = "/api";
 
@@ -108,7 +107,7 @@ const Community = () => {
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   const canSeeReviewQueue = user?.role === "admin" || user?.role === "instructor";
-  const canHidePosts = user?.role === "admin";
+  const canHidePosts = user?.role === "admin" || user?.role === "instructor";
   const canReportPosts = Boolean(user?.id);
 
   const filteredPosts = useMemo(() => {
@@ -318,7 +317,7 @@ const Community = () => {
     setHidingByPost((current) => ({ ...current, [postID]: true }));
 
     try {
-      const response = await fetch(`${API_URL}/admin/moderation/posts/${postID}/hide`, {
+      const response = await fetch(`${API_URL}/instructor/moderation/posts/${postID}/hide`, {
         method: "POST",
         credentials: "include",
       });
@@ -363,8 +362,6 @@ const Community = () => {
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={user} />
-
       <main className="bn-container py-8 md:py-10">
         <section className="bn-hero-block mb-7 grid gap-6 lg:grid-cols-[1.35fr_1fr]">
           <div>

@@ -91,7 +91,7 @@ describe("Dashboard e2e role flows", () => {
     expect(screen.getByText(/Actualizaste avance en/)).toBeInTheDocument();
   });
 
-  it("shows instructor dashboard without shop and rankings", async () => {
+  it("redirects instructor away from learner dashboard data flow", async () => {
     const calledUrls: string[] = [];
 
     vi.spyOn(global, "fetch").mockImplementation((input) => {
@@ -108,36 +108,8 @@ describe("Dashboard e2e role flows", () => {
           avatarPreset: 2,
         });
       }
-      if (url.includes("/instructor/reviews")) {
-        return apiResponse([
-          {
-            ticketId: "r-1",
-            source: "community-report",
-            topic: "Posible plagio en solucion",
-            createdAt: "2026-04-12T09:00:00Z",
-          },
-        ]);
-      }
-      if (url.includes("/instructor/reports/history")) {
-        return apiResponse([
-          {
-            id: "h-1",
-            reason: "Contenido fuera de lineamientos",
-            status: "resolved",
-            createdAt: "2026-04-10T15:00:00Z",
-          },
-        ]);
-      }
-      if (url.endsWith("/live/rooms")) {
-        return apiResponse([
-          {
-            roomId: "os-live-1",
-            title: "Mentoria SO",
-            topic: "Deadlocks",
-            participantCount: 8,
-            updatedAt: "2026-04-12T12:00:00Z",
-          },
-        ]);
+      if (url.endsWith("/guided-courses")) {
+        return apiResponse([]);
       }
       return apiResponse({}, false, 404);
     });
@@ -150,12 +122,12 @@ describe("Dashboard e2e role flows", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Cola de revision");
-    expect(screen.queryByText("Accesos del monitor")).not.toBeInTheDocument();
-    expect(screen.queryByText("Top rankings")).not.toBeInTheDocument();
-    expect(screen.queryByText("Gastar XP en tienda")).not.toBeInTheDocument();
-
     await waitFor(() => {
+      expect(calledUrls.some((url) => url.endsWith("/auth/me"))).toBe(true);
+      expect(calledUrls.some((url) => url.endsWith("/guided-courses"))).toBe(true);
+      expect(calledUrls.some((url) => url.includes("/instructor/reviews"))).toBe(false);
+      expect(calledUrls.some((url) => url.includes("/instructor/reports/history"))).toBe(false);
+      expect(calledUrls.some((url) => url.endsWith("/live/rooms"))).toBe(false);
       expect(calledUrls.some((url) => url.includes("/shop/me"))).toBe(false);
       expect(calledUrls.some((url) => url.includes("/progress/rankings"))).toBe(false);
     });

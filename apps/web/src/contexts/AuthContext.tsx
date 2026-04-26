@@ -26,6 +26,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
 
   const refreshUser = async () => {
+    setLoading(true);
     try {
       const res = await fetch("/api/auth/me", { credentials: "include" });
       if (res.ok) {

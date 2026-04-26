@@ -3,9 +3,9 @@ services:
     image: postgres:16-alpine
     container_name: koko-postgres
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-bajonivel}
-      POSTGRES_USER: ${POSTGRES_USER:-bajonivel}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bajonivel}
+      POSTGRES_DB: ${POSTGRES_DB:-koko}
+      POSTGRES_USER: ${POSTGRES_USER:-koko}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-koko}
     ports:
       - "5432:5432"
     volumes:
@@ -106,6 +106,8 @@ services:
     build:
       context: ../apps/web
       dockerfile: Dockerfile
+      args:
+        - VITE_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
     container_name: koko-web
     environment:
       VITE_DEV_API_PROXY_TARGET: ${VITE_DEV_API_PROXY_TARGET:-http://api:8080}

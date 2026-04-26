@@ -22,7 +22,11 @@ export const AppLayout = ({ children }: { children: ReactNode }) => {
     "/privacy", 
     "/terms"
   ];
-  const isPublic = publicPages.includes(location.pathname);
+  const normalizedPath = location.pathname.endsWith("/") && location.pathname !== "/" 
+    ? location.pathname.slice(0, -1) 
+    : location.pathname;
+    
+  const isPublic = publicPages.includes(normalizedPath);
 
   if (loading && !isPublic) {
     return (
@@ -39,11 +43,11 @@ export const AppLayout = ({ children }: { children: ReactNode }) => {
     );
   }
 
-  const isStaff = user?.role === "admin" || user?.role === "instructor";
+  const shouldUseMonitorHeader = user?.role === "instructor";
 
   return (
     <div className="min-h-screen flex flex-col bg-parchment transition-colors duration-500">
-      {!isPublic && (isStaff ? <MonitorHeader user={user} /> : <PlatformHeader user={user} />)}
+      {!isPublic && (shouldUseMonitorHeader ? <MonitorHeader user={user} /> : <PlatformHeader user={user} />)}
       <main className="flex-1 animate-in fade-in duration-700">
         {children}
       </main>

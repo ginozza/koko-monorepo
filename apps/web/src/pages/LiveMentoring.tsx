@@ -13,8 +13,6 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import MonitorHeader from "@/components/layout/MonitorHeader";
-import PlatformHeader from "@/components/layout/PlatformHeader";
 
 const API_URL = "/api";
 
@@ -53,7 +51,6 @@ const PLATFORM_OPTIONS: { value: SessionPlatform; label: string }[] = [
   { value: "other", label: "Otra plataforma" },
 ];
 
-// ── Form types ────────────────────────────────────────────────────────────────
 type SessionFormState = {
   title: string;
   description: string;
@@ -76,7 +73,6 @@ const sessionToForm = (s: MentoringSession): SessionFormState => ({
   durationMinutes: String(s.durationMinutes),
 });
 
-// ── Modal ─────────────────────────────────────────────────────────────────────
 const SessionFormModal = ({
   session, onClose, onSaved,
 }: {
@@ -213,7 +209,6 @@ const SessionFormModal = ({
   );
 };
 
-// ── Página principal ──────────────────────────────────────────────────────────
 const LiveMentoring = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<SessionUser | null>(null);
@@ -261,9 +256,7 @@ const LiveMentoring = () => {
   const past = sessions.filter(s => s.status === "ended");
 
   return (
-    <div className="min-h-screen flex flex-col bg-parchment">
-      {isMonitor ? <MonitorHeader user={user} /> : <PlatformHeader user={user} />}
-
+    <div className="flex-1 bg-parchment">
       {modalSession !== null && (
         <SessionFormModal
           session={modalSession === "new" ? null : modalSession}
@@ -272,7 +265,6 @@ const LiveMentoring = () => {
         />
       )}
 
-      {/* Banner Plan Base */}
       {!isGuided && (
         <div className="border-b border-primary/20 bg-primary/5 px-4 py-2.5">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
@@ -341,15 +333,8 @@ const LiveMentoring = () => {
   );
 };
 
-// ── Skeleton ──────────────────────────────────────────────────────────────────
 const LiveMentoringSkeleton = () => (
-  <div className="min-h-screen flex flex-col bg-parchment">
-    <header className="sticky top-0 z-40 border-b border-border/40 bg-background/75 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
-        <Skeleton className="h-8 w-28 rounded-lg" />
-        <Skeleton className="h-9 w-36 rounded-md" />
-      </div>
-    </header>
+  <div className="flex-1 bg-parchment">
     <main className="flex-1 container mx-auto p-4 md:p-8 mt-16 max-w-6xl">
       <div className="mb-10 flex items-center justify-between gap-6">
         <div className="space-y-3 max-w-2xl flex-1">

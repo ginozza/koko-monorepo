@@ -20,8 +20,6 @@ import { Textarea } from "@/components/ui/textarea";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import SkillHexagon from "@/components/profile/SkillHexagon";
-import MonitorHeader from "@/components/layout/MonitorHeader";
-import PlatformHeader from "@/components/layout/PlatformHeader";
 import { baseAvatarPresetIDs } from "@/lib/avatarGallery";
 import { clearBillingState, setSelectedBillingPlan } from "@/lib/billing";
 import { CosmeticKind, getCosmeticVisual } from "@/lib/cosmetics";
@@ -453,8 +451,6 @@ const Profile = () => {
 
   return (
     <div className="bn-page">
-      {isStaffProfile ? <MonitorHeader user={user} /> : <PlatformHeader user={user} />}
-
       <main className="bn-container py-8 md:py-10">
         <section className="bn-hero-block mb-7 grid gap-8 lg:grid-cols-[1.3fr_1fr]">
           <div>

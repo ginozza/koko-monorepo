@@ -158,11 +158,11 @@ const CodeEditorPreview = () => (
               <br />
               <span className="text-[#89ddff]">  for</span> <span className="text-[#e6e6e6]">c</span> <span className="text-[#ffcb6b]">in</span> <span className="text-[#e6e6e6]">src.chars() {'{'}</span>
               <br />
-              <span className="text-[#c3e88d]">    if c.is_ascii_alphabetic() {'{'} out.push(Token::Id(c)) {'}'}</span>
+              <span className="text-[#89ddff]">    if</span> <span className="text-[#e6e6e6]">c</span>.<span className="text-[#82aaff]">is_ascii_alphabetic</span>() {'{'} <span className="text-[#e6e6e6]">out</span>.<span className="text-[#82aaff]">push</span>(<span className="text-[#c792ea]">Token</span>::<span className="text-[#c792ea]">Id</span>(<span className="text-[#e6e6e6]">c</span>)) {'}'}
               <br />
-              <span className="text-[#c3e88d]">    else if c.is_ascii_digit() {'{'} out.push(Token::Int(c)) {'}'}</span>
+              <span className="text-[#89ddff]">    else if</span> <span className="text-[#e6e6e6]">c</span>.<span className="text-[#82aaff]">is_ascii_digit</span>() {'{'} <span className="text-[#e6e6e6]">out</span>.<span className="text-[#82aaff]">push</span>(<span className="text-[#c792ea]">Token</span>::<span className="text-[#c792ea]">Int</span>(<span className="text-[#e6e6e6]">c</span>)) {'}'}
               <br />
-              <span className="text-[#c3e88d]">    else if c == '+' {'{'} out.push(Token::Plus) {'}'}</span>
+              <span className="text-[#89ddff]">    else if</span> <span className="text-[#e6e6e6]">c == '+'</span> {'{'} <span className="text-[#e6e6e6]">out</span>.<span className="text-[#82aaff]">push</span>(<span className="text-[#c792ea]">Token</span>::<span className="text-[#c792ea]">Plus</span>) {'}'}
               <br />
               <span className="text-[#e6e6e6]">  {'}'}</span>
               <br />

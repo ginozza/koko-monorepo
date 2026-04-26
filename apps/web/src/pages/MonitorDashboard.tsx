@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import Dashboard from "@/pages/Dashboard";
+import { Button } from "@/components/ui/button";
+import { ClipboardCheck, FileWarning, ShieldAlert, Video } from "lucide-react";
 
 type SessionUser = {
   role?: string;
@@ -74,27 +75,66 @@ const MonitorDashboard = () => {
     return null;
   }
 
-  return <Dashboard />;
+  return (
+    <div className="flex-1 bg-background">
+      <main className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-8">
+        <section className="rounded-2xl border border-border/30 bg-background/35 p-6">
+          <p className="mb-2 inline-flex items-center gap-2 rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+            <ShieldAlert className="h-3.5 w-3.5" /> Operacion monitor
+          </p>
+          <h1 className="text-3xl font-bold leading-tight text-foreground md:text-4xl">
+            Panel de revision y acompanamiento academico.
+          </h1>
+          <p className="mt-3 max-w-2xl text-sm text-muted-foreground">
+            Gestiona reportes, sesiones en vivo y moderacion de contenido desde un flujo dedicado para monitores.
+          </p>
+        </section>
+
+        <section className="grid gap-5 lg:grid-cols-12">
+          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-4">
+            <h2 className="mb-3 inline-flex items-center gap-2 text-lg font-bold text-foreground">
+              <Video className="h-4 w-4 text-primary" /> Sesiones
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Entra a monitorias para audio, video y seguimiento de participantes.
+            </p>
+            <Button asChild className="mt-4 w-full">
+              <Link to="/live/monitorias">Abrir monitorias</Link>
+            </Button>
+          </article>
+
+          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-4">
+            <h2 className="mb-3 inline-flex items-center gap-2 text-lg font-bold text-foreground">
+              <ClipboardCheck className="h-4 w-4 text-primary" /> Contenido
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Revisa y propone ajustes a rutas, lecciones y actividades guiadas.
+            </p>
+            <Button asChild variant="secondary" className="mt-4 w-full">
+              <Link to="/instructor/content">Gestionar contenido</Link>
+            </Button>
+          </article>
+
+          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-4">
+            <h2 className="mb-3 inline-flex items-center gap-2 text-lg font-bold text-foreground">
+              <FileWarning className="h-4 w-4 text-primary" /> Moderacion
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Gestiona reportes y tickets de comunidad desde el flujo de moderacion.
+            </p>
+            <Button asChild variant="outline" className="mt-4 w-full">
+              <Link to="/community">Abrir moderacion en comunidad</Link>
+            </Button>
+          </article>
+        </section>
+      </main>
+    </div>
+  );
 };
 
 const MonitorDashboardSkeleton = () => {
   return (
-    <div className="min-h-screen bg-background">
-      <div className="sticky top-0 z-40 border-b border-border/40 bg-background/75 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
-          <div className="flex items-center gap-2">
-            <Skeleton className="h-8 w-8 rounded-lg" />
-            <Skeleton className="h-5 w-20 rounded-full" />
-          </div>
-          <div className="hidden items-center gap-1 lg:flex">
-            <Skeleton className="h-8 w-20 rounded-full" />
-            <Skeleton className="h-8 w-24 rounded-full" />
-            <Skeleton className="h-8 w-20 rounded-full" />
-          </div>
-          <Skeleton className="h-9 w-28 rounded-full" />
-        </div>
-      </div>
-
+    <div className="flex-1 bg-background">
       <main className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-7xl flex-col gap-6 px-4 py-6 md:px-8">
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-7">

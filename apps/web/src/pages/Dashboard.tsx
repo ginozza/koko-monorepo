@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import RetroAvatar from "@/components/profile/RetroAvatar";
+import { cn } from "@/lib/utils";
 
 const API_URL = "/api";
 
@@ -238,84 +239,61 @@ const Dashboard = () => {
   useEffect(() => {
     if (authLoading) return;
     if (!user) { navigate("/login"); return; }
+    if (user.role === "admin") {
+      navigate("/admin/dashboard", { replace: true });
+      return;
+    }
+    if (user.role === "instructor") {
+      navigate("/monitor/dashboard", { replace: true });
+      return;
+    }
 
     const loadDashboardData = async () => {
       try {
-        const isMonitor = user.role === "instructor" || user.role === "admin";
+        const [
+          progressResponse,
+          courseProgressResponse,
+          postsResponse,
+          rankingResponse,
+          shopResponse,
+          activityResponse,
+        ] = await Promise.all([
+          fetch(`${API_URL}/progress/me`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/progress/courses`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/community/posts`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/progress/rankings?limit=6`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/shop/me`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/progress/activity/me?limit=8`, { method: "GET", credentials: "include" }),
+        ]);
 
-        if (isMonitor) {
-          const [queueResponse, historyResponse, liveRoomsResponse] = await Promise.all([
-            fetch(`${API_URL}/instructor/reviews?page=1&pageSize=6`, {
-              method: "GET",
-              credentials: "include",
-            }),
-            fetch(`${API_URL}/instructor/reports/history?status=all&days=30&page=1&pageSize=6`, {
-              method: "GET",
-              credentials: "include",
-            }),
-            fetch(`${API_URL}/live/rooms`, { method: "GET", credentials: "include" }),
-          ]);
+        if (progressResponse.ok) {
+          const payload = (await progressResponse.json()) as ProgressMe;
+          setProgressMe(payload);
+        }
 
-          if (queueResponse.ok) {
-            const payload = (await queueResponse.json()) as ReviewTicket[];
-            setReviewQueue(payload || []);
-          }
+        if (courseProgressResponse.ok) {
+          const payload = (await courseProgressResponse.json()) as CourseProgress[];
+          setCourseProgress(payload || []);
+        }
 
-          if (historyResponse.ok) {
-            const payload = (await historyResponse.json()) as ReportHistoryItem[];
-            setReportHistory(payload || []);
-          }
+        if (postsResponse.ok) {
+          const payload = (await postsResponse.json()) as Array<{ id: string }>;
+          setCommunityPostCount(payload.length);
+        }
 
-          if (liveRoomsResponse.ok) {
-            const payload = (await liveRoomsResponse.json()) as LiveRoom[];
-            setLiveRooms(payload || []);
-          }
-        } else {
-          const [
-            progressResponse,
-            courseProgressResponse,
-            postsResponse,
-            rankingResponse,
-            shopResponse,
-            activityResponse,
-          ] = await Promise.all([
-            fetch(`${API_URL}/progress/me`, { method: "GET", credentials: "include" }),
-            fetch(`${API_URL}/progress/courses`, { method: "GET", credentials: "include" }),
-            fetch(`${API_URL}/community/posts`, { method: "GET", credentials: "include" }),
-            fetch(`${API_URL}/progress/rankings?limit=6`, { method: "GET", credentials: "include" }),
-            fetch(`${API_URL}/shop/me`, { method: "GET", credentials: "include" }),
-            fetch(`${API_URL}/progress/activity/me?limit=8`, { method: "GET", credentials: "include" }),
-          ]);
+        if (rankingResponse.ok) {
+          const payload = (await rankingResponse.json()) as RankingEntry[];
+          setRankingPreview(payload || []);
+        }
 
-          if (progressResponse.ok) {
-            const payload = (await progressResponse.json()) as ProgressMe;
-            setProgressMe(payload);
-          }
+        if (shopResponse.ok) {
+          const payload = (await shopResponse.json()) as ShopState;
+          setShopState(payload);
+        }
 
-          if (courseProgressResponse.ok) {
-            const payload = (await courseProgressResponse.json()) as CourseProgress[];
-            setCourseProgress(payload || []);
-          }
-
-          if (postsResponse.ok) {
-            const payload = (await postsResponse.json()) as Array<{ id: string }>;
-            setCommunityPostCount(payload.length);
-          }
-
-          if (rankingResponse.ok) {
-            const payload = (await rankingResponse.json()) as RankingEntry[];
-            setRankingPreview(payload || []);
-          }
-
-          if (shopResponse.ok) {
-            const payload = (await shopResponse.json()) as ShopState;
-            setShopState(payload);
-          }
-
-          if (activityResponse.ok) {
-            const payload = (await activityResponse.json()) as ActivityEvent[];
-            setActivityFeed(payload || []);
-          }
+        if (activityResponse.ok) {
+          const payload = (await activityResponse.json()) as ActivityEvent[];
+          setActivityFeed(payload || []);
         }
       } catch {
         navigate("/login", { replace: true });
@@ -540,7 +518,7 @@ const Dashboard = () => {
   }
 
   return (
-    <div className="bn-page">
+    <div className={cn("bn-page min-h-screen", isMonitor ? "bg-[#fcfbf9]" : "bg-background")}>
       <main className="bn-container py-8 md:py-10">
         {isMonitor ? (
           <section className="bn-hero-block mb-8 grid gap-8 lg:grid-cols-[1.4fr_1fr]">
@@ -548,8 +526,8 @@ const Dashboard = () => {
               <p className="mb-3 inline-flex items-center gap-2 rounded-full bg-primary/15 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
                 <GraduationCap className="h-3.5 w-3.5" /> Panel monitorias y revision
               </p>
-              <h1 className="text-3xl font-bold leading-tight md:text-5xl">
-                Hola {user?.name || user?.username || "monitor"}, enfoca tus sesiones y revisiones academicas.
+              <h1 className="text-3xl font-bold font-serif leading-tight md:text-5xl">
+                Hola {user?.name || user?.username || "monitor"}, enfoca tus sesiones y revisiones académicas.
               </h1>
 
               <div className="mt-6 grid gap-3 sm:grid-cols-3">

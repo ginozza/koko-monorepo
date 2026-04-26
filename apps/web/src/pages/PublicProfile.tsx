@@ -3,7 +3,6 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Flame, GraduationCap, Sparkles, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import PlatformHeader from "@/components/layout/PlatformHeader";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CosmeticKind, getCosmeticLabel, getCosmeticVisual } from "@/lib/cosmetics";
 
@@ -104,8 +103,6 @@ const PublicProfilePage = () => {
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={sessionUser} />
-
       <main className="bn-container py-8 md:py-10">
         <Button asChild variant="outline" className="mb-5 gap-2">
           <Link to="/community"><ArrowLeft className="h-4 w-4" />Volver</Link>

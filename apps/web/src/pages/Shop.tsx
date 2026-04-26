@@ -10,7 +10,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
-import PlatformHeader from "@/components/layout/PlatformHeader";
 import { CosmeticKind, getCosmeticLabel, getCosmeticVisual } from "@/lib/cosmetics";
 import {
   Dialog,
@@ -193,8 +192,6 @@ const Shop = () => {
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={user} />
-
       <main className="bn-container py-8 md:py-10">
         <section className="bn-hero-block mb-8 grid gap-7 lg:grid-cols-[1.4fr_1fr]">
           <div>

@@ -15,8 +15,9 @@ import {
   Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import MonitorHeader from "@/components/layout/MonitorHeader";
 
 const API_URL = "/api";
 
@@ -109,7 +110,6 @@ type CourseDraft = {
 };
 
 type NewCourseDraft = {
-  id: string;
   title: string;
   subtitle: string;
   videoUrl: string;
@@ -120,6 +120,15 @@ type NewCourseDraft = {
 type Tab = "courses" | "create" | "edit";
 
 const nowID = () => `${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+const randomSuffix = () => Math.random().toString(36).slice(2, 7);
+const slugify = (value: string) => value
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, "-")
+  .replace(/^-+|-+$/g, "")
+  .slice(0, 32);
+const buildCourseID = (title: string, domain: DomainType) => `${domain}-${slugify(title) || "curso"}-${randomSuffix()}`;
 
 const monacoLangFromCodeLanguage = (language: CodeLanguage): "python" | "c" => (
   language === "c" ? "c" : "python"
@@ -363,7 +372,6 @@ const ContentManagement = () => {
   const [selectedActivityID, setSelectedActivityID] = useState("");
 
   const [newCourse, setNewCourse] = useState<NewCourseDraft>({
-    id: "",
     title: "",
     subtitle: "",
     videoUrl: "",
@@ -456,15 +464,11 @@ const ContentManagement = () => {
       return;
     }
 
-    if (!newCourse.id.trim()) {
-      setCourseError("El ID tecnico es requerido.");
-      return;
-    }
-
     setSavingCourse(true);
     try {
+      const generatedID = buildCourseID(newCourse.title, newCourse.domain);
       const created: CourseDraft = {
-        id: newCourse.id.toLowerCase().replace(/\s+/g, "-"),
+        id: generatedID,
         title: newCourse.title.trim(),
         subtitle: newCourse.subtitle.trim(),
         domain: newCourse.domain,
@@ -484,7 +488,7 @@ const ContentManagement = () => {
       }
 
       setCourseSuccess(`Curso "${created.title}" creado.`);
-      setNewCourse({ id: "", title: "", subtitle: "", videoUrl: "", domain: "compilers", tier: "base" });
+      setNewCourse({ title: "", subtitle: "", videoUrl: "", domain: "compilers", tier: "base" });
       setTab("courses");
     } finally {
       setSavingCourse(false);
@@ -669,7 +673,6 @@ const ContentManagement = () => {
   if (loading) {
     return (
       <div className="bn-page">
-        <MonitorHeader user={user} />
         <main className="bn-container py-8">
           <ContentManagementSkeleton />
         </main>
@@ -683,8 +686,6 @@ const ContentManagement = () => {
 
   return (
     <div className="bn-page">
-      <MonitorHeader user={user} />
-
       <main className="bn-container py-8">
         <div className="mb-8">
           <div className="flex items-center gap-3">
@@ -852,14 +853,9 @@ const ContentManagement = () => {
                   </select>
                 </div>
               </div>
-              <div>
-                <label className="block text-sm font-semibold text-foreground">ID tecnico</label>
-                <input
-                  className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
-                  value={newCourse.id}
-                  onChange={(event) => setNewCourse({ ...newCourse, id: event.target.value.toLowerCase().replace(/\s+/g, "-") })}
-                />
-              </div>
+              <p className="rounded-xl border border-border/35 bg-background/40 px-4 py-3 text-xs text-muted-foreground">
+                El ID tecnico se genera automaticamente con dominio + nombre del curso + sufijo aleatorio.
+              </p>
               <div className="flex gap-2 pt-2">
                 <Button disabled={savingCourse} onClick={() => void handleCreateCourse()} className="gap-2">
                   {savingCourse ? (

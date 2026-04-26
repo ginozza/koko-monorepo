@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Eye, EyeOff, Ghost, Loader2 } from "lucide-react";
 import { clearBillingState, setBillingRequired } from "@/lib/billing";
 import { STRONG_PASSWORD_HINT, validateStrongPassword } from "@/lib/password";
+import { useAuth } from "@/contexts/AuthContext";
 
 declare global {
   interface Window {
@@ -26,6 +27,7 @@ const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || "";
 
 const Register = () => {
   const navigate = useNavigate();
+  const { refreshUser } = useAuth();
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -81,11 +83,13 @@ const Register = () => {
 
         if (payload.requiresBilling) {
           setBillingRequired(true);
+          await refreshUser();
           navigate("/billing", { replace: true });
           return;
         }
 
         clearBillingState();
+        await refreshUser();
         navigate("/dashboard", { replace: true });
       } catch {
         setError("No se pudo completar el registro con Google.");
@@ -181,6 +185,16 @@ const Register = () => {
       }
 
       const payload = (await response.json()) as { requiresBilling?: boolean };
+      console.log("[Register] Success payload:", payload);
+      clearBillingState();
+      
+      try {
+        console.log("[Register] Refreshing user context...");
+        await refreshUser();
+        console.log("[Register] Refresh done. Navigating...");
+      } catch (refreshErr) {
+        console.error("[Register] refreshUser failed but register was OK:", refreshErr);
+      }
 
       if (payload.requiresBilling) {
         setBillingRequired(true);
@@ -188,7 +202,6 @@ const Register = () => {
         return;
       }
 
-      clearBillingState();
       navigate("/dashboard", { replace: true });
     } catch {
       setError("No fue posible contactar el servidor de autenticación.");

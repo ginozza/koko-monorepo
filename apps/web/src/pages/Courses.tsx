@@ -261,7 +261,6 @@ const Courses = () => {
 const CoursesSkeleton = () => {
   return (
     <div className="bn-page">
-      <PlatformHeader user={null} />
       <main className="bn-container py-8 md:py-10">
         <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
           <Skeleton className="h-4 w-36 rounded-md" />

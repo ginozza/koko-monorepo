@@ -16,7 +16,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import RetroAvatar from "@/components/profile/RetroAvatar";
-import PlatformHeader from "@/components/layout/PlatformHeader";
 
 const API_URL = "/api";
 
@@ -105,7 +104,7 @@ const CommunityPostPage = () => {
 
   const [hidingPost, setHidingPost] = useState(false);
 
-  const canHidePost = user?.role === "admin";
+  const canHidePost = user?.role === "admin" || user?.role === "instructor";
   const canVerifyReplies = user?.role === "admin" || user?.role === "instructor";
 
   useEffect(() => {
@@ -277,7 +276,7 @@ const CommunityPostPage = () => {
 
     setHidingPost(true);
     try {
-      const response = await fetch(`${API_URL}/admin/moderation/posts/${postID}/hide`, {
+      const response = await fetch(`${API_URL}/instructor/moderation/posts/${postID}/hide`, {
         method: "POST",
         credentials: "include",
       });
@@ -322,8 +321,6 @@ const CommunityPostPage = () => {
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={user} />
-
       <main className="bn-container py-8 md:py-10">
         <div className="mb-4">
           <Button asChild variant="outline" className="gap-2">

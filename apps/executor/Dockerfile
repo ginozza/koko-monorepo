@@ -9,7 +9,9 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/executor ./cmd/execut
 
 FROM alpine:3.20
 RUN apk add --no-cache docker-cli
-WORKDIR /root
+RUN addgroup -S docker && adduser -D -u 10001 koko && addgroup koko docker
+USER koko
+WORKDIR /home/koko
 COPY --from=builder /bin/executor /usr/local/bin/executor
 EXPOSE 8081
 CMD ["/usr/local/bin/executor"]

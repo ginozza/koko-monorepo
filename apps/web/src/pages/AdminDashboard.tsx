@@ -12,7 +12,6 @@ import {
   SlidersHorizontal,
   Users,
 } from "lucide-react";
-import PlatformHeader from "@/components/layout/PlatformHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -844,8 +843,6 @@ const AdminDashboard = () => {
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={user} />
-
       <main className="bn-container py-8 md:py-10">
         <section className="bn-hero-block mb-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
           <div>

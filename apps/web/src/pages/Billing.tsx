@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { setBillingRequired, setSelectedBillingPlan, getSelectedBillingPlan, clearBillingState } from "@/lib/billing";
 import { Terminal } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
 
 const planPrices: Record<string, { current: string; previous?: string }> = {
   base: { current: "39.000" },
@@ -18,6 +19,7 @@ interface UserProfile {
 const Billing = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { refreshUser } = useAuth();
 
   const incomingPlan = searchParams.get("plan") || "";
   const [selectedPlan, setSelectedPlan] = useState<string>(() => getSelectedBillingPlan());
@@ -87,6 +89,7 @@ const Billing = () => {
         throw new Error("No fue posible actualizar el plan.");
       }
 
+      await refreshUser();
       clearBillingState();
       navigate("/dashboard", { replace: true });
     } catch (error) {
@@ -135,7 +138,7 @@ const Billing = () => {
             Paso temporal para validar registro: luego conectaremos una pasarela de pago compatible en Colombia.
           </p>
 
-          <div className="mt-6 grid gap-4 md:grid-cols-3">
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {["base", "guided", "plus"].map((plan) => {
               const active = selectedPlan === plan;
               let title = "";
@@ -156,12 +159,12 @@ const Billing = () => {
                   }`}
                 >
                   <p className="text-sm font-semibold text-foreground">{title}</p>
-                  <p className="mt-1 flex items-baseline gap-2 text-lg font-bold text-primary">
+                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-lg font-bold text-primary">
                     <span>${pricing.current}</span>
                     {pricing.previous ? (
-                      <span className="text-sm font-semibold text-muted-foreground/70 line-through">${pricing.previous}</span>
+                      <span className="text-xs font-semibold text-muted-foreground/60 line-through decoration-muted-foreground/40">${pricing.previous}</span>
                     ) : null}
-                    <span className="text-sm font-medium text-muted-foreground">COP/mes</span>
+                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">COP/mes</span>
                   </p>
                 </button>
               );
@@ -170,7 +173,7 @@ const Billing = () => {
 
           <div className="mt-6 flex flex-wrap gap-3">
             <Button onClick={continueWithPlan} disabled={submitting}>
-              {submitting ? "Entrando..." : "Continuar"}
+              {submitting ? "Entrando..." : `Suscríbete a ${selectedPlan === "base" ? "Plan Base" : selectedPlan === "guided" ? "Plan Guiado" : "Plan Plus"}`}
             </Button>
             <Button
               variant="outline"

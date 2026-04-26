@@ -346,6 +346,12 @@ func (s *MemoryStore) seed() {
 	}
 
 	for _, m := range modules {
+		if m.CreatedAt.IsZero() {
+			m.CreatedAt = time.Now().Add(-72 * time.Hour)
+		}
+		if m.UpdatedAt.IsZero() {
+			m.UpdatedAt = m.CreatedAt
+		}
 		s.modules[m.ID] = m
 	}
 
@@ -421,6 +427,12 @@ func (s *MemoryStore) seed() {
 	for _, l := range lessons {
 		if len(l.MonitorIDs) == 0 {
 			l.MonitorIDs = []string{"u-instructor"}
+		}
+		if l.CreatedAt.IsZero() {
+			l.CreatedAt = time.Now().Add(-48 * time.Hour)
+		}
+		if l.UpdatedAt.IsZero() {
+			l.UpdatedAt = l.CreatedAt
 		}
 		s.lessons[l.ID] = l
 	}
@@ -588,6 +600,12 @@ func (s *MemoryStore) seed() {
 		}
 		if len(c.MonitorIDs) == 0 {
 			c.MonitorIDs = []string{"u-instructor"}
+		}
+		if c.CreatedAt.IsZero() {
+			c.CreatedAt = time.Now().Add(-24 * time.Hour)
+		}
+		if c.UpdatedAt.IsZero() {
+			c.UpdatedAt = c.CreatedAt
 		}
 		s.contents[c.ID] = c
 	}
@@ -1023,9 +1041,17 @@ func (s *MemoryStore) GetModule(id string) (domain.Module, bool) {
 func (s *MemoryStore) UpsertModule(item domain.Module) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := time.Now()
+	if existing, ok := s.modules[item.ID]; ok && item.CreatedAt.IsZero() {
+		item.CreatedAt = existing.CreatedAt
+	}
 	if item.ID == "" {
 		item.ID = "mod-" + uuid.NewString()[:8]
 	}
+	if item.CreatedAt.IsZero() {
+		item.CreatedAt = now
+	}
+	item.UpdatedAt = now
 	s.modules[item.ID] = item
 }
 
@@ -1053,9 +1079,17 @@ func (s *MemoryStore) GetLesson(id string) (domain.Lesson, bool) {
 func (s *MemoryStore) UpsertLesson(item domain.Lesson) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := time.Now()
+	if existing, ok := s.lessons[item.ID]; ok && item.CreatedAt.IsZero() {
+		item.CreatedAt = existing.CreatedAt
+	}
 	if item.ID == "" {
 		item.ID = "lesson-" + uuid.NewString()[:8]
 	}
+	if item.CreatedAt.IsZero() {
+		item.CreatedAt = now
+	}
+	item.UpdatedAt = now
 	s.lessons[item.ID] = item
 }
 
@@ -1083,9 +1117,17 @@ func (s *MemoryStore) GetContent(id string) (domain.ContentItem, bool) {
 func (s *MemoryStore) UpsertContent(item domain.ContentItem) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := time.Now()
+	if existing, ok := s.contents[item.ID]; ok && item.CreatedAt.IsZero() {
+		item.CreatedAt = existing.CreatedAt
+	}
 	if item.ID == "" {
 		item.ID = "content-" + uuid.NewString()[:8]
 	}
+	if item.CreatedAt.IsZero() {
+		item.CreatedAt = now
+	}
+	item.UpdatedAt = now
 	s.contents[item.ID] = item
 }
 

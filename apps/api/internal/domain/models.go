@@ -136,6 +136,8 @@ type Module struct {
 	Title          string   `json:"title"`
 	Order          int      `json:"order"`
 	LessonIDs      []string `json:"lessonIds"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 type Lesson struct {
@@ -147,6 +149,8 @@ type Lesson struct {
 	VideoURL   string   `json:"videoUrl,omitempty"`
 	MonitorIDs []string `json:"monitorIds"`
 	ContentIDs []string `json:"contentIds"`
+	CreatedAt  time.Time `json:"createdAt"`
+	UpdatedAt  time.Time `json:"updatedAt"`
 }
 
 type TestCase struct {
@@ -169,6 +173,8 @@ type ContentItem struct {
 	XPReward                int            `json:"xpReward"`
 	ExecutionTimeoutSeconds int            `json:"executionTimeoutSeconds,omitempty"`
 	ConsumesExecutionQuota  bool           `json:"consumesExecutionQuota,omitempty"`
+	CreatedAt               time.Time      `json:"createdAt"`
+	UpdatedAt               time.Time      `json:"updatedAt"`
 }
 
 type Progress struct {

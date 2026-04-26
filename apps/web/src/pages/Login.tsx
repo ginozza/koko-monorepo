@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Eye, EyeOff, Ghost, Loader2 } from "lucide-react";
 import { clearBillingState, setBillingRequired } from "@/lib/billing";
+import { useAuth } from "@/contexts/AuthContext";
 
 declare global {
   interface Window {
@@ -42,6 +43,7 @@ type AuthResponsePayload = {
 
 const Login = () => {
   const navigate = useNavigate();
+  const { refreshUser } = useAuth();
   const googleButtonRef = useRef<HTMLDivElement | null>(null);
 
   const [email, setEmail] = useState("");
@@ -98,11 +100,13 @@ const Login = () => {
 
         if (payload.requiresBilling) {
           setBillingRequired(true);
+          await refreshUser();
           navigate("/billing", { replace: true });
           return;
         }
 
         clearBillingState();
+        await refreshUser();
         navigate(resolveDashboardPath(payload.user?.role), { replace: true });
       } catch {
         setError("No se pudo iniciar sesión con Google.");
@@ -179,7 +183,17 @@ const Login = () => {
       }
 
       const payload = (await response.json()) as AuthResponsePayload;
+      console.log("[Login] Success payload:", payload);
       clearBillingState();
+      
+      try {
+        console.log("[Login] Refreshing user context...");
+        await refreshUser();
+        console.log("[Login] Refresh done. Navigating...");
+      } catch (refreshErr) {
+        console.error("[Login] refreshUser failed but login was OK:", refreshErr);
+      }
+
       navigate(resolveDashboardPath(payload.user?.role), { replace: true });
     } catch {
       setError("No fue posible contactar el servidor de autenticación.");

@@ -5,7 +5,6 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Progress } from "@/components/ui/progress";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import ActivityRenderer from "@/components/courses/ActivityRenderer";
-import PlatformHeader from "@/components/layout/PlatformHeader";
 import { Skeleton } from "@/components/ui/skeleton";
 
 interface GuidedCourse {
@@ -298,7 +297,6 @@ const CourseWorkspace = () => {
   if (!user) {
     return (
       <div className="bn-page">
-        <PlatformHeader user={null} />
         <main className="bn-container py-10">
           <Card className="border-border/60 bg-card/40">
             <CardHeader>
@@ -359,7 +357,6 @@ const CourseWorkspace = () => {
 
   return (
     <div className="bn-page">
-      <PlatformHeader user={user} />
       <main className="bn-container py-6 md:py-8">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>

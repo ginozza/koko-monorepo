@@ -15,6 +15,7 @@ type HeaderUser = {
 };
 
 const monitorNavItems = [
+  { to: "/community", label: "Comunidad", icon: Terminal },
   { to: "/live/monitorias", label: "Monitorias", icon: Video },
   { to: "/instructor/content", label: "Rutas", icon: BookMarked },
 ] as const;
@@ -31,7 +32,7 @@ const MonitorHeader = ({ user }: { user?: HeaderUser | null }) => {
   return (
     <header className="sticky top-0 z-40 border-b border-border/40 bg-background/75 backdrop-blur-xl">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
-        <Link to="/monitor/dashboard" className="group flex items-center gap-2">
+        <Link to={user?.role === "admin" ? "/admin/dashboard" : "/monitor/dashboard"} className="group flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
             <svg
               viewBox="0 0 24 24"
