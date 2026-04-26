@@ -34,7 +34,11 @@ const adminNavItems = [
 ] as const;
 
 const PlatformHeader = ({ user }: { user?: HeaderUser | null }) => {
+  const isAnonymous = !user?.username;
   const navItems = useMemo(() => {
+    if (isAnonymous) {
+      return [{ to: "/courses", label: "Rutas", icon: Layers3 }] as const;
+    }
     if (user?.role === "admin") {
       return adminNavItems;
     }
@@ -42,7 +46,7 @@ const PlatformHeader = ({ user }: { user?: HeaderUser | null }) => {
       return instructorNavItems;
     }
     return learnerNavItems;
-  }, [user?.role]);
+  }, [isAnonymous, user?.role]);
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/40 bg-background/75 backdrop-blur-xl">
@@ -91,18 +95,37 @@ const PlatformHeader = ({ user }: { user?: HeaderUser | null }) => {
           })}
         </nav>
 
-        <ProfileButton
-          role={user?.role}
-          username={user?.username}
-          avatarPreset={user?.avatarPreset}
-          equippedIcon={user?.equippedIcon}
-          equippedFrame={user?.equippedFrame}
-          variant="ghost"
-          className="border border-transparent bg-transparent text-muted-foreground hover:border-primary/40 hover:bg-primary/15 hover:text-primary"
-        />
+        {isAnonymous ? (
+          <div className="flex items-center gap-2">
+            <ButtonLink to="/login" label="Iniciar sesión" />
+            <ButtonLink to="/register" label="Registrarse" primary />
+          </div>
+        ) : (
+          <ProfileButton
+            role={user?.role}
+            username={user?.username}
+            avatarPreset={user?.avatarPreset}
+            equippedIcon={user?.equippedIcon}
+            equippedFrame={user?.equippedFrame}
+            variant="ghost"
+            className="border border-transparent bg-transparent text-muted-foreground hover:border-primary/40 hover:bg-primary/15 hover:text-primary"
+          />
+        )}
       </div>
     </header>
   );
 };
+
+const ButtonLink = ({ to, label, primary = false }: { to: string; label: string; primary?: boolean }) => (
+  <Link
+    to={to}
+    className={cn(
+      "inline-flex items-center rounded-full px-3 py-1.5 text-xs font-semibold transition",
+      primary ? "bg-primary text-primary-foreground hover:opacity-90" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+    )}
+  >
+    {label}
+  </Link>
+);
 
 export default PlatformHeader;

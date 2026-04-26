@@ -106,6 +106,9 @@ type CourseDraft = {
   status: CourseStatus;
   createdBy: string;
   createdAt: string;
+  whatYouWillLearn?: string[];
+  skills?: string[];
+  level?: "beginner" | "intermediate" | "advanced";
   classes: ClassDraft[];
 };
 
@@ -478,6 +481,9 @@ const ContentManagement = () => {
         status: "draft",
         createdBy: user?.username || "unknown",
         createdAt: new Date().toISOString(),
+        whatYouWillLearn: [],
+        skills: [],
+        level: "intermediate",
         classes: [emptyClass()],
       };
 
@@ -573,6 +579,17 @@ const ContentManagement = () => {
       if (catalogReady) {
         void persistCourses(next);
       }
+      await fetch(`${API_URL}/instructor/courses/${encodeURIComponent(normalized.id)}/metadata`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          whatYouWillLearn: normalized.whatYouWillLearn || [],
+          skills: normalized.skills || [],
+          estimatedDurationHours: normalized.estimatedHours || 0,
+          level: normalized.level || "intermediate",
+        }),
+      });
       setCourseSuccess(`Cambios guardados en "${normalized.title}".`);
       setEditingCourse(null);
       setSelectedClassID("");
@@ -961,6 +978,40 @@ const ContentManagement = () => {
                     <option value="pending">Pendiente</option>
                     <option value="published">Publicado</option>
                   </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-foreground">Nivel</label>
+                  <select
+                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                    value={editingCourse.level || "intermediate"}
+                    onChange={(event) => setEditingCourse({ ...editingCourse, level: event.target.value as "beginner" | "intermediate" | "advanced" })}
+                  >
+                    <option value="beginner">Beginner</option>
+                    <option value="intermediate">Intermediate</option>
+                    <option value="advanced">Advanced</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-foreground">Qué aprenderás (uno por línea)</label>
+                  <textarea
+                    className="mt-2 min-h-24 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                    value={(editingCourse.whatYouWillLearn || []).join("\n")}
+                    onChange={(event) => setEditingCourse({
+                      ...editingCourse,
+                      whatYouWillLearn: event.target.value.split("\n").map((item) => item.trim()).filter(Boolean),
+                    })}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-foreground">Habilidades (separadas por coma)</label>
+                  <input
+                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                    value={(editingCourse.skills || []).join(", ")}
+                    onChange={(event) => setEditingCourse({
+                      ...editingCourse,
+                      skills: event.target.value.split(",").map((item) => item.trim()).filter(Boolean),
+                    })}
+                  />
                 </div>
               </div>
             </div>

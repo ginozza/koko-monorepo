@@ -50,7 +50,15 @@ const publicPaths = new Set([
   "/privacy",
   "/about",
   "/monitor/login",
+  "/courses",
 ]);
+
+const isPublicPath = (pathname: string) => {
+  if (publicPaths.has(pathname)) return true;
+  // Public marketing pages with params.
+  if (/^\/courses\/[^/]+\/info$/.test(pathname)) return true;
+  return false;
+};
 
 const PublicRoutes = () => (
   <Routes>
@@ -65,6 +73,8 @@ const PublicRoutes = () => (
     <Route path="/terms" element={<Terms />} />
     <Route path="/privacy" element={<Privacy />} />
     <Route path="/about" element={<About />} />
+    <Route path="/courses" element={<Courses />} />
+    <Route path="/courses/:courseID/info" element={<CourseInfo />} />
   </Routes>
 );
 
@@ -203,7 +213,7 @@ const PrivateRoutes = () => (
 
 const RouteSwitch = () => {
   const { pathname } = useLocation();
-  return publicPaths.has(pathname) ? <PublicRoutes /> : <PrivateRoutes />;
+  return isPublicPath(pathname) ? <PublicRoutes /> : <PrivateRoutes />;
 };
 
 const RequireNoPendingBilling = ({ children }: { children: JSX.Element }) => {

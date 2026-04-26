@@ -5,22 +5,12 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
 	"koko/api/internal/domain"
-)
-
-// --------------------------------------------------------------------------
-// In-memory session store (no persistence layer needed until DB migration)
-// --------------------------------------------------------------------------
-
-var (
-	sessionsMu sync.RWMutex
-	sessions   = make(map[string]domain.MentoringSession)
 )
 
 
@@ -53,21 +43,71 @@ func (h *Handler) ListSessions(w http.ResponseWriter, r *http.Request) {
 
 	courseID := strings.TrimSpace(r.URL.Query().Get("courseId"))
 	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
+	list := h.service.ListSessions(courseID, statusFilter)
+	sort.Slice(list, func(i, j int) bool {
+		return list[i].ScheduledAt.Before(list[j].ScheduledAt)
+	})
 
-	sessionsMu.RLock()
-	list := make([]domain.MentoringSession, 0, len(sessions))
-	for _, s := range sessions {
+	writeJSON(w, http.StatusOK, list)
+}
+
+// ListPublicSessions godoc: GET /public/sessions — marketing-safe list (no sessionUrl).
+func (h *Handler) ListPublicSessions(w http.ResponseWriter, r *http.Request) {
+	courseID := strings.TrimSpace(r.URL.Query().Get("courseId"))
+	statusFilter := strings.TrimSpace(r.URL.Query().Get("status"))
+
+	type publicSession struct {
+		ID              string               `json:"id"`
+		MonitorID       string               `json:"monitorId"`
+		MonitorName     string               `json:"monitorName"`
+		MonitorUsername string               `json:"monitorUsername"`
+		CourseID        string               `json:"courseId,omitempty"`
+		CourseIDs       []string             `json:"courseIds,omitempty"`
+		Title           string               `json:"title"`
+		Description     string               `json:"description"`
+		Platform        domain.SessionPlatform `json:"platform"`
+		ScheduledAt     time.Time            `json:"scheduledAt"`
+		DurationMinutes int                  `json:"durationMinutes"`
+		Status          domain.SessionStatus `json:"status"`
+		CreatedAt       time.Time            `json:"createdAt"`
+		UpdatedAt       time.Time            `json:"updatedAt"`
+	}
+
+	list := make([]publicSession, 0)
+	for _, s := range h.service.ListSessions(courseID, statusFilter) {
 		s.Status = computeSessionStatus(s)
 		if courseID != "" && s.CourseID != courseID {
-			continue
+			matched := false
+			for _, sessionCourseID := range s.CourseIDs {
+				if sessionCourseID == courseID {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
 		}
 		if statusFilter != "" && string(s.Status) != statusFilter {
 			continue
 		}
-		list = append(list, s)
+		list = append(list, publicSession{
+			ID:              s.ID,
+			MonitorID:       s.MonitorID,
+			MonitorName:     s.MonitorName,
+			MonitorUsername: s.MonitorUsername,
+			CourseID:        s.CourseID,
+			CourseIDs:       s.CourseIDs,
+			Title:           s.Title,
+			Description:     s.Description,
+			Platform:        s.Platform,
+			ScheduledAt:     s.ScheduledAt,
+			DurationMinutes: s.DurationMinutes,
+			Status:          s.Status,
+			CreatedAt:       s.CreatedAt,
+			UpdatedAt:       s.UpdatedAt,
+		})
 	}
-	sessionsMu.RUnlock()
-
 	sort.Slice(list, func(i, j int) bool {
 		return list[i].ScheduledAt.Before(list[j].ScheduledAt)
 	})
@@ -83,9 +123,7 @@ func (h *Handler) GetSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	id := chi.URLParam(r, "id")
-	sessionsMu.RLock()
-	s, ok := sessions[id]
-	sessionsMu.RUnlock()
+	s, ok := h.service.GetSession(id)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "session not found"})
 		return
@@ -103,7 +141,8 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		CourseID        string `json:"courseId"`
+		CourseID        string   `json:"courseId"`
+		CourseIDs       []string `json:"courseIds"`
 		Title           string `json:"title"`
 		Description     string `json:"description"`
 		Platform        string `json:"platform"`
@@ -141,29 +180,34 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 		durationMinutes = 60
 	}
 
-	now := time.Now()
 	s := domain.MentoringSession{
 		ID:              uuid.New().String(),
 		MonitorID:       user.ID,
 		MonitorName:     user.Name,
 		MonitorUsername: user.Username,
 		CourseID:        strings.TrimSpace(req.CourseID),
+		CourseIDs:       normalizeSessionCourseIDs(req.CourseID, req.CourseIDs),
 		Title:           title,
 		Description:     strings.TrimSpace(req.Description),
 		Platform:        platform,
 		SessionURL:      sessionURL,
 		ScheduledAt:     scheduledAt,
 		DurationMinutes: durationMinutes,
-		CreatedAt:       now,
-		UpdatedAt:       now,
+		CreatedAt:       time.Now(),
+		UpdatedAt:       time.Now(),
 	}
+	if len(s.CourseIDs) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "courseIds is required"})
+		return
+	}
+	s.CourseID = s.CourseIDs[0]
 	s.Status = computeSessionStatus(s)
-
-	sessionsMu.Lock()
-	sessions[s.ID] = s
-	sessionsMu.Unlock()
-
-	writeJSON(w, http.StatusCreated, s)
+	created, err := h.service.UpsertSession(user, s)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
 }
 
 // UpdateSession godoc: PATCH /sessions/{id} — only the owning monitor or admins.
@@ -176,9 +220,7 @@ func (h *Handler) UpdateSession(w http.ResponseWriter, r *http.Request) {
 
 	id := chi.URLParam(r, "id")
 
-	sessionsMu.RLock()
-	s, exists := sessions[id]
-	sessionsMu.RUnlock()
+	s, exists := h.service.GetSession(id)
 	if !exists {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "session not found"})
 		return
@@ -192,6 +234,8 @@ func (h *Handler) UpdateSession(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Title           *string `json:"title"`
 		Description     *string `json:"description"`
+		CourseID        *string `json:"courseId"`
+		CourseIDs       *[]string `json:"courseIds"`
 		Platform        *string `json:"platform"`
 		SessionURL      *string `json:"sessionUrl"`
 		RecordingURL    *string `json:"recordingUrl"`
@@ -208,6 +252,23 @@ func (h *Handler) UpdateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Description != nil {
 		s.Description = strings.TrimSpace(*req.Description)
+	}
+	if req.CourseID != nil {
+		s.CourseID = strings.TrimSpace(*req.CourseID)
+	}
+	if req.CourseIDs != nil || req.CourseID != nil {
+		var next []string
+		if req.CourseIDs != nil {
+			next = *req.CourseIDs
+		}
+		fallback := s.CourseID
+		if req.CourseID != nil {
+			fallback = strings.TrimSpace(*req.CourseID)
+		}
+		s.CourseIDs = normalizeSessionCourseIDs(fallback, next)
+		if len(s.CourseIDs) > 0 {
+			s.CourseID = s.CourseIDs[0]
+		}
 	}
 	if req.Platform != nil {
 		p := domain.SessionPlatform(strings.ToLower(strings.TrimSpace(*req.Platform)))
@@ -239,11 +300,13 @@ func (h *Handler) UpdateSession(w http.ResponseWriter, r *http.Request) {
 	s.UpdatedAt = time.Now()
 	s.Status = computeSessionStatus(s)
 
-	sessionsMu.Lock()
-	sessions[s.ID] = s
-	sessionsMu.Unlock()
+	updated, err := h.service.UpsertSession(user, s)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 
-	writeJSON(w, http.StatusOK, s)
+	writeJSON(w, http.StatusOK, updated)
 }
 
 // DeleteSession godoc: DELETE /sessions/{id} — only the owning monitor or admins.
@@ -256,9 +319,7 @@ func (h *Handler) DeleteSession(w http.ResponseWriter, r *http.Request) {
 
 	id := chi.URLParam(r, "id")
 
-	sessionsMu.RLock()
-	s, exists := sessions[id]
-	sessionsMu.RUnlock()
+	s, exists := h.service.GetSession(id)
 	if !exists {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "session not found"})
 		return
@@ -269,9 +330,32 @@ func (h *Handler) DeleteSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sessionsMu.Lock()
-	delete(sessions, id)
-	sessionsMu.Unlock()
+	if err := h.service.DeleteSession(user, id); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "not found") {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+		return
+	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+func normalizeSessionCourseIDs(primary string, many []string) []string {
+	result := make([]string, 0, len(many)+1)
+	seen := map[string]bool{}
+	add := func(value string) {
+		cleaned := strings.TrimSpace(value)
+		if cleaned == "" || seen[cleaned] {
+			return
+		}
+		seen[cleaned] = true
+		result = append(result, cleaned)
+	}
+	add(primary)
+	for _, item := range many {
+		add(item)
+	}
+	return result
 }

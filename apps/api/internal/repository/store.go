@@ -37,6 +37,10 @@ type MemoryStore struct {
 	publishedContentCatalogVersion int
 	progress                       map[string]domain.Progress
 	courseProgress                 map[string]domain.CourseProgress
+	courseEnrollments              map[string]domain.CourseEnrollment
+	mentoringSessions              map[string]domain.MentoringSession
+	courseMetadata                 map[string]domain.CourseMetadata
+	courseReviews                  map[string][]domain.CourseReview
 	posts                          map[string]domain.CommunityPost
 	replies                        map[string][]domain.CommunityReply
 	reports                        []domain.CommunityReport
@@ -98,6 +102,10 @@ func NewMemoryStore() *MemoryStore {
 		publishedContentCatalogVersion: 0,
 		progress:                       make(map[string]domain.Progress),
 		courseProgress:                 make(map[string]domain.CourseProgress),
+		courseEnrollments:              make(map[string]domain.CourseEnrollment),
+		mentoringSessions:              make(map[string]domain.MentoringSession),
+		courseMetadata:                 make(map[string]domain.CourseMetadata),
+		courseReviews:                  make(map[string][]domain.CourseReview),
 		posts:                          make(map[string]domain.CommunityPost),
 		replies:                        make(map[string][]domain.CommunityReply),
 		reports:                        []domain.CommunityReport{},
@@ -108,6 +116,217 @@ func NewMemoryStore() *MemoryStore {
 	}
 	s.seed()
 	return s
+}
+
+func enrollmentKey(userID, courseID string) string {
+	return strings.TrimSpace(userID) + "|" + strings.TrimSpace(courseID)
+}
+
+func (s *MemoryStore) GetCourseEnrollment(userID, courseID string) (domain.CourseEnrollment, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	item, ok := s.courseEnrollments[enrollmentKey(userID, courseID)]
+	return item, ok
+}
+
+func (s *MemoryStore) EnrollInCourse(userID, courseID string) domain.CourseEnrollment {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	key := enrollmentKey(userID, courseID)
+	if existing, ok := s.courseEnrollments[key]; ok {
+		if existing.Status == "" {
+			existing.Status = domain.EnrollmentStatusEnrolled
+		}
+		if existing.CreatedAt.IsZero() {
+			existing.CreatedAt = now
+		}
+		existing.UpdatedAt = now
+		s.courseEnrollments[key] = existing
+		if err := s.persistCourseEnrollment(existing); err != nil {
+			logPersistenceError("enroll_existing", err)
+		}
+		return existing
+	}
+	item := domain.CourseEnrollment{
+		UserID:    strings.TrimSpace(userID),
+		CourseID:  strings.TrimSpace(courseID),
+		Status:    domain.EnrollmentStatusEnrolled,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	s.courseEnrollments[key] = item
+	if err := s.persistCourseEnrollment(item); err != nil {
+		logPersistenceError("enroll_new", err)
+	}
+	return item
+}
+
+func (s *MemoryStore) MarkCourseCompleted(userID, courseID string) (domain.CourseEnrollment, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	key := enrollmentKey(userID, courseID)
+	item, ok := s.courseEnrollments[key]
+	if !ok {
+		return domain.CourseEnrollment{}, false
+	}
+	item.Status = domain.EnrollmentStatusCompleted
+	item.UpdatedAt = now
+	if item.CreatedAt.IsZero() {
+		item.CreatedAt = now
+	}
+	s.courseEnrollments[key] = item
+	if err := s.persistCourseEnrollment(item); err != nil {
+		logPersistenceError("complete_enrollment", err)
+	}
+	return item, true
+}
+
+func (s *MemoryStore) ListSessions(courseID, status string) []domain.MentoringSession {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	filterCourseID := strings.TrimSpace(courseID)
+	filterStatus := strings.TrimSpace(status)
+	items := make([]domain.MentoringSession, 0, len(s.mentoringSessions))
+	for _, item := range s.mentoringSessions {
+		if filterCourseID != "" {
+			matched := item.CourseID == filterCourseID
+			if !matched {
+				for _, sessionCourseID := range item.CourseIDs {
+					if sessionCourseID == filterCourseID {
+						matched = true
+						break
+					}
+				}
+			}
+			if !matched {
+				continue
+			}
+		}
+		if len(item.CourseIDs) == 0 && item.CourseID != "" {
+			item.CourseIDs = []string{item.CourseID}
+		}
+		if item.CourseID == "" && len(item.CourseIDs) > 0 {
+			item.CourseID = item.CourseIDs[0]
+		}
+		if filterCourseID != "" && item.CourseID == "" {
+			continue
+		}
+		if filterStatus != "" && string(item.Status) != filterStatus {
+			continue
+		}
+		items = append(items, item)
+	}
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].ScheduledAt.Before(items[j].ScheduledAt)
+	})
+	return items
+}
+
+func (s *MemoryStore) GetSession(id string) (domain.MentoringSession, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	item, ok := s.mentoringSessions[strings.TrimSpace(id)]
+	return item, ok
+}
+
+func (s *MemoryStore) UpsertSession(item domain.MentoringSession) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.mentoringSessions[item.ID] = item
+	if err := s.persistMentoringSession(item); err != nil {
+		logPersistenceError("upsert_session", err)
+	}
+}
+
+func (s *MemoryStore) DeleteSession(id string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id = strings.TrimSpace(id)
+	if _, ok := s.mentoringSessions[id]; !ok {
+		return false
+	}
+	delete(s.mentoringSessions, id)
+	if err := s.deleteMentoringSession(id); err != nil {
+		logPersistenceError("delete_session", err)
+	}
+	return true
+}
+
+func (s *MemoryStore) GetCourseMetadata(courseID string) (domain.CourseMetadata, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	item, ok := s.courseMetadata[strings.TrimSpace(courseID)]
+	return item, ok
+}
+
+func (s *MemoryStore) UpsertCourseMetadata(item domain.CourseMetadata) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	item.CourseID = strings.TrimSpace(item.CourseID)
+	item.WhatYouWillLearn = normalizeStringSlice(item.WhatYouWillLearn)
+	item.Skills = normalizeStringSlice(item.Skills)
+	if item.UpdatedAt.IsZero() {
+		item.UpdatedAt = time.Now()
+	}
+	s.courseMetadata[item.CourseID] = item
+	if err := s.persistCourseMetadata(item); err != nil {
+		logPersistenceError("upsert_course_metadata", err)
+	}
+}
+
+func (s *MemoryStore) ListCourseReviews(courseID string, limit int) []domain.CourseReview {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	items := append([]domain.CourseReview{}, s.courseReviews[strings.TrimSpace(courseID)]...)
+	sort.Slice(items, func(i, j int) bool {
+		return items[i].CreatedAt.After(items[j].CreatedAt)
+	})
+	if limit > 0 && len(items) > limit {
+		items = items[:limit]
+	}
+	return items
+}
+
+func (s *MemoryStore) UpsertCourseReview(item domain.CourseReview) domain.CourseReview {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	courseID := strings.TrimSpace(item.CourseID)
+	items := s.courseReviews[courseID]
+	replaced := false
+	for idx, existing := range items {
+		if existing.ID == item.ID {
+			items[idx] = item
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		items = append(items, item)
+	}
+	s.courseReviews[courseID] = items
+	if err := s.persistCourseReview(item); err != nil {
+		logPersistenceError("upsert_course_review", err)
+	}
+	return item
+}
+
+func normalizeStringSlice(values []string) []string {
+	if len(values) == 0 {
+		return []string{}
+	}
+	result := make([]string, 0, len(values))
+	seen := map[string]bool{}
+	for _, value := range values {
+		cleaned := strings.TrimSpace(value)
+		if cleaned == "" || seen[cleaned] {
+			continue
+		}
+		seen[cleaned] = true
+		result = append(result, cleaned)
+	}
+	return result
 }
 
 func (s *MemoryStore) seed() {
@@ -135,6 +354,8 @@ func (s *MemoryStore) seed() {
 
 	seedUsers := []domain.User{
 		{ID: "u-admin", Name: "Juan Simancas", Username: "juansadmin", University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, Email: adminEmail, AvatarPreset: 4, Password: adminPassword, Role: domain.RoleAdmin, Plan: domain.PlanGuided, GlobalXP: 1800, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
+		{ID: "u-instructor", Name: "Monitora Linux", Username: "monitora.linux", University: "Universidad de los Andes", Bio: "Monitoría académica enfocada en Linux internals, scheduler y memoria virtual.", Links: []string{}, Email: "u-instructor@seed.local", AvatarPreset: 1, Password: "", Role: domain.RoleInstructor, Plan: "", GlobalXP: 0, DomainXP: map[string]int{}, Level: 1, Streak: 0, Achievements: []string{"Cuenta monitor creada"}},
+		{ID: "u-instructor-2", Name: "Monitor Kernel", Username: "monitor.kernel", University: "Universidad Nacional", Bio: "Apoyo en laboratorios de sistemas: debugging, procesos e IPC.", Links: []string{}, Email: "u-instructor-2@seed.local", AvatarPreset: 6, Password: "", Role: domain.RoleInstructor, Plan: "", GlobalXP: 0, DomainXP: map[string]int{}, Level: 1, Streak: 0, Achievements: []string{"Cuenta monitor creada"}},
 	}
 
 	if demoSeedEnabled() {
@@ -326,7 +547,7 @@ func (s *MemoryStore) seed() {
 			Title:          "Curso Guiado: Linux Internals Aplicado",
 			Description:    "Laboratorios guiados sobre scheduler, memoria virtual y debugging de kernel space.",
 			RequiresPlan:   domain.PlanGuided,
-			ModuleIDs:      []string{"mod-gc-os-video"},
+			ModuleIDs:      []string{"mod-gc-os-video", "mod-gc-os-mem"},
 		},
 	}
 
@@ -342,7 +563,8 @@ func (s *MemoryStore) seed() {
 		{ID: "mod-ai-math", LearningPathID: "lp-ai", Title: "Fundamentos Matematicos", Order: 1, LessonIDs: []string{"lesson-ai-math-1"}},
 		{ID: "mod-ai-models", LearningPathID: "lp-ai", Title: "Modelos Introductorios", Order: 2, LessonIDs: []string{"lesson-ai-models-1"}},
 		{ID: "mod-gc-comp-video", LearningPathID: "lp-compilers", GuidedCourseID: "gc-compilers", Title: "Laboratorio Guiado LR", Order: 1, LessonIDs: []string{"lesson-gc-comp-1"}},
-		{ID: "mod-gc-os-video", LearningPathID: "lp-os", GuidedCourseID: "gc-os", Title: "Laboratorio Guiado de Scheduler", Order: 1, LessonIDs: []string{"lesson-gc-os-1"}},
+		{ID: "mod-gc-os-video", LearningPathID: "lp-os", GuidedCourseID: "gc-os", Title: "Linux Internals: Scheduler y Procesos", Order: 1, LessonIDs: []string{"lesson-gc-os-1", "lesson-gc-os-2"}},
+		{ID: "mod-gc-os-mem", LearningPathID: "lp-os", GuidedCourseID: "gc-os", Title: "Linux Internals: Memoria Virtual", Order: 2, LessonIDs: []string{"lesson-gc-os-3"}},
 	}
 
 	for _, m := range modules {
@@ -420,7 +642,27 @@ func (s *MemoryStore) seed() {
 			Summary:    "Analisis de latencia bajo carga y tuning de prioridades.",
 			Theory:     "El scheduler balancea fairness y throughput. Se observan metricas reales de latencia y starvation.",
 			VideoURL:   "https://videos.koko.dev/os/scheduler-lab-01",
-			ContentIDs: []string{"content-guided-lab-scheduler"},
+			MonitorIDs: []string{"u-instructor", "u-instructor-2"},
+			ContentIDs: []string{"content-guided-ex-sched", "content-guided-lab-scheduler", "content-guided-exam-sched"},
+		},
+		{
+			ID:         "lesson-gc-os-2",
+			ModuleID:   "mod-gc-os-video",
+			Title:      "Teoría aplicada: estados de proceso y señales",
+			Summary:    "Modelo de estados, señales y observabilidad con herramientas de usuario.",
+			Theory:     "Se revisan estados de proceso (R/S/D/Z), señales comunes, y cómo inspeccionar con ps/top/strace de forma responsable.",
+			MonitorIDs: []string{"u-instructor"},
+			ContentIDs: []string{"content-guided-ex-signals", "content-guided-project-proc"},
+		},
+		{
+			ID:         "lesson-gc-os-3",
+			ModuleID:   "mod-gc-os-mem",
+			Title:      "Video guiado: memoria virtual y page faults",
+			Summary:    "Entiende tablas de páginas, TLB y fallos de página en Linux.",
+			Theory:     "Exploramos demanda de páginas, swapping, y cómo leer métricas para entender presión de memoria.",
+			VideoURL:   "https://videos.koko.dev/os/vm-01",
+			MonitorIDs: []string{"u-instructor-2"},
+			ContentIDs: []string{"content-guided-lab-vm", "content-guided-exam-vm"},
 		},
 	}
 
@@ -581,6 +823,85 @@ func (s *MemoryStore) seed() {
 			XPReward:                90,
 			ExecutionTimeoutSeconds: 5,
 			ConsumesExecutionQuota:  true,
+			MonitorIDs:              []string{"u-instructor", "u-instructor-2"},
+		},
+		{
+			ID:                      "content-guided-ex-sched",
+			LessonID:                "lesson-gc-os-1",
+			Type:                    domain.ContentExercise,
+			Title:                   "Ejercicio: métricas de latencia (simplificado)",
+			Statement:               "Lee dos enteros a b y devuelve su diferencia absoluta.",
+			Language:                "python",
+			TestCases:               []domain.TestCase{{Input: "10 7\n", ExpectedOutput: "3"}, {Input: "3 19\n", ExpectedOutput: "16"}},
+			XPReward:                70,
+			ExecutionTimeoutSeconds: 4,
+			ConsumesExecutionQuota:  false,
+			MonitorIDs:              []string{"u-instructor"},
+		},
+		{
+			ID:                      "content-guided-exam-sched",
+			LessonID:                "lesson-gc-os-1",
+			Type:                    domain.ContentExam,
+			Title:                   "Examen: orden de ejecución",
+			Statement:               "Lee N y luego N enteros. Devuelve el máximo.",
+			Language:                "cpp",
+			TestCases:               []domain.TestCase{{Input: "5\n1 9 2 3 7\n", ExpectedOutput: "9"}, {Input: "3\n-1 -2 -3\n", ExpectedOutput: "-1"}},
+			XPReward:                120,
+			ExecutionTimeoutSeconds: 6,
+			ConsumesExecutionQuota:  false,
+			MonitorIDs:              []string{"u-instructor-2"},
+		},
+		{
+			ID:                      "content-guided-ex-signals",
+			LessonID:                "lesson-gc-os-2",
+			Type:                    domain.ContentExercise,
+			Title:                   "Ejercicio: normalización de estados",
+			Statement:               "Lee una palabra y devuélvela en minúsculas.",
+			Language:                "python",
+			TestCases:               []domain.TestCase{{Input: "RUNNING\n", ExpectedOutput: "running"}, {Input: "Stopped\n", ExpectedOutput: "stopped"}},
+			XPReward:                70,
+			ExecutionTimeoutSeconds: 4,
+			ConsumesExecutionQuota:  false,
+			MonitorIDs:              []string{"u-instructor"},
+		},
+		{
+			ID:                      "content-guided-project-proc",
+			LessonID:                "lesson-gc-os-2",
+			Type:                    domain.ContentProject,
+			Title:                   "Proyecto: contador de syscalls (toy)",
+			Statement:               "Lee una línea (string). Devuelve cuántos caracteres alfabéticos contiene.",
+			Language:                "rust",
+			TestCases:               []domain.TestCase{{Input: "openat(3, \"x\")\n", ExpectedOutput: "7"}, {Input: "1234\n", ExpectedOutput: "0"}},
+			XPReward:                200,
+			ExecutionTimeoutSeconds: 8,
+			ConsumesExecutionQuota:  false,
+			MonitorIDs:              []string{"u-instructor-2"},
+		},
+		{
+			ID:                      "content-guided-lab-vm",
+			LessonID:                "lesson-gc-os-3",
+			Type:                    domain.ContentLab,
+			Title:                   "Lab: page faults (toy)",
+			Statement:               "Lee N y luego N enteros. Devuelve cuántos son negativos.",
+			Language:                "c",
+			TestCases:               []domain.TestCase{{Input: "5\n-1 0 3 -9 2\n", ExpectedOutput: "2"}, {Input: "3\n1 2 3\n", ExpectedOutput: "0"}},
+			XPReward:                90,
+			ExecutionTimeoutSeconds: 6,
+			ConsumesExecutionQuota:  true,
+			MonitorIDs:              []string{"u-instructor-2"},
+		},
+		{
+			ID:                      "content-guided-exam-vm",
+			LessonID:                "lesson-gc-os-3",
+			Type:                    domain.ContentExam,
+			Title:                   "Examen: TLB hits (simplificado)",
+			Statement:               "Lee a b c. Devuelve a*b + c.",
+			Language:                "python",
+			TestCases:               []domain.TestCase{{Input: "2 5 1\n", ExpectedOutput: "11"}, {Input: "-1 3 4\n", ExpectedOutput: "1"}},
+			XPReward:                120,
+			ExecutionTimeoutSeconds: 4,
+			ConsumesExecutionQuota:  false,
+			MonitorIDs:              []string{"u-instructor"},
 		},
 	}
 
@@ -797,6 +1118,18 @@ func (s *MemoryStore) HardDeleteUser(id string) bool {
 	if s.db != nil {
 		if _, err := s.db.Exec(`DELETE FROM users WHERE id = $1`, id); err != nil {
 			logPersistenceError("hard_delete_user", err)
+		}
+		if _, err := s.db.Exec(`DELETE FROM user_progress WHERE user_id = $1`, id); err != nil {
+			logPersistenceError("hard_delete_user_progress", err)
+		}
+		if _, err := s.db.Exec(`DELETE FROM course_progress WHERE user_id = $1`, id); err != nil {
+			logPersistenceError("hard_delete_course_progress", err)
+		}
+		if _, err := s.db.Exec(`DELETE FROM course_enrollments WHERE user_id = $1`, id); err != nil {
+			logPersistenceError("hard_delete_course_enrollments", err)
+		}
+		if _, err := s.db.Exec(`DELETE FROM course_reviews WHERE user_id = $1`, id); err != nil {
+			logPersistenceError("hard_delete_course_reviews", err)
 		}
 	}
 
@@ -1271,6 +1604,9 @@ func (s *MemoryStore) GetProgress(userID string) domain.Progress {
 			LastCompletionDate: "",
 		}
 		s.progress[userID] = current
+		if err := s.persistUserProgress(current); err != nil {
+			logPersistenceError("create_user_progress", err)
+		}
 	}
 	return current
 }
@@ -1279,6 +1615,9 @@ func (s *MemoryStore) SaveProgress(progress domain.Progress) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.progress[progress.UserID] = progress
+	if err := s.persistUserProgress(progress); err != nil {
+		logPersistenceError("save_user_progress", err)
+	}
 }
 
 func courseProgressKey(userID, courseID string) string {
@@ -1301,6 +1640,9 @@ func (s *MemoryStore) SaveCourseProgress(progress domain.CourseProgress) {
 		progress.ActivityScores = map[string]int{}
 	}
 	s.courseProgress[courseProgressKey(progress.UserID, progress.CourseID)] = progress
+	if err := s.persistCourseProgress(progress); err != nil {
+		logPersistenceError("save_course_progress", err)
+	}
 }
 
 func (s *MemoryStore) ListCourseProgressByUser(userID string) []domain.CourseProgress {

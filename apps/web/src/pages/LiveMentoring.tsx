@@ -25,6 +25,7 @@ type MentoringSession = {
   monitorName: string;
   monitorUsername: string;
   courseId: string;
+  courseIds?: string[];
   title: string;
   description: string;
   platform: SessionPlatform;
@@ -54,7 +55,7 @@ const PLATFORM_OPTIONS: { value: SessionPlatform; label: string }[] = [
 type SessionFormState = {
   title: string;
   description: string;
-  courseId: string;
+  courseIds: string;
   platform: SessionPlatform;
   sessionUrl: string;
   scheduledAt: string;
@@ -62,12 +63,12 @@ type SessionFormState = {
 };
 
 const emptyForm = (): SessionFormState => ({
-  title: "", description: "", courseId: "", platform: "meet",
+  title: "", description: "", courseIds: "", platform: "meet",
   sessionUrl: "", scheduledAt: "", durationMinutes: "60",
 });
 
 const sessionToForm = (s: MentoringSession): SessionFormState => ({
-  title: s.title, description: s.description, courseId: s.courseId,
+  title: s.title, description: s.description, courseIds: (s.courseIds && s.courseIds.length > 0 ? s.courseIds : (s.courseId ? [s.courseId] : [])).join(", "),
   platform: s.platform, sessionUrl: s.sessionUrl,
   scheduledAt: s.scheduledAt.slice(0, 16),
   durationMinutes: String(s.durationMinutes),
@@ -98,7 +99,7 @@ const SessionFormModal = ({
       const body = {
         title: form.title.trim(),
         description: form.description.trim(),
-        courseId: form.courseId.trim(),
+        courseIds: form.courseIds.split(",").map((item) => item.trim()).filter(Boolean),
         platform: form.platform,
         sessionUrl: form.sessionUrl.trim(),
         scheduledAt: new Date(form.scheduledAt).toISOString(),
@@ -161,9 +162,9 @@ const SessionFormModal = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="sf-course">ID de la Ruta</Label>
-              <Input id="sf-course" value={form.courseId} onChange={set("courseId")}
-                placeholder="ej. lp-compilers" maxLength={60} />
+              <Label htmlFor="sf-course">IDs de rutas/cursos</Label>
+              <Input id="sf-course" value={form.courseIds} onChange={set("courseIds")}
+                placeholder="ej. gc-os, lp-compilers" maxLength={200} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="sf-platform">Plataforma</Label>
@@ -380,6 +381,7 @@ const SessionCard = ({
 }) => {
   const isOwner = user?.role === "admin" || session.monitorId === user?.id;
   const scheduledDate = new Date(session.scheduledAt);
+  const linkedCourses = (session.courseIds && session.courseIds.length > 0 ? session.courseIds : (session.courseId ? [session.courseId] : []));
 
   return (
     <Card className="flex flex-col border border-cream-border bg-ivory shadow-sm ring-shadow transition-transform hover:-translate-y-1 duration-200">
@@ -392,9 +394,11 @@ const SessionCard = ({
           }`}>
             {session.status === "live" ? "EN VIVO" : session.status === "upcoming" ? "PROGRAMADA" : "FINALIZADA"}
           </Badge>
-          {session.courseId && (
+          {linkedCourses.length > 0 && (
             <Badge variant="secondary" className="bg-[#f0eee4] text-foreground border-transparent text-xs">
-              {session.courseId.replace("lp-", "").toUpperCase()}
+              {linkedCourses.length === 1
+                ? linkedCourses[0].replace("lp-", "").toUpperCase()
+                : `${linkedCourses.length} cursos`}
             </Badge>
           )}
         </div>

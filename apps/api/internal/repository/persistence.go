@@ -356,6 +356,86 @@ ALTER TABLE live_room_recordings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ
 
 CREATE INDEX IF NOT EXISTS idx_live_room_recordings_room_started_at
 ON live_room_recordings(room_id, started_at DESC);
+
+CREATE TABLE IF NOT EXISTS course_enrollments (
+	user_id TEXT NOT NULL,
+	course_id TEXT NOT NULL,
+	status TEXT NOT NULL DEFAULT 'enrolled',
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	PRIMARY KEY (user_id, course_id)
+);
+
+CREATE TABLE IF NOT EXISTS mentoring_sessions (
+	id TEXT PRIMARY KEY,
+	monitor_id TEXT NOT NULL,
+	monitor_name TEXT NOT NULL,
+	monitor_username TEXT NOT NULL,
+	course_id TEXT NOT NULL DEFAULT '',
+	course_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+	title TEXT NOT NULL,
+	description TEXT NOT NULL DEFAULT '',
+	platform TEXT NOT NULL,
+	session_url TEXT NOT NULL,
+	recording_url TEXT NOT NULL DEFAULT '',
+	scheduled_at TIMESTAMPTZ NOT NULL,
+	duration_minutes INT NOT NULL DEFAULT 60,
+	status TEXT NOT NULL DEFAULT 'upcoming',
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_mentoring_sessions_course_scheduled_at
+ON mentoring_sessions(course_id, scheduled_at ASC);
+
+ALTER TABLE mentoring_sessions ADD COLUMN IF NOT EXISTS course_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
+
+CREATE TABLE IF NOT EXISTS course_metadata (
+	course_id TEXT PRIMARY KEY,
+	what_you_will_learn JSONB NOT NULL DEFAULT '[]'::jsonb,
+	skills JSONB NOT NULL DEFAULT '[]'::jsonb,
+	estimated_duration_hours INT NOT NULL DEFAULT 0,
+	level TEXT NOT NULL DEFAULT 'intermediate',
+	rating_average DOUBLE PRECISION NOT NULL DEFAULT 0,
+	rating_count INT NOT NULL DEFAULT 0,
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS course_reviews (
+	id TEXT PRIMARY KEY,
+	course_id TEXT NOT NULL,
+	user_id TEXT NOT NULL,
+	user_name TEXT NOT NULL,
+	rating DOUBLE PRECISION NOT NULL,
+	comment TEXT NOT NULL,
+	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_reviews_course_created_at
+ON course_reviews(course_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS user_progress (
+	user_id TEXT PRIMARY KEY,
+	completed_lessons JSONB NOT NULL DEFAULT '{}'::jsonb,
+	completed_content JSONB NOT NULL DEFAULT '{}'::jsonb,
+	last_completion_date TEXT NOT NULL DEFAULT ''
+);
+
+CREATE TABLE IF NOT EXISTS course_progress (
+	user_id TEXT NOT NULL,
+	course_id TEXT NOT NULL,
+	class_index INT NOT NULL DEFAULT 0,
+	page_index INT NOT NULL DEFAULT 0,
+	view_mode TEXT NOT NULL DEFAULT 'page',
+	activity_scores JSONB NOT NULL DEFAULT '{}'::jsonb,
+	completed BOOLEAN NOT NULL DEFAULT FALSE,
+	updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	PRIMARY KEY (user_id, course_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_progress_user_updated_at
+ON course_progress(user_id, updated_at DESC);
 `)
 	return err
 }
@@ -380,6 +460,24 @@ func (s *MemoryStore) hydrateOrSeedPersistence() error {
 		return err
 	}
 	if err := s.loadContentCatalogVersionsLocked(); err != nil {
+		return err
+	}
+	if err := s.loadCourseEnrollmentsLocked(); err != nil {
+		return err
+	}
+	if err := s.loadMentoringSessionsLocked(); err != nil {
+		return err
+	}
+	if err := s.loadCourseMetadataLocked(); err != nil {
+		return err
+	}
+	if err := s.loadCourseReviewsLocked(); err != nil {
+		return err
+	}
+	if err := s.loadUserProgressLocked(); err != nil {
+		return err
+	}
+	if err := s.loadCourseProgressLocked(); err != nil {
 		return err
 	}
 
@@ -782,6 +880,8 @@ func (s *MemoryStore) ensureBootstrapUsersWithCredentialsLocked() error {
 
 	bootstrap := []domain.User{
 		{ID: "u-admin", Name: "Juan Simancas", Username: "juansadmin", Email: adminEmail, Password: adminPassword, Role: domain.RoleAdmin, Plan: domain.PlanGuided, IsActive: true, AvatarPreset: 4, University: "Universidad de los Andes", Bio: "Administrador principal para control academico y operaciones.", Links: []string{"https://github.com/juansimancas007"}, DomainXP: map[string]int{"compilers": 700, "operating-systems": 600, "ai": 500}, GlobalXP: 1800, Level: 6, Streak: 30, Achievements: []string{"Admin Operativo", "Control de Moderacion"}},
+		{ID: "u-instructor", Name: "Monitora Linux", Username: "monitora.linux", University: "Universidad de los Andes", Bio: "Monitoría académica enfocada en Linux internals, scheduler y memoria virtual.", Links: []string{}, Email: "u-instructor@seed.local", AvatarPreset: 1, Password: "", Role: domain.RoleInstructor, Plan: "", IsActive: true},
+		{ID: "u-instructor-2", Name: "Monitor Kernel", Username: "monitor.kernel", University: "Universidad Nacional", Bio: "Apoyo en laboratorios de sistemas: debugging, procesos e IPC.", Links: []string{}, Email: "u-instructor-2@seed.local", AvatarPreset: 6, Password: "", Role: domain.RoleInstructor, Plan: "", IsActive: true},
 	}
 
 	if demoSeedEnabled() {
@@ -1019,6 +1119,320 @@ func (s *MemoryStore) persistUser(user domain.User) error {
 		return nil
 	}
 	return persistUserWithDB(db, user)
+}
+
+func (s *MemoryStore) persistCourseEnrollment(item domain.CourseEnrollment) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	_, err := db.Exec(`
+INSERT INTO course_enrollments (user_id, course_id, status, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (user_id, course_id) DO UPDATE SET
+	status = EXCLUDED.status,
+	created_at = EXCLUDED.created_at,
+	updated_at = EXCLUDED.updated_at
+`, item.UserID, item.CourseID, string(item.Status), item.CreatedAt, item.UpdatedAt)
+	return err
+}
+
+func (s *MemoryStore) loadCourseEnrollmentsLocked() error {
+	if s.db == nil {
+		return nil
+	}
+	rows, err := s.db.Query(`SELECT user_id, course_id, status, created_at, updated_at FROM course_enrollments`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	items := make(map[string]domain.CourseEnrollment)
+	for rows.Next() {
+		var item domain.CourseEnrollment
+		var status string
+		if err := rows.Scan(&item.UserID, &item.CourseID, &status, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return err
+		}
+		item.Status = domain.EnrollmentStatus(strings.TrimSpace(status))
+		items[enrollmentKey(item.UserID, item.CourseID)] = item
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.courseEnrollments = items
+	return nil
+}
+
+func (s *MemoryStore) persistMentoringSession(item domain.MentoringSession) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	courseIDsJSON, _ := json.Marshal(normalizeStringSlice(item.CourseIDs))
+	_, err := db.Exec(`
+INSERT INTO mentoring_sessions (
+	id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform,
+	session_url, recording_url, scheduled_at, duration_minutes, status, created_at, updated_at
+)
+VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+ON CONFLICT (id) DO UPDATE SET
+	monitor_id = EXCLUDED.monitor_id,
+	monitor_name = EXCLUDED.monitor_name,
+	monitor_username = EXCLUDED.monitor_username,
+	course_id = EXCLUDED.course_id,
+	course_ids = EXCLUDED.course_ids,
+	title = EXCLUDED.title,
+	description = EXCLUDED.description,
+	platform = EXCLUDED.platform,
+	session_url = EXCLUDED.session_url,
+	recording_url = EXCLUDED.recording_url,
+	scheduled_at = EXCLUDED.scheduled_at,
+	duration_minutes = EXCLUDED.duration_minutes,
+	status = EXCLUDED.status,
+	created_at = EXCLUDED.created_at,
+	updated_at = EXCLUDED.updated_at
+`, item.ID, item.MonitorID, item.MonitorName, item.MonitorUsername, item.CourseID, string(courseIDsJSON), item.Title, item.Description, string(item.Platform), item.SessionURL, item.RecordingURL, item.ScheduledAt, item.DurationMinutes, string(item.Status), item.CreatedAt, item.UpdatedAt)
+	return err
+}
+
+func (s *MemoryStore) deleteMentoringSession(id string) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	_, err := db.Exec(`DELETE FROM mentoring_sessions WHERE id = $1`, id)
+	return err
+}
+
+func (s *MemoryStore) loadMentoringSessionsLocked() error {
+	if s.db == nil {
+		return nil
+	}
+	rows, err := s.db.Query(`
+SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids::text, title, description, platform, session_url, recording_url,
+scheduled_at, duration_minutes, status, created_at, updated_at
+FROM mentoring_sessions`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	items := make(map[string]domain.MentoringSession)
+	for rows.Next() {
+		var item domain.MentoringSession
+		var platform, status, courseIDsText string
+		if err := rows.Scan(&item.ID, &item.MonitorID, &item.MonitorName, &item.MonitorUsername, &item.CourseID, &courseIDsText, &item.Title, &item.Description, &platform, &item.SessionURL, &item.RecordingURL, &item.ScheduledAt, &item.DurationMinutes, &status, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return err
+		}
+		_ = json.Unmarshal([]byte(courseIDsText), &item.CourseIDs)
+		item.CourseIDs = normalizeStringSlice(item.CourseIDs)
+		item.Platform = domain.SessionPlatform(strings.TrimSpace(platform))
+		item.Status = domain.SessionStatus(strings.TrimSpace(status))
+		if item.CourseID == "" && len(item.CourseIDs) > 0 {
+			item.CourseID = item.CourseIDs[0]
+		}
+		if len(item.CourseIDs) == 0 && item.CourseID != "" {
+			item.CourseIDs = []string{item.CourseID}
+		}
+		items[item.ID] = item
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.mentoringSessions = items
+	return nil
+}
+
+func (s *MemoryStore) persistCourseMetadata(item domain.CourseMetadata) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	learnJSON, _ := json.Marshal(item.WhatYouWillLearn)
+	skillsJSON, _ := json.Marshal(item.Skills)
+	_, err := db.Exec(`
+INSERT INTO course_metadata (course_id, what_you_will_learn, skills, estimated_duration_hours, level, rating_average, rating_count, updated_at)
+VALUES ($1, $2::jsonb, $3::jsonb, $4, $5, $6, $7, $8)
+ON CONFLICT (course_id) DO UPDATE SET
+	what_you_will_learn = EXCLUDED.what_you_will_learn,
+	skills = EXCLUDED.skills,
+	estimated_duration_hours = EXCLUDED.estimated_duration_hours,
+	level = EXCLUDED.level,
+	rating_average = EXCLUDED.rating_average,
+	rating_count = EXCLUDED.rating_count,
+	updated_at = EXCLUDED.updated_at
+`, item.CourseID, string(learnJSON), string(skillsJSON), item.EstimatedDurationHours, string(item.Level), item.RatingAverage, item.RatingCount, item.UpdatedAt)
+	return err
+}
+
+func (s *MemoryStore) loadCourseMetadataLocked() error {
+	if s.db == nil {
+		return nil
+	}
+	rows, err := s.db.Query(`SELECT course_id, what_you_will_learn::text, skills::text, estimated_duration_hours, level, rating_average, rating_count, updated_at FROM course_metadata`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	items := make(map[string]domain.CourseMetadata)
+	for rows.Next() {
+		var item domain.CourseMetadata
+		var learnText, skillText, level string
+		if err := rows.Scan(&item.CourseID, &learnText, &skillText, &item.EstimatedDurationHours, &level, &item.RatingAverage, &item.RatingCount, &item.UpdatedAt); err != nil {
+			return err
+		}
+		_ = json.Unmarshal([]byte(learnText), &item.WhatYouWillLearn)
+		_ = json.Unmarshal([]byte(skillText), &item.Skills)
+		item.Level = domain.CourseLevel(strings.TrimSpace(level))
+		items[item.CourseID] = item
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.courseMetadata = items
+	return nil
+}
+
+func (s *MemoryStore) persistCourseReview(item domain.CourseReview) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	_, err := db.Exec(`
+INSERT INTO course_reviews (id, course_id, user_id, user_name, rating, comment, created_at, updated_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+ON CONFLICT (id) DO UPDATE SET
+	course_id = EXCLUDED.course_id,
+	user_id = EXCLUDED.user_id,
+	user_name = EXCLUDED.user_name,
+	rating = EXCLUDED.rating,
+	comment = EXCLUDED.comment,
+	created_at = EXCLUDED.created_at,
+	updated_at = EXCLUDED.updated_at
+`, item.ID, item.CourseID, item.UserID, item.UserName, item.Rating, item.Comment, item.CreatedAt, item.UpdatedAt)
+	return err
+}
+
+func (s *MemoryStore) persistUserProgress(item domain.Progress) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	lessonsJSON, _ := json.Marshal(item.CompletedLessons)
+	contentJSON, _ := json.Marshal(item.CompletedContent)
+	_, err := db.Exec(`
+INSERT INTO user_progress (user_id, completed_lessons, completed_content, last_completion_date)
+VALUES ($1, $2::jsonb, $3::jsonb, $4)
+ON CONFLICT (user_id) DO UPDATE SET
+	completed_lessons = EXCLUDED.completed_lessons,
+	completed_content = EXCLUDED.completed_content,
+	last_completion_date = EXCLUDED.last_completion_date
+`, item.UserID, string(lessonsJSON), string(contentJSON), item.LastCompletionDate)
+	return err
+}
+
+func (s *MemoryStore) loadUserProgressLocked() error {
+	if s.db == nil {
+		return nil
+	}
+	rows, err := s.db.Query(`SELECT user_id, completed_lessons::text, completed_content::text, last_completion_date FROM user_progress`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	items := make(map[string]domain.Progress)
+	for rows.Next() {
+		var userID, lessonsText, contentText, lastDate string
+		if err := rows.Scan(&userID, &lessonsText, &contentText, &lastDate); err != nil {
+			return err
+		}
+		item := domain.Progress{
+			UserID:             userID,
+			CompletedLessons:   map[string]bool{},
+			CompletedContent:   map[string]int{},
+			LastCompletionDate: lastDate,
+		}
+		_ = json.Unmarshal([]byte(lessonsText), &item.CompletedLessons)
+		_ = json.Unmarshal([]byte(contentText), &item.CompletedContent)
+		items[userID] = item
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for userID, item := range items {
+		s.progress[userID] = item
+	}
+	return nil
+}
+
+func (s *MemoryStore) persistCourseProgress(item domain.CourseProgress) error {
+	db := s.db
+	if db == nil {
+		return nil
+	}
+	scoresJSON, _ := json.Marshal(item.ActivityScores)
+	_, err := db.Exec(`
+INSERT INTO course_progress (user_id, course_id, class_index, page_index, view_mode, activity_scores, completed, updated_at)
+VALUES ($1,$2,$3,$4,$5,$6::jsonb,$7,$8)
+ON CONFLICT (user_id, course_id) DO UPDATE SET
+	class_index = EXCLUDED.class_index,
+	page_index = EXCLUDED.page_index,
+	view_mode = EXCLUDED.view_mode,
+	activity_scores = EXCLUDED.activity_scores,
+	completed = EXCLUDED.completed,
+	updated_at = EXCLUDED.updated_at
+`, item.UserID, item.CourseID, item.ClassIndex, item.PageIndex, item.ViewMode, string(scoresJSON), item.Completed, item.UpdatedAt)
+	return err
+}
+
+func (s *MemoryStore) loadCourseProgressLocked() error {
+	if s.db == nil {
+		return nil
+	}
+	rows, err := s.db.Query(`SELECT user_id, course_id, class_index, page_index, view_mode, activity_scores::text, completed, updated_at FROM course_progress`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	items := make(map[string]domain.CourseProgress)
+	for rows.Next() {
+		var item domain.CourseProgress
+		var scoresText string
+		if err := rows.Scan(&item.UserID, &item.CourseID, &item.ClassIndex, &item.PageIndex, &item.ViewMode, &scoresText, &item.Completed, &item.UpdatedAt); err != nil {
+			return err
+		}
+		item.ActivityScores = map[string]int{}
+		_ = json.Unmarshal([]byte(scoresText), &item.ActivityScores)
+		items[courseProgressKey(item.UserID, item.CourseID)] = item
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.courseProgress = items
+	return nil
+}
+
+func (s *MemoryStore) loadCourseReviewsLocked() error {
+	if s.db == nil {
+		return nil
+	}
+	rows, err := s.db.Query(`SELECT id, course_id, user_id, user_name, rating, comment, created_at, updated_at FROM course_reviews ORDER BY created_at DESC`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	items := make(map[string][]domain.CourseReview)
+	for rows.Next() {
+		var item domain.CourseReview
+		if err := rows.Scan(&item.ID, &item.CourseID, &item.UserID, &item.UserName, &item.Rating, &item.Comment, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			return err
+		}
+		items[item.CourseID] = append(items[item.CourseID], item)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	s.courseReviews = items
+	return nil
 }
 
 func persistPostWithDB(db *sql.DB, post domain.CommunityPost) error {

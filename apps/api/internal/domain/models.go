@@ -195,6 +195,51 @@ type CourseProgress struct {
 	UpdatedAt      time.Time      `json:"updatedAt"`
 }
 
+type EnrollmentStatus string
+
+const (
+	EnrollmentStatusEnrolled  EnrollmentStatus = "enrolled"
+	EnrollmentStatusCompleted EnrollmentStatus = "completed"
+)
+
+type CourseEnrollment struct {
+	UserID    string          `json:"userId"`
+	CourseID  string          `json:"courseId"`
+	Status    EnrollmentStatus `json:"status"`
+	CreatedAt time.Time       `json:"createdAt"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+}
+
+type CourseLevel string
+
+const (
+	CourseLevelBeginner     CourseLevel = "beginner"
+	CourseLevelIntermediate CourseLevel = "intermediate"
+	CourseLevelAdvanced     CourseLevel = "advanced"
+)
+
+type CourseReview struct {
+	ID        string    `json:"id"`
+	CourseID  string    `json:"courseId"`
+	UserID    string    `json:"userId"`
+	UserName  string    `json:"userName"`
+	Rating    float64   `json:"rating"`
+	Comment   string    `json:"comment"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+type CourseMetadata struct {
+	CourseID                string      `json:"courseId"`
+	WhatYouWillLearn        []string    `json:"whatYouWillLearn"`
+	Skills                  []string    `json:"skills"`
+	EstimatedDurationHours  int         `json:"estimatedDurationHours"`
+	Level                   CourseLevel `json:"level"`
+	RatingAverage           float64     `json:"ratingAverage"`
+	RatingCount             int         `json:"ratingCount"`
+	UpdatedAt               time.Time   `json:"updatedAt"`
+}
+
 type SessionPlatform string
 
 const (
@@ -222,6 +267,7 @@ type MentoringSession struct {
 	MonitorName     string          `json:"monitorName"`
 	MonitorUsername string          `json:"monitorUsername"`
 	CourseID        string          `json:"courseId,omitempty"`
+	CourseIDs       []string        `json:"courseIds,omitempty"`
 	Title           string          `json:"title"`
 	Description     string          `json:"description"`
 	Platform        SessionPlatform `json:"platform"`

@@ -372,6 +372,27 @@ func (h *Handler) GetPublicProfileByID(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, profile)
 }
 
+// Public variants (no auth) for marketing pages.
+func (h *Handler) GetPublicProfilePublic(w http.ResponseWriter, r *http.Request) {
+	username := chi.URLParam(r, "username")
+	profile, ok := h.service.GetPublicProfileByUsername(username)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, profile)
+}
+
+func (h *Handler) GetPublicProfileByIDPublic(w http.ResponseWriter, r *http.Request) {
+	userID := chi.URLParam(r, "id")
+	profile, ok := h.service.GetPublicProfileByID(userID)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, profile)
+}
+
 func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
@@ -621,6 +642,127 @@ func (h *Handler) SaveMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *Handler) GetMyCourseEnrollment(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
+	if courseID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		return
+	}
+	item, exists := h.service.GetMyCourseEnrollment(user.ID, courseID)
+	if !exists {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not enrolled"})
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *Handler) EnrollInCourse(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
+	item, err := h.service.EnrollInCourse(user.ID, courseID)
+	if err != nil {
+		errText := strings.ToLower(strings.TrimSpace(err.Error()))
+		switch {
+		case strings.Contains(errText, "not found"):
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+	writeJSON(w, http.StatusCreated, item)
+}
+
+func (h *Handler) GetCourseMetadataPublic(w http.ResponseWriter, r *http.Request) {
+	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
+	if courseID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		return
+	}
+	writeJSON(w, http.StatusOK, h.service.GetCourseMetadata(courseID))
+}
+
+func (h *Handler) ListCourseMonitorsPublic(w http.ResponseWriter, r *http.Request) {
+	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
+	if courseID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		return
+	}
+	writeJSON(w, http.StatusOK, h.service.ListCourseMonitors(courseID))
+}
+
+func (h *Handler) UpsertCourseMetadata(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
+	var req struct {
+		WhatYouWillLearn       []string `json:"whatYouWillLearn"`
+		Skills                 []string `json:"skills"`
+		EstimatedDurationHours int      `json:"estimatedDurationHours"`
+		Level                  string   `json:"level"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	item, err := h.service.UpsertCourseMetadata(user.ID, domain.CourseMetadata{
+		CourseID:               courseID,
+		WhatYouWillLearn:       req.WhatYouWillLearn,
+		Skills:                 req.Skills,
+		EstimatedDurationHours: req.EstimatedDurationHours,
+		Level:                  domain.CourseLevel(strings.ToLower(strings.TrimSpace(req.Level))),
+	})
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (h *Handler) ListCourseReviewsPublic(w http.ResponseWriter, r *http.Request) {
+	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
+	if courseID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		return
+	}
+	writeJSON(w, http.StatusOK, h.service.ListCourseReviews(courseID, 10))
+}
+
+func (h *Handler) UpsertCourseReview(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
+	var req struct {
+		Rating  float64 `json:"rating"`
+		Comment string  `json:"comment"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	item, err := h.service.UpsertCourseReview(user.ID, courseID, req.Rating, req.Comment)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 	writeJSON(w, http.StatusOK, item)
 }
 

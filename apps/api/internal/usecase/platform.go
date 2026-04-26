@@ -999,6 +999,11 @@ func (s *PlatformService) SaveCourseProgress(userID, courseID string, req Course
 	}
 
 	s.repo.SaveCourseProgress(item)
+	// Ensure enrollment exists once progress is recorded.
+	s.repo.EnrollInCourse(userID, courseID)
+	if item.Completed {
+		_, _ = s.repo.MarkCourseCompleted(userID, courseID)
+	}
 
 	completedActivities := 0
 	activityXPAwarded := 0
@@ -1030,6 +1035,245 @@ func (s *PlatformService) SaveCourseProgress(userID, courseID string, req Course
 
 	s.audit(userID, "save_course_progress", "course_progress", courseID)
 	return item, nil
+}
+
+func (s *PlatformService) GetMyCourseEnrollment(userID, courseID string) (domain.CourseEnrollment, bool) {
+	return s.repo.GetCourseEnrollment(userID, courseID)
+}
+
+func (s *PlatformService) EnrollInCourse(userID, courseID string) (domain.CourseEnrollment, error) {
+	if _, ok := s.repo.GetUser(userID); !ok {
+		return domain.CourseEnrollment{}, errors.New("user not found")
+	}
+	courseID = strings.TrimSpace(courseID)
+	if courseID == "" {
+		return domain.CourseEnrollment{}, errors.New("invalid course id")
+	}
+	if _, ok := s.repo.GetGuidedCourse(courseID); !ok {
+		return domain.CourseEnrollment{}, errors.New("guided course not found")
+	}
+	item := s.repo.EnrollInCourse(userID, courseID)
+	s.audit(userID, "enroll_course", "guided_course", courseID)
+	return item, nil
+}
+
+func (s *PlatformService) GetCourseMetadata(courseID string) domain.CourseMetadata {
+	courseID = strings.TrimSpace(courseID)
+	if courseID == "" {
+		return domain.CourseMetadata{}
+	}
+	item, ok := s.repo.GetCourseMetadata(courseID)
+	if !ok {
+		item = domain.CourseMetadata{
+			CourseID:               courseID,
+			WhatYouWillLearn:       []string{},
+			Skills:                 []string{},
+			EstimatedDurationHours: 0,
+			Level:                  domain.CourseLevelIntermediate,
+		}
+	}
+	reviews := s.repo.ListCourseReviews(courseID, 0)
+	total := 0.0
+	for _, review := range reviews {
+		total += review.Rating
+	}
+	if len(reviews) > 0 {
+		item.RatingAverage = total / float64(len(reviews))
+		item.RatingCount = len(reviews)
+	}
+	return item
+}
+
+func (s *PlatformService) ListCourseMonitors(courseID string) []domain.PublicProfile {
+	courseID = strings.TrimSpace(courseID)
+	if courseID == "" {
+		return []domain.PublicProfile{}
+	}
+	course, ok := s.repo.GetGuidedCourse(courseID)
+	if !ok {
+		return []domain.PublicProfile{}
+	}
+	monitorIDs := map[string]bool{}
+	for _, moduleID := range course.ModuleIDs {
+		module, exists := s.repo.GetModule(moduleID)
+		if !exists {
+			continue
+		}
+		for _, lessonID := range module.LessonIDs {
+			lesson, lessonExists := s.repo.GetLesson(lessonID)
+			if !lessonExists {
+				continue
+			}
+			for _, monitorID := range lesson.MonitorIDs {
+				if strings.TrimSpace(monitorID) != "" {
+					monitorIDs[monitorID] = true
+				}
+			}
+			for _, contentID := range lesson.ContentIDs {
+				content, contentExists := s.repo.GetContent(contentID)
+				if !contentExists {
+					continue
+				}
+				for _, monitorID := range content.MonitorIDs {
+					if strings.TrimSpace(monitorID) != "" {
+						monitorIDs[monitorID] = true
+					}
+				}
+			}
+		}
+	}
+	result := make([]domain.PublicProfile, 0, len(monitorIDs))
+	for monitorID := range monitorIDs {
+		if profile, exists := s.GetPublicProfileByID(monitorID); exists {
+			result = append(result, profile)
+		}
+	}
+	sort.Slice(result, func(i, j int) bool {
+		return strings.ToLower(result[i].Username) < strings.ToLower(result[j].Username)
+	})
+	return result
+}
+
+func (s *PlatformService) UpsertCourseMetadata(actorID string, item domain.CourseMetadata) (domain.CourseMetadata, error) {
+	courseID := strings.TrimSpace(item.CourseID)
+	if courseID == "" {
+		return domain.CourseMetadata{}, errors.New("invalid course id")
+	}
+	item.CourseID = courseID
+	if item.Level == "" {
+		item.Level = domain.CourseLevelIntermediate
+	}
+	item.UpdatedAt = time.Now()
+	s.repo.UpsertCourseMetadata(item)
+	s.audit(actorID, "upsert_course_metadata", "guided_course", courseID)
+	return s.GetCourseMetadata(courseID), nil
+}
+
+func (s *PlatformService) ListCourseReviews(courseID string, limit int) []domain.CourseReview {
+	return s.repo.ListCourseReviews(courseID, limit)
+}
+
+func (s *PlatformService) UpsertCourseReview(userID, courseID string, rating float64, comment string) (domain.CourseReview, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return domain.CourseReview{}, errors.New("user not found")
+	}
+	courseID = strings.TrimSpace(courseID)
+	if courseID == "" {
+		return domain.CourseReview{}, errors.New("invalid course id")
+	}
+	if rating < 0 || rating > 5 {
+		return domain.CourseReview{}, errors.New("invalid rating")
+	}
+	comment = strings.TrimSpace(comment)
+	if comment == "" {
+		return domain.CourseReview{}, errors.New("comment is required")
+	}
+
+	existing := s.repo.ListCourseReviews(courseID, 0)
+	var current *domain.CourseReview
+	for idx := range existing {
+		if existing[idx].UserID == userID {
+			current = &existing[idx]
+			break
+		}
+	}
+
+	now := time.Now()
+	item := domain.CourseReview{
+		ID:        fmt.Sprintf("review-%s-%s", courseID, userID),
+		CourseID:  courseID,
+		UserID:    userID,
+		UserName:  userDisplayName(user),
+		Rating:    rating,
+		Comment:   comment,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if current != nil {
+		item.CreatedAt = current.CreatedAt
+	}
+	item = s.repo.UpsertCourseReview(item)
+	meta := s.GetCourseMetadata(courseID)
+	meta.RatingAverage = 0
+	meta.RatingCount = len(s.repo.ListCourseReviews(courseID, 0))
+	_ = s.repo // keep explicit repo usage nearby
+	s.repo.UpsertCourseMetadata(meta)
+	s.audit(userID, "upsert_course_review", "guided_course", courseID)
+	return item, nil
+}
+
+func (s *PlatformService) ListSessions(courseID, status string) []domain.MentoringSession {
+	items := s.repo.ListSessions(courseID, status)
+	now := time.Now()
+	for idx := range items {
+		end := items[idx].ScheduledAt.Add(time.Duration(items[idx].DurationMinutes) * time.Minute)
+		switch {
+		case now.Before(items[idx].ScheduledAt):
+			items[idx].Status = domain.SessionStatusUpcoming
+		case now.After(end):
+			items[idx].Status = domain.SessionStatusEnded
+		default:
+			items[idx].Status = domain.SessionStatusLive
+		}
+	}
+	return items
+}
+
+func (s *PlatformService) GetSession(id string) (domain.MentoringSession, bool) {
+	item, ok := s.repo.GetSession(id)
+	if !ok {
+		return domain.MentoringSession{}, false
+	}
+	items := s.ListSessions("", "")
+	for _, session := range items {
+		if session.ID == item.ID {
+			return session, true
+		}
+	}
+	return item, true
+}
+
+func (s *PlatformService) UpsertSession(actor domain.User, item domain.MentoringSession) (domain.MentoringSession, error) {
+	if strings.TrimSpace(item.ID) == "" {
+		item.ID = fmt.Sprintf("session-%d", time.Now().UnixNano())
+	}
+	if item.CreatedAt.IsZero() {
+		item.CreatedAt = time.Now()
+	}
+	item.UpdatedAt = time.Now()
+	if strings.TrimSpace(item.MonitorID) == "" {
+		item.MonitorID = actor.ID
+	}
+	if strings.TrimSpace(item.MonitorName) == "" {
+		item.MonitorName = actor.Name
+	}
+	if strings.TrimSpace(item.MonitorUsername) == "" {
+		item.MonitorUsername = actor.Username
+	}
+	item.CourseIDs = normalizeMonitorCourseIDs(item.CourseIDs)
+	if len(item.CourseIDs) == 0 && strings.TrimSpace(item.CourseID) != "" {
+		item.CourseIDs = []string{strings.TrimSpace(item.CourseID)}
+	}
+	if len(item.CourseIDs) > 0 {
+		item.CourseID = item.CourseIDs[0]
+	}
+	s.repo.UpsertSession(item)
+	return item, nil
+}
+
+func (s *PlatformService) DeleteSession(actor domain.User, sessionID string) error {
+	item, ok := s.repo.GetSession(sessionID)
+	if !ok {
+		return errors.New("session not found")
+	}
+	if actor.Role != domain.RoleAdmin && item.MonitorID != actor.ID {
+		return errors.New("insufficient role")
+	}
+	if ok := s.repo.DeleteSession(sessionID); !ok {
+		return errors.New("session not found")
+	}
+	return nil
 }
 
 func (s *PlatformService) ListMyActivity(userID string, limit int) []domain.AuditLog {

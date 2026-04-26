@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BookOpen, CalendarClock, Crown } from "lucide-react";
+import { BookOpen, CalendarClock, CheckCircle2, Clock3, Crown, GraduationCap, Star } from "lucide-react";
 import RetroAvatar from "@/components/profile/RetroAvatar";
+import PlatformHeader from "@/components/layout/PlatformHeader";
+import LandingFooter from "@/components/landing/LandingFooter";
 
 type SessionUser = {
   id: string;
@@ -26,10 +28,22 @@ type GuidedCourse = {
   available: boolean;
 };
 
+type LearningPath = {
+  id: string;
+  title: string;
+  level: "beginner" | "intermediate" | "advanced" | string;
+  domain: string;
+};
+
 type CourseProgress = {
   courseId: string;
   completed: boolean;
   updatedAt: string;
+};
+
+type CourseEnrollment = {
+  courseId: string;
+  status: "enrolled" | "completed";
 };
 
 type Module = {
@@ -91,6 +105,24 @@ type TimelineItem = {
   uploadedAt?: string;
 };
 
+type CourseMetadata = {
+  courseId: string;
+  whatYouWillLearn: string[];
+  skills: string[];
+  estimatedDurationHours: number;
+  level: "beginner" | "intermediate" | "advanced" | string;
+  ratingAverage: number;
+  ratingCount: number;
+};
+
+type CourseReview = {
+  id: string;
+  userName: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+};
+
 const contentKindLabel: Record<TimelineItem["kind"], string> = {
   video: "Video",
   theory: "Teoria",
@@ -104,39 +136,44 @@ const formatDate = (value?: string) => (value ? new Date(value).toLocaleDateStri
 
 const CourseInfo = () => {
   const { courseID = "" } = useParams();
-  const navigate = useNavigate();
 
   const [user, setUser] = useState<SessionUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [course, setCourse] = useState<GuidedCourse | null>(null);
+  const [learningPath, setLearningPath] = useState<LearningPath | null>(null);
   const [modules, setModules] = useState<Module[]>([]);
   const [lessonsByModule, setLessonsByModule] = useState<Record<string, Lesson[]>>({});
   const [contentByLesson, setContentByLesson] = useState<Record<string, ContentItem[]>>({});
   const [monitorProfiles, setMonitorProfiles] = useState<PublicProfile[]>([]);
   const [upcomingSessions, setUpcomingSessions] = useState<MentoringSession[]>([]);
+  const [courseMetadata, setCourseMetadata] = useState<CourseMetadata | null>(null);
+  const [courseReviews, setCourseReviews] = useState<CourseReview[]>([]);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewSaving, setReviewSaving] = useState(false);
+  const [expandedLessons, setExpandedLessons] = useState<Record<string, boolean>>({});
   const [progress, setProgress] = useState<CourseProgress | null>(null);
+  const [enrollment, setEnrollment] = useState<CourseEnrollment | null>(null);
   const [loadingModules, setLoadingModules] = useState(false);
+  const [enrolling, setEnrolling] = useState(false);
 
   useEffect(() => {
     const loadSession = async () => {
       try {
         const res = await fetch("/api/auth/me", { credentials: "include" });
-        if (!res.ok) {
-          navigate("/login", { replace: true });
-          return;
-        }
-        setUser(await res.json());
+        if (res.ok) setUser(await res.json());
+        else setUser(null);
       } catch {
-        navigate("/login", { replace: true });
+        setUser(null);
       } finally {
         setLoading(false);
       }
     };
     loadSession().catch(() => {});
-  }, [navigate]);
+  }, []);
 
   useEffect(() => {
-    if (loading || !courseID) return;
+    if (!courseID) return;
     const loadCourse = async () => {
       try {
         const res = await fetch(`/api/guided-courses/${courseID}`, { credentials: "include" });
@@ -144,13 +181,48 @@ const CourseInfo = () => {
           setCourse(null);
           return;
         }
-        setCourse((await res.json()) as GuidedCourse);
+        const payload = (await res.json()) as GuidedCourse;
+        setCourse(payload);
+        if (payload?.learningPathId) {
+          const lpRes = await fetch(`/api/learning-paths/${payload.learningPathId}`, { credentials: "include" });
+          if (lpRes.ok) setLearningPath((await lpRes.json()) as LearningPath);
+          else setLearningPath(null);
+        } else {
+          setLearningPath(null);
+        }
       } catch {
         setCourse(null);
+        setLearningPath(null);
       }
     };
     loadCourse().catch(() => {});
-  }, [courseID, loading]);
+  }, [courseID]);
+
+  useEffect(() => {
+    if (!courseID) return;
+    const loadMetadata = async () => {
+      try {
+        const [metaRes, reviewsRes] = await Promise.all([
+          fetch(`/api/public/courses/${courseID}/metadata`, { credentials: "include" }),
+          fetch(`/api/public/courses/${courseID}/reviews`, { credentials: "include" }),
+        ]);
+        if (metaRes.ok) {
+          setCourseMetadata((await metaRes.json()) as CourseMetadata);
+        } else {
+          setCourseMetadata(null);
+        }
+        if (reviewsRes.ok) {
+          setCourseReviews((await reviewsRes.json()) as CourseReview[]);
+        } else {
+          setCourseReviews([]);
+        }
+      } catch {
+        setCourseMetadata(null);
+        setCourseReviews([]);
+      }
+    };
+    loadMetadata().catch(() => {});
+  }, [courseID]);
 
   useEffect(() => {
     if (!course?.moduleIds.length) return;
@@ -199,22 +271,9 @@ const CourseInfo = () => {
         const nextContentByLesson: Record<string, ContentItem[]> = Object.fromEntries(contentEntries);
         setContentByLesson(nextContentByLesson);
 
-        const monitorIDs = Array.from(
-          new Set(
-            lessonList.flatMap((lesson) => lesson.monitorIds || []).concat(
-              Object.values(nextContentByLesson).flatMap((items) => items.flatMap((item) => item.monitorIds || [])),
-            ),
-          ),
-        );
-        if (monitorIDs.length > 0) {
-          const profileResults = await Promise.all(
-            monitorIDs.map(async (monitorID) => {
-              const profileRes = await fetch(`/api/profiles/id/${monitorID}`, { credentials: "include" });
-              if (!profileRes.ok) return null;
-              return (await profileRes.json()) as PublicProfile;
-            }),
-          );
-          setMonitorProfiles(profileResults.filter((item): item is PublicProfile => item !== null));
+        const monitorsRes = await fetch(`/api/public/courses/${courseID}/monitors`, { credentials: "include" });
+        if (monitorsRes.ok) {
+          setMonitorProfiles((await monitorsRes.json()) as PublicProfile[]);
         } else {
           setMonitorProfiles([]);
         }
@@ -228,13 +287,13 @@ const CourseInfo = () => {
       }
     };
     loadModules().catch(() => {});
-  }, [course?.moduleIds]);
+  }, [course?.moduleIds, courseID]);
 
   useEffect(() => {
-    if (loading || !courseID) return;
+    if (!courseID) return;
     const loadUpcomingSessions = async () => {
       try {
-        const sessionsRes = await fetch("/api/sessions", { credentials: "include" });
+        const sessionsRes = await fetch(`/api/public/sessions?courseId=${encodeURIComponent(courseID)}`, { credentials: "include" });
         if (!sessionsRes.ok) {
           setUpcomingSessions([]);
           return;
@@ -250,46 +309,77 @@ const CourseInfo = () => {
       }
     };
     loadUpcomingSessions().catch(() => {});
-  }, [loading, courseID]);
+  }, [courseID]);
 
-  const timelineItems: TimelineItem[] = modules.flatMap((moduleItem) => {
-    const lessons = lessonsByModule[moduleItem.id] || [];
-    return lessons.flatMap((lesson) => {
-      const lessonItems: TimelineItem[] = [];
-      lessonItems.push({
-        id: `theory-${lesson.id}`,
-        moduleTitle: moduleItem.title,
-        lessonTitle: lesson.title,
-        title: `Teoria: ${lesson.title}`,
-        kind: "theory",
-        uploadedAt: lesson.updatedAt || lesson.createdAt || moduleItem.updatedAt || moduleItem.createdAt,
-      });
-      if (lesson.videoUrl) {
-        lessonItems.push({
-          id: `video-${lesson.id}`,
+  const durationByKind: Record<TimelineItem["kind"], number> = useMemo(
+    () => ({ video: 18, theory: 14, exercise: 25, lab: 55, exam: 35, project: 120 }),
+    [],
+  );
+
+  const contentItemsByModule: Array<{
+    moduleId: string;
+    moduleTitle: string;
+    lessons: Array<{
+      lessonId: string;
+      lessonTitle: string;
+      items: Array<TimelineItem & { minutes: number }>;
+    }>;
+  }> = useMemo(() => {
+    return modules.map((moduleItem) => {
+      const lessons = lessonsByModule[moduleItem.id] || [];
+      const lessonGroups = lessons.map((lesson) => {
+        const items: Array<TimelineItem & { minutes: number }> = [];
+        items.push({
+          id: `theory-${lesson.id}`,
           moduleTitle: moduleItem.title,
           lessonTitle: lesson.title,
-          title: `Video: ${lesson.title}`,
-          kind: "video",
+          title: "Teoría",
+          kind: "theory",
           uploadedAt: lesson.updatedAt || lesson.createdAt || moduleItem.updatedAt || moduleItem.createdAt,
+          minutes: durationByKind.theory,
         });
-      }
-      (contentByLesson[lesson.id] || []).forEach((content) => {
-        lessonItems.push({
-          id: content.id,
-          moduleTitle: moduleItem.title,
-          lessonTitle: lesson.title,
-          title: content.title,
-          kind: content.type,
-          uploadedAt: content.updatedAt || content.createdAt || lesson.updatedAt || lesson.createdAt,
+        if (lesson.videoUrl) {
+          items.push({
+            id: `video-${lesson.id}`,
+            moduleTitle: moduleItem.title,
+            lessonTitle: lesson.title,
+            title: "Video",
+            kind: "video",
+            uploadedAt: lesson.updatedAt || lesson.createdAt || moduleItem.updatedAt || moduleItem.createdAt,
+            minutes: durationByKind.video,
+          });
+        }
+        (contentByLesson[lesson.id] || []).forEach((content) => {
+          items.push({
+            id: content.id,
+            moduleTitle: moduleItem.title,
+            lessonTitle: lesson.title,
+            title: content.title,
+            kind: content.type,
+            uploadedAt: content.updatedAt || content.createdAt || lesson.updatedAt || lesson.createdAt,
+            minutes: durationByKind[content.type],
+          });
         });
+        return { lessonId: lesson.id, lessonTitle: lesson.title, items };
       });
-      return lessonItems;
+      return { moduleId: moduleItem.id, moduleTitle: moduleItem.title, lessons: lessonGroups };
     });
-  });
+  }, [modules, lessonsByModule, contentByLesson, durationByKind]);
+
+  const estimatedTotalMinutes = useMemo(() => {
+    return contentItemsByModule.reduce((acc, mod) => {
+      return (
+        acc +
+        mod.lessons.reduce((sum, lesson) => sum + lesson.items.reduce((s, item) => s + (item.minutes || 0), 0), 0)
+      );
+    }, 0);
+  }, [contentItemsByModule]);
+
+  const courseRating = courseMetadata?.ratingAverage && courseMetadata.ratingAverage > 0 ? courseMetadata.ratingAverage : 4.7;
+  const ratingCount = courseMetadata?.ratingCount ?? 138;
 
   useEffect(() => {
-    if (loading || !user || !course) return;
+    if (!user || !course) return;
     const loadProgress = async () => {
       try {
         const res = await fetch(`/api/progress/courses/${course.id}`, { credentials: "include" });
@@ -303,12 +393,67 @@ const CourseInfo = () => {
       }
     };
     loadProgress().catch(() => {});
-  }, [loading, user, course?.id]);
+  }, [user, course]);
+
+  useEffect(() => {
+    if (!user || !course?.id) return;
+    const loadEnrollment = async () => {
+      try {
+        const res = await fetch(`/api/courses/${course.id}/enrollment`, { credentials: "include" });
+        if (!res.ok) {
+          setEnrollment(null);
+          return;
+        }
+        const payload = (await res.json()) as CourseEnrollment;
+        setEnrollment(payload);
+      } catch {
+        setEnrollment(null);
+      }
+    };
+    loadEnrollment().catch(() => {});
+  }, [user, course?.id]);
+
+  const onEnroll = async () => {
+    if (!user || !course?.id) return;
+    setEnrolling(true);
+    try {
+      const res = await fetch(`/api/courses/${course.id}/enroll`, { method: "POST", credentials: "include" });
+      if (res.ok) {
+        const payload = (await res.json()) as CourseEnrollment;
+        setEnrollment(payload);
+      }
+    } finally {
+      setEnrolling(false);
+    }
+  };
+
+  const onSubmitReview = async () => {
+    if (!user || !courseID || !reviewComment.trim()) return;
+    setReviewSaving(true);
+    try {
+      const res = await fetch(`/api/courses/${courseID}/reviews`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rating: reviewRating, comment: reviewComment.trim() }),
+      });
+      if (res.ok) {
+        setReviewComment("");
+        const reviewsRes = await fetch(`/api/public/courses/${courseID}/reviews`, { credentials: "include" });
+        if (reviewsRes.ok) setCourseReviews((await reviewsRes.json()) as CourseReview[]);
+        const metaRes = await fetch(`/api/public/courses/${courseID}/metadata`, { credentials: "include" });
+        if (metaRes.ok) setCourseMetadata((await metaRes.json()) as CourseMetadata);
+      }
+    } finally {
+      setReviewSaving(false);
+    }
+  };
 
 
   if (!loading && !course) {
     return (
       <div className="bn-page">
+        <PlatformHeader user={user} />
         <main className="bn-container py-10">
           <Card className="border-border/60 bg-card/40">
             <CardHeader>
@@ -320,6 +465,7 @@ const CourseInfo = () => {
             </CardFooter>
           </Card>
         </main>
+        <LandingFooter />
       </div>
     );
   }
@@ -327,106 +473,282 @@ const CourseInfo = () => {
   if (loading) {
     return <CourseInfoSkeleton />;
   }
+
+  const enrollmentStatus = enrollment?.status;
+  const isCompleted = enrollmentStatus === "completed" || progress?.completed;
+  const isEnrolled = enrollmentStatus === "enrolled" || enrollmentStatus === "completed" || !!progress;
+
   return (
     <div className="bn-page">
+      <PlatformHeader user={user} />
       <main className="bn-container py-8 md:py-10">
-        <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
-          <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Detalle del curso</p>
-          <h1 className="mt-2 text-2xl font-bold text-foreground md:text-3xl">{course?.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">{course?.description}</p>
+        <div className="mb-4">
+          <Button asChild variant="ghost" className="h-9 px-2 text-muted-foreground hover:bg-muted/50">
+            <Link to="/courses">← Volver</Link>
+          </Button>
         </div>
-
-        <Card className="border-border/60 bg-card/30">
-          <CardHeader className="space-y-4 pb-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={course?.requiresPlan === "guiado" ? "default" : "outline"} className="gap-1">
-                {course?.requiresPlan === "guiado" ? <Crown className="h-3.5 w-3.5" /> : <BookOpen className="h-3.5 w-3.5" />}
-                {course?.requiresPlan === "guiado" ? "Premium" : "Base"}
-              </Badge>
-            </div>
-            <div className="text-sm text-muted-foreground">
-              <span className="font-medium">{course?.moduleCount}</span> módulos disponibles
-            </div>
-            {monitorProfiles.length > 0 ? (
-              <div>
-                <p className="mb-2 text-xs uppercase tracking-[0.14em] text-muted-foreground">Monitores del curso</p>
-                <div className="flex flex-wrap gap-2">
-                  {monitorProfiles.map((monitor) => (
-                    <div key={monitor.id} className="inline-flex items-center gap-2 rounded-full border border-border/40 bg-background/50 px-2.5 py-1">
-                      <RetroAvatar avatarPreset={monitor.avatarPreset} className="h-6 w-6" />
-                      <span className="text-xs text-foreground">{monitor.name || monitor.username}</span>
-                    </div>
-                  ))}
+        <section className="mb-8 grid gap-6 lg:grid-cols-[1.35fr_0.65fr]">
+          <div className="rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
+            <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Curso</p>
+            <div className="mt-2 flex flex-col gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h1 className="text-2xl font-bold text-foreground md:text-3xl">{course?.title}</h1>
+                  <p className="mt-1 max-w-3xl text-sm leading-6 text-muted-foreground">{course?.description}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                  {!user ? (
+                    <Button asChild className="h-10 px-4">
+                      <Link to="/register">Inscribirme</Link>
+                    </Button>
+                  ) : isCompleted ? (
+                    <Button className="h-10 px-4 bg-emerald-600 hover:bg-emerald-600 text-white" disabled>
+                      Finalizado
+                    </Button>
+                  ) : isEnrolled ? (
+                    <Button className="h-10 px-4" variant="secondary" disabled>
+                      Inscrito
+                    </Button>
+                  ) : (
+                    <Button className="h-10 px-4" onClick={onEnroll} disabled={enrolling}>
+                      {enrolling ? "Inscribiendo..." : "Inscribirme"}
+                    </Button>
+                  )}
                 </div>
               </div>
-            ) : null}
-          </CardHeader>
 
-          <CardContent className="space-y-4 pt-0">
-            {progress ? (
-              <div className="text-xs text-muted-foreground">
-                {progress.completed ? "✓ Completado" : "En progreso"}
+              <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+                <span className="inline-flex items-center gap-1 text-foreground">
+                  <Star className="h-4 w-4 text-primary" /> {courseRating.toFixed(1)}
+                </span>
+                <span>({ratingCount} calificaciones)</span>
+                <span className="text-muted-foreground/60">•</span>
+                <span className="inline-flex items-center gap-1">
+                  <GraduationCap className="h-4 w-4 text-primary" /> Nivel:{" "}
+                  <span className="text-foreground">{learningPath?.level || "intermediate"}</span>
+                </span>
+                <span className="text-muted-foreground/60">•</span>
+                <span className="inline-flex items-center gap-1">
+                  <Clock3 className="h-4 w-4 text-primary" /> Duración estimada:{" "}
+                  <span className="text-foreground">{Math.max(1, Math.round(estimatedTotalMinutes / 60))} h</span>
+                </span>
               </div>
-            ) : null}
-            {loadingModules ? (
-              <div className="space-y-2 py-2">
-                {Array.from({ length: 3 }).map((_, index) => (
-                  <Skeleton key={index} className="h-4 w-full rounded-md" />
-                ))}
-              </div>
-            ) : (
-              <>
-                {modules.length > 0 ? (
-                  <div className="space-y-3">
-                    <p className="text-sm font-medium text-foreground">Linea de tiempo académica</p>
-                    <div className="space-y-3 border-l border-border/40 pl-4">
-                      {timelineItems.map((item) => (
-                        <div key={item.id} className="relative rounded-xl border border-border/30 bg-background/40 p-3">
-                          <span className="absolute -left-[22px] top-4 h-2.5 w-2.5 rounded-full bg-primary" />
-                          <p className="text-xs uppercase tracking-wide text-primary">{item.moduleTitle}</p>
-                          <p className="text-sm font-semibold text-foreground">{item.title}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {contentKindLabel[item.kind]} · {item.lessonTitle} · Fecha de subida: {formatDate(item.uploadedAt)}
-                          </p>
+
+            </div>
+          </div>
+
+          <aside className="space-y-3">
+            <Card className="border-border/60 bg-card/30">
+              <CardHeader className="space-y-3 pb-3">
+                {monitorProfiles.length > 0 ? (
+                  <div>
+                    <p className="mb-2 text-xs uppercase tracking-[0.14em] text-muted-foreground">Monitores</p>
+                    <div className="flex flex-wrap gap-2">
+                      {monitorProfiles.map((monitor) => (
+                        <div key={monitor.id} className="inline-flex items-center gap-2 rounded-full border border-border/40 bg-background/55 px-2.5 py-1">
+                          <RetroAvatar avatarPreset={monitor.avatarPreset} className="h-6 w-6" />
+                          <span className="text-xs text-foreground">{monitor.name || monitor.username}</span>
                         </div>
                       ))}
                     </div>
                   </div>
-                ) : null}
-
-                <div className="space-y-2 rounded-2xl border border-border/35 bg-background/35 p-4">
-                  <p className="inline-flex items-center gap-2 text-sm font-semibold text-foreground">
-                    <CalendarClock className="h-4 w-4 text-primary" /> Proximas monitorias del tema
-                  </p>
-                  {upcomingSessions.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">Aun no hay monitorias programadas para este curso.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {upcomingSessions.map((session) => (
-                        <div key={session.id} className="rounded-lg border border-border/30 bg-background/55 px-3 py-2">
-                          <p className="text-sm font-medium text-foreground">{session.title}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {session.monitorName} · {new Date(session.scheduledAt).toLocaleString("es-CO")} · {session.durationMinutes} min
-                          </p>
-                          <p className="text-[11px] uppercase tracking-wide text-primary">{session.platform} · {session.status}</p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                ) : (
+                  <p className="text-xs text-muted-foreground">Monitores asignados en carga inicial.</p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant={course?.requiresPlan === "guiado" ? "default" : "outline"} className="gap-1">
+                    {course?.requiresPlan === "guiado" ? <Crown className="h-3.5 w-3.5" /> : <BookOpen className="h-3.5 w-3.5" />}
+                    {course?.requiresPlan === "guiado" ? "Premium" : "Base"}
+                  </Badge>
+                  <Badge variant="outline">{course?.moduleCount} módulos</Badge>
                 </div>
-              </>
-            )}
-          </CardContent>
+                {progress ? (
+                  <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                    <CheckCircle2 className="h-4 w-4 text-primary" />
+                    {progress.completed ? "Completado" : "En progreso"}
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Inicia sesión para ver tu progreso.</p>
+                )}
+              </CardHeader>
+            </Card>
+          </aside>
+        </section>
 
-          <CardFooter className="flex flex-wrap items-center justify-between gap-2">
-            <span />
-            <div className="flex items-center gap-2">
-              <Button asChild variant="outline"><Link to="/courses">Volver</Link></Button>
-              <Button asChild><Link to={`/courses/${courseID}/workspace`}>Entrar al curso</Link></Button>
-            </div>
-          </CardFooter>
-        </Card>
+        <section className="grid gap-6 lg:grid-cols-[1fr_0.9fr]">
+          <Card className="border-border/60 bg-card/30">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Contenido</CardTitle>
+              <CardDescription>Todo atomizado: teoría, video y actividades por separado.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-0">
+              {loadingModules ? (
+                <div className="space-y-2 py-2">
+                  {Array.from({ length: 4 }).map((_, index) => (
+                    <Skeleton key={index} className="h-4 w-full rounded-md" />
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {contentItemsByModule.map((mod) => (
+                    <div key={mod.moduleId} className="rounded-2xl border border-border/35 bg-background/40 p-4">
+                      <p className="text-sm font-semibold text-foreground">{mod.moduleTitle}</p>
+                      <div className="mt-3 space-y-3">
+                        {mod.lessons.map((lesson) => (
+                          <div key={lesson.lessonId} className="rounded-xl border border-border/25 bg-background/55 p-3">
+                            <div className="flex items-center justify-between gap-3">
+                              <p className="text-sm font-medium text-foreground">{lesson.lessonTitle}</p>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-auto border-0 px-1 py-0 text-xs font-medium text-muted-foreground/70 hover:bg-transparent hover:text-muted-foreground"
+                                onClick={() => setExpandedLessons((prev) => ({ ...prev, [lesson.lessonId]: !prev[lesson.lessonId] }))}
+                              >
+                                {expandedLessons[lesson.lessonId] ? "Mostrar menos" : "Mostrar más"}
+                              </Button>
+                            </div>
+                            {expandedLessons[lesson.lessonId] ? (
+                              <div className="mt-2 space-y-2">
+                                {lesson.items.map((item) => (
+                                  <div key={item.id} className="flex items-start justify-between gap-3 rounded-lg border border-border/20 bg-background/40 px-3 py-2">
+                                    <div>
+                                      <p className="text-sm text-foreground">{item.title}</p>
+                                      <p className="text-xs text-muted-foreground">{contentKindLabel[item.kind]}</p>
+                                    </div>
+                                    <span className="text-xs text-muted-foreground">{item.minutes} min</span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          <div className="space-y-6">
+            <Card className="border-border/60 bg-card/30">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Qué aprenderás</CardTitle>
+                <CardDescription>Resultados de aprendizaje (placeholder).</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 pt-0">
+                {(courseMetadata?.whatYouWillLearn?.length ? courseMetadata.whatYouWillLearn : [
+                  "Entender el modelo mental y las primitives clave del dominio.",
+                  "Resolver ejercicios con feedback y validación determinista.",
+                  "Aplicar lo aprendido en laboratorios y proyectos cortos.",
+                ]).map((item) => (
+                  <p key={item} className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 text-primary" /> <span>{item}</span>
+                  </p>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/60 bg-card/30">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Habilidades</CardTitle>
+                <CardDescription>Lo que te llevas al terminar.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap gap-2 pt-0">
+                {(courseMetadata?.skills?.length ? courseMetadata.skills : ["Parsing", "Testing", "Debugging", "Fundamentos rigurosos", "Pensamiento algorítmico"]).map((skill) => (
+                  <Badge key={skill} variant="outline">
+                    {skill}
+                  </Badge>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/60 bg-card/30">
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base">Reseñas destacadas</CardTitle>
+                <CardDescription>Comentarios y calificaciones.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3 pt-0">
+                {courseReviews.map((review) => (
+                  <div key={review.id} className="rounded-xl border border-border/30 bg-background/45 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-2">
+                        <RetroAvatar avatarPreset={2} className="h-7 w-7" />
+                        <p className="text-sm font-medium text-foreground">{review.userName}</p>
+                      </div>
+                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                        <Star className="h-3.5 w-3.5 text-primary" />
+                        {review.rating.toFixed(1)}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-sm text-muted-foreground">{review.comment}</p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+
+            <Card className="border-border/60 bg-card/30">
+              <CardHeader className="pb-3">
+                <CardTitle className="inline-flex items-center gap-2 text-base">
+                  <CalendarClock className="h-4 w-4 text-primary" /> Próximas monitorías
+                </CardTitle>
+                <CardDescription>Agenda pública.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2 pt-0">
+                {upcomingSessions.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Aún no hay monitorías programadas para este curso.</p>
+                ) : (
+                  upcomingSessions.map((session) => (
+                    <div key={session.id} className="rounded-xl border border-border/30 bg-background/45 px-3 py-2">
+                      <p className="text-sm font-medium text-foreground">{session.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {session.monitorName} · {new Date(session.scheduledAt).toLocaleString("es-CO")} · {session.durationMinutes} min
+                      </p>
+                      <p className="text-[11px] uppercase tracking-wide text-primary">
+                        {session.platform} · {session.status}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </CardContent>
+            </Card>
+
+            {user && isCompleted ? (
+              <Card className="border-border/60 bg-card/30">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-base">Reseña final de curso</CardTitle>
+                  <CardDescription>Disponible cuando completas el curso para mantener feedback fiel.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-2 pt-0">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      max={5}
+                      step={0.5}
+                      value={reviewRating}
+                      onChange={(event) => setReviewRating(Number(event.target.value))}
+                      className="h-9 w-20 rounded-md border border-border/35 bg-background/70 px-2 text-sm"
+                    />
+                    <textarea
+                      value={reviewComment}
+                      onChange={(event) => setReviewComment(event.target.value)}
+                      className="min-h-16 flex-1 rounded-md border border-border/35 bg-background/70 px-3 py-2 text-sm"
+                      placeholder="Comparte tu experiencia final del curso..."
+                    />
+                  </div>
+                  <div>
+                    <Button size="sm" onClick={onSubmitReview} disabled={reviewSaving || !reviewComment.trim()}>
+                      {reviewSaving ? "Guardando..." : "Publicar reseña final"}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : null}
+          </div>
+        </section>
       </main>
+      <LandingFooter />
     </div>
   );
 };
@@ -434,6 +756,7 @@ const CourseInfo = () => {
 const CourseInfoSkeleton = () => {
   return (
     <div className="bn-page">
+      <PlatformHeader user={null} />
       <main className="bn-container py-8 md:py-10">
         <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
           <Skeleton className="h-4 w-32 rounded-md" />
@@ -463,6 +786,7 @@ const CourseInfoSkeleton = () => {
           </CardFooter>
         </Card>
       </main>
+      <LandingFooter />
     </div>
   );
 };

@@ -41,6 +41,14 @@ func (h *Handler) Router() http.Handler {
 	r.Get("/lessons/{id}", h.GetLesson)
 	r.Get("/content/{id}", h.GetContent)
 
+	// Public read-only endpoints for marketing pages.
+	r.Get("/public/profiles/{username}", h.GetPublicProfilePublic)
+	r.Get("/public/profiles/id/{id}", h.GetPublicProfileByIDPublic)
+	r.Get("/public/sessions", h.ListPublicSessions)
+	r.Get("/public/courses/{courseID}/metadata", h.GetCourseMetadataPublic)
+	r.Get("/public/courses/{courseID}/reviews", h.ListCourseReviewsPublic)
+	r.Get("/public/courses/{courseID}/monitors", h.ListCourseMonitorsPublic)
+
 	r.Route("/community", func(r chi.Router) {
 		r.Get("/posts", h.ListPosts)
 		r.With(h.RequireAuth).Post("/posts", h.CreatePost)
@@ -61,6 +69,12 @@ func (h *Handler) Router() http.Handler {
 		r.Put("/courses/{courseID}", h.SaveMyCourseProgress)
 	})
 
+	r.With(h.RequireAuth).Route("/courses", func(r chi.Router) {
+		r.Get("/{courseID}/enrollment", h.GetMyCourseEnrollment)
+		r.Post("/{courseID}/enroll", h.EnrollInCourse)
+		r.Post("/{courseID}/reviews", h.UpsertCourseReview)
+	})
+
 	r.With(h.RequireAuth).Route("/shop", func(r chi.Router) {
 		r.Get("/items", h.ListShopItems)
 		r.Get("/me", h.GetShopMe)
@@ -75,6 +89,7 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Post("/content/{id}/submit", h.SubmitContent)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/content/catalog", h.GetContentCatalog)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Put("/instructor/content/catalog", h.ReplaceContentCatalog)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Put("/instructor/courses/{courseID}/metadata", h.UpsertCourseMetadata)
 
 	r.With(h.RequireAuth).Post("/telemetry/client-errors", h.ReportClientError)
 	r.With(h.RequireAuth).Post("/telemetry/access-attempts", h.ReportAccessAttempt)

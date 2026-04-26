@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -8,6 +8,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Binary, BookOpen, BrainCircuit, MonitorCog } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import PlatformHeader from "@/components/layout/PlatformHeader";
+import LandingFooter from "@/components/landing/LandingFooter";
 
 type SessionUser = {
   id: string;
@@ -64,7 +66,6 @@ const domainToBranch: Record<string, BranchID> = {
 };
 
 const Courses = () => {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -74,33 +75,30 @@ const Courses = () => {
 
   useEffect(() => {
     if (authLoading) return;
-    if (!user) {
-      navigate("/login", { replace: true });
-      return;
-    }
-
     const loadData = async () => {
       try {
-        const [coursesRes, progressRes] = await Promise.all([
-          fetch("/api/guided-courses", { credentials: "include" }),
-          fetch("/api/progress/courses", { credentials: "include" }),
-        ]);
+        const coursesRes = await fetch("/api/guided-courses", { credentials: "include" });
+        if (coursesRes.ok) setCourses(await coursesRes.json());
 
-        if (coursesRes.ok) {
-          setCourses(await coursesRes.json());
-        }
-
-        if (progressRes.ok) {
-          const payload = await progressRes.json();
-          const mapped = (payload || []).reduce<Record<string, CourseProgressMeta>>((acc, item: { courseId: string; completed?: boolean; classIndex?: number; updatedAt: string }) => {
-            acc[item.courseId] = {
-              percent: Math.round(((item.completed ? 1 : (item.classIndex || 0) / 1) * 100)),
-              completed: item.completed || false,
-              updatedAt: item.updatedAt,
-            };
-            return acc;
-          }, {});
-          setProgressByCourse(mapped);
+        if (user) {
+          const progressRes = await fetch("/api/progress/courses", { credentials: "include" });
+          if (progressRes.ok) {
+            const payload = await progressRes.json();
+            const mapped = (payload || []).reduce<Record<string, CourseProgressMeta>>(
+              (acc, item: { courseId: string; completed?: boolean; classIndex?: number; updatedAt: string }) => {
+                acc[item.courseId] = {
+                  percent: Math.round(((item.completed ? 1 : (item.classIndex || 0) / 1) * 100)),
+                  completed: item.completed || false,
+                  updatedAt: item.updatedAt,
+                };
+                return acc;
+              },
+              {},
+            );
+            setProgressByCourse(mapped);
+          }
+        } else {
+          setProgressByCourse({});
         }
       } catch (err) {
         console.error(err);
@@ -110,7 +108,7 @@ const Courses = () => {
     };
 
     loadData();
-  }, [authLoading, user, navigate]);
+  }, [authLoading, user]);
 
   const coursesByBranch = useMemo(() => {
     const branches: Record<BranchID, GuidedCourse[]> = {
@@ -184,6 +182,7 @@ const Courses = () => {
 
   return (
     <div className="bn-page">
+      <PlatformHeader user={user} />
       <main className="bn-container py-8 md:py-10">
         <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
           <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Catálogo académico</p>
@@ -254,6 +253,7 @@ const Courses = () => {
           </Accordion>
         </section>
       </main>
+      <LandingFooter />
     </div>
   );
 };
@@ -261,6 +261,7 @@ const Courses = () => {
 const CoursesSkeleton = () => {
   return (
     <div className="bn-page">
+      <PlatformHeader user={null} />
       <main className="bn-container py-8 md:py-10">
         <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
           <Skeleton className="h-4 w-36 rounded-md" />
@@ -291,6 +292,7 @@ const CoursesSkeleton = () => {
           ))}
         </div>
       </main>
+      <LandingFooter />
     </div>
   );
 };
