@@ -110,79 +110,102 @@ const MentoringPreview = () => (
 );
 
 const CodeEditorPreview = () => (
-  <BrowserFrame title="Editor de practica — reto de analisis lexico">
+  <BrowserFrame title="Editor de práctica — reto de análisis léxico">
     <div className="grid gap-1.5 lg:grid-cols-[0.95fr_1.05fr]">
       {/* Theory */}
       <div className="rounded bg-background/70 p-3">
         <div className="rounded border border-border/40 bg-background/60 p-3 font-mono text-[9px] text-muted-foreground leading-relaxed">
-          <p className="text-foreground/90"><strong>Analisis lexico: especificacion formal</strong></p>
+          <p className="text-foreground/90 font-bold">Análisis léxico: especificación formal</p>
           <p>
-            En teoria de lenguajes formales, el analisis lexico constituye la primera fase de un compilador y transforma una cadena de entrada,
+            En teoría de lenguajes formales, el análisis léxico constituye la primera fase de un compilador y transforma una cadena de entrada,
             definida sobre un alfabeto finito, en una secuencia estructurada de tokens. Este proceso es implementado por un
-            <strong> lexer/scanner</strong>, cuyo comportamiento puede modelarse mediante <strong>automatas finitos deterministas (AFD)</strong>
-            y reglas de prioridad para resolver ambiguedades de lexemas.
+            <strong> lexer/scanner</strong>, cuyo comportamiento puede modelarse mediante <strong>autómatas finitos deterministas (AFD)</strong>
+            y reglas de prioridad para resolver ambigüedades de lexemas.
           </p>
           <p className="mt-2">
-            Bajo este marco, el contrato de entrada y salida exige que la entrada sea una cadena con identificadores, constantes numericas y operadores del lenguaje objetivo, mientras que la salida sea una secuencia ordenada de tokens en formato <strong>TYPE:VALUE</strong>; por lo tanto, no se admite perdida de informacion relevante ni reordenacion de elementos durante la tokenizacion, ya que eso comprometeria la fase sintactica posterior.
+            Bajo este marco, el contrato de entrada y salida exige que la entrada sea una cadena con identificadores, constantes numéricas y operadores del lenguaje objetivo, mientras que la salida sea una secuencia ordenada de tokens en formato <strong>TYPE:VALUE</strong>; por lo tanto, no se admite pérdida de información relevante ni reordenación de elementos durante la tokenización, ya que eso comprometería la fase sintáctica posterior.
           </p>
           <p className="mt-2">
-            Desde el punto de vista de validez, la implementacion debe garantizar precision al clasificar <strong>ID</strong>, <strong>INT</strong> y <strong>OP</strong>, rechazo explicito de simbolos fuera del alfabeto permitido y determinismo estricto, es decir, misma entrada y misma salida sin dependencia de estado externo no controlado; para reforzar el fundamento teorico puedes consultar <a className="text-blue-400 underline underline-offset-2" href="https://es.wikipedia.org/wiki/An%C3%A1lisis_l%C3%A9xico" target="_blank" rel="noreferrer">analisis lexico</a>, <a className="text-blue-400 underline underline-offset-2" href="https://es.wikipedia.org/wiki/Aut%C3%B3mata_finito_determinista" target="_blank" rel="noreferrer">automata finito determinista</a> y <a className="text-blue-400 underline underline-offset-2" href="https://en.wikipedia.org/wiki/Compilers:_Principles,_Techniques,_and_Tools" target="_blank" rel="noreferrer">Dragon Book</a> como referencia academica principal.
+            Desde el punto de vista de validez, la implementación debe garantizar precisión al clasificar <strong>ID</strong>, <strong>INT</strong> y <strong>OP</strong>, rechazo explícito de símbolos fuera del alfabeto permitido y determinismo estricto, es decir, misma entrada y misma salida sin dependencia de estado externo no controlado; para reforzar el fundamento teórico puedes consultar <a className="text-blue-400 underline underline-offset-2" href="https://es.wikipedia.org/wiki/An%C3%A1lisis_l%C3%A9xico" target="_blank" rel="noreferrer">análisis léxico</a>, <a className="text-blue-400 underline underline-offset-2" href="https://es.wikipedia.org/wiki/Aut%C3%B3mata_finito_determinista" target="_blank" rel="noreferrer">autómata finito determinista</a> y <a className="text-blue-400 underline underline-offset-2" href="https://en.wikipedia.org/wiki/Compilers:_Principles,_Techniques,_and_Tools" target="_blank" rel="noreferrer">Dragon Book</a> como referencia académica principal.
           </p>
           <p className="mt-2">
-            En un caso canonico, la entrada <strong>x = 42 + y</strong> debe producir <strong>ID:x INT:42 OP:+ ID:y</strong>, y en terminos de arquitectura conviene separar scanner, normalizacion de lexemas y serializacion final para mejorar trazabilidad, verificabilidad y auditoria tecnica durante el proceso de evaluacion.
+            En un caso canónico, la entrada <strong>x = 42 + y</strong> debe producir <strong>ID:x INT:42 OP:+ ID:y</strong>, y en términos de arquitectura conviene separar scanner, normalización de lexemas y serialización final para mejorar trazabilidad, verificabilidad y auditoría técnica durante el proceso de evaluación.
           </p>
         </div>
       </div>
 
       {/* Editor + controls + execution */}
       <div className="space-y-1.5">
-        <div className="rounded border border-border/40 bg-background/80 p-2">
-          <div className="mb-2 flex items-center justify-between">
-            <div className="font-mono text-[9px] text-muted-foreground">main.rs</div>
-            <div className="flex items-center gap-1">
-              <button aria-label="Correr" title="Correr" className="inline-flex items-center rounded border border-success/40 bg-success/10 p-1.5 text-[9px] text-success">
-                <Play className="h-3 w-3" />
-              </button>
-              <button aria-label="Pausar" title="Pausar" className="inline-flex items-center rounded border border-yellow-500/40 bg-yellow-500/10 p-1.5 text-[9px] text-yellow-300">
-                <Pause className="h-3 w-3" />
-              </button>
-              <button aria-label="Detener" title="Detener" className="inline-flex items-center rounded border border-destructive/40 bg-destructive/10 p-1.5 text-[9px] text-destructive">
-                <Square className="h-3 w-3" />
-              </button>
-              <button aria-label="Reset" title="Reset" className="inline-flex items-center rounded border border-primary/40 bg-primary/10 p-1.5 text-[9px] text-primary">
-                <RotateCcw className="h-3 w-3" />
-              </button>
+        {/* Simulated tabs bar */}
+        <div className="flex items-center bg-background/95 rounded-t-md border-b border-border/30 px-3 py-1.5 gap-2">
+          <div className="flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-green-400/80" />
+            <span className="w-2 h-2 rounded-full bg-yellow-300/80" />
+            <span className="w-2 h-2 rounded-full bg-red-400/80" />
+          </div>
+          <span className="ml-3 font-mono text-[10px] text-muted-foreground/80">main.rs</span>
+        </div>
+        <div className="rounded-b-md border border-border/40 bg-[#181c24] p-0 overflow-hidden shadow-lg">
+          {/* Editor lines with line numbers and syntax highlighting */}
+          <div className="flex font-mono text-[11px] leading-relaxed min-h-[120px]">
+            <div className="select-none bg-[#23272f] text-[#6c7680] py-3 px-2 text-right text-[10px] border-r border-border/20">
+              {[1,2,3,4,5,6,7,8,9,10].map(n => <div key={n}>{n}</div>)}
+            </div>
+            <div className="flex-1 bg-transparent py-3 px-4 text-[11px] whitespace-pre text-left text-[#e6e6e6]">
+              <span className="text-[#c792ea] font-bold">fn</span> <span className="text-[#82aaff] font-bold">scan</span>(src: &str) -&gt; Vec&lt;Token&gt; {'{'}
+              <br />
+              <span className="text-[#89ddff]">  let</span> <span className="text-[#ffcb6b]">mut</span> <span className="text-[#e6e6e6]">out = vec![];</span>
+              <br />
+              <span className="text-[#89ddff]">  for</span> <span className="text-[#e6e6e6]">c</span> <span className="text-[#ffcb6b]">in</span> <span className="text-[#e6e6e6]">src.chars() {'{'}</span>
+              <br />
+              <span className="text-[#c3e88d]">    if c.is_ascii_alphabetic() {'{'} out.push(Token::Id(c)) {'}'}</span>
+              <br />
+              <span className="text-[#c3e88d]">    else if c.is_ascii_digit() {'{'} out.push(Token::Int(c)) {'}'}</span>
+              <br />
+              <span className="text-[#c3e88d]">    else if c == '+' {'{'} out.push(Token::Plus) {'}'}</span>
+              <br />
+              <span className="text-[#e6e6e6]">  {'}'}</span>
+              <br />
+              <span className="text-[#e6e6e6]">  out</span>
+              <br />
+              <span className="text-[#e6e6e6]">{'}'}</span>
             </div>
           </div>
-          <div className="rounded bg-background/90 p-3 font-mono text-[10px] text-muted-foreground leading-relaxed min-h-[120px]">
-            <span className="text-secondary/70">fn</span> <span className="text-primary/80">scan</span>(src: &str) -&gt; Vec&lt;Token&gt; {"{"}<br />
-            {"  "}<span className="text-secondary/70">let</span> <span className="text-foreground/80">mut</span> out = vec![];<br />
-            {"  "}<span className="text-secondary/70">for</span> c <span className="text-foreground/80">in</span> src.chars() {"{"}<br />
-            {"    "}<span className="text-success/70">if c.is_ascii_alphabetic() {"{"} out.push(Token::Id(c)) {"}"}</span><br />
-            {"    "}<span className="text-success/70">else if c.is_ascii_digit() {"{"} out.push(Token::Int(c)) {"}"}</span><br />
-            {"    "}<span className="text-success/70">else if c == '+' {"{"} out.push(Token::Plus) {"}"}</span><br />
-            {"  }"}<br />
-            {"  "}out<br />
-            {"}"}
+          {/* Editor controls */}
+          <div className="flex items-center gap-2 px-4 py-2 border-t border-border/20 bg-[#23272f]">
+            <button aria-label="Correr" title="Correr" className="inline-flex items-center rounded border border-success/40 bg-success/10 p-1.5 text-[10px] text-success hover:bg-success/20 transition">
+              <Play className="h-3 w-3" />
+            </button>
+            <button aria-label="Pausar" title="Pausar" className="inline-flex items-center rounded border border-yellow-500/40 bg-yellow-500/10 p-1.5 text-[10px] text-yellow-300 hover:bg-yellow-500/20 transition">
+              <Pause className="h-3 w-3" />
+            </button>
+            <button aria-label="Detener" title="Detener" className="inline-flex items-center rounded border border-destructive/40 bg-destructive/10 p-1.5 text-[10px] text-destructive hover:bg-destructive/20 transition">
+              <Square className="h-3 w-3" />
+            </button>
+            <button aria-label="Reset" title="Reset" className="inline-flex items-center rounded border border-primary/40 bg-primary/10 p-1.5 text-[10px] text-primary hover:bg-primary/20 transition">
+              <RotateCcw className="h-3 w-3" />
+            </button>
           </div>
         </div>
 
         <div className="grid gap-1 md:grid-cols-2">
-          <div className="rounded bg-background/90 p-2 font-mono text-[9px]">
-            <div className="mb-1 flex items-center gap-1 text-muted-foreground/60">
+          {/* Console output */}
+          <div className="rounded bg-[#181c24] border border-border/30 p-2 font-mono text-[10px] min-h-[90px]">
+            <div className="mb-1 flex items-center gap-1 text-[#6c7680]">
               <Code2 className="h-3 w-3" /> Consola de ejecución
             </div>
-            <p className="text-primary/80">Compilando...</p>
-            <p className="text-success/80">✓ Test 1 passed</p>
-            <p className="text-success/80">✓ Test 2 passed</p>
-            <p className="text-success/80">✓ Test 3 passed</p>
-            <p className="text-primary/90">Score final: 100/100 · XP +70</p>
+            <div className="animate-pulse text-[#82aaff]">Compilando...</div>
+            <div className="text-[#c3e88d]">✓ Test 1 passed</div>
+            <div className="text-[#c3e88d]">✓ Test 2 passed</div>
+            <div className="text-[#c3e88d]">✓ Test 3 passed</div>
+            <div className="text-[#ffcb6b] font-bold">Score final: 100/100 · XP +70</div>
           </div>
-          <div className="rounded bg-background/90 p-2 font-mono text-[9px]">
-            <div className="mb-1 text-muted-foreground/60">Output esperado vs actual</div>
-            <p className="text-muted-foreground">Esperado: ID:x INT:42 OP:+ ID:y</p>
-            <p className="text-success/80">Actual: ID:x INT:42 OP:+ ID:y</p>
-            <p className="mt-1 text-muted-foreground/70">Tiempo: 12ms · Memoria: 14MB · CPU: 3%</p>
+          {/* Output diff */}
+          <div className="rounded bg-[#181c24] border border-border/30 p-2 font-mono text-[10px] min-h-[90px]">
+            <div className="mb-1 text-[#6c7680]">Output esperado vs actual</div>
+            <div className="text-[#6c7680]">Esperado: <span className="text-[#c3e88d]">ID:x INT:42 OP:+ ID:y</span></div>
+            <div className="text-[#c3e88d]">Actual: ID:x INT:42 OP:+ ID:y</div>
+            <div className="mt-1 text-[#6c7680]">Tiempo: 12ms · Memoria: 14MB · CPU: 3%</div>
           </div>
         </div>
       </div>
@@ -359,8 +382,8 @@ const PlatformPreviewSection = () => {
           <div>
             <div className="mb-4 flex items-center gap-3">
               <h3 className="text-sm font-semibold text-primary uppercase tracking-wider">Editor y práctica</h3>
-              <span className="rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-success">
-                Incluido en Plan Base
+              <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                Incluido en cualquier plan
               </span>
             </div>
             <CodeEditorPreview />
@@ -368,8 +391,8 @@ const PlatformPreviewSection = () => {
           <div>
             <div className="mb-4 flex items-center gap-3">
               <h3 className="text-sm font-semibold text-primary uppercase tracking-wider">Gamificación y progreso</h3>
-              <span className="rounded-full border border-success/40 bg-success/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-success">
-                Incluido en Plan Base
+              <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+                Incluido en cualquier plan
               </span>
             </div>
             <GamificationPreview />
@@ -378,7 +401,7 @@ const PlatformPreviewSection = () => {
             <div className="mb-4 flex items-center gap-3">
               <h3 className="text-sm font-semibold text-primary uppercase tracking-wider">Cursos en video</h3>
               <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
-                Incluido en Plan Guiado
+                Incluido en cualquier plan
               </span>
             </div>
             <VideoPreview />
@@ -387,7 +410,7 @@ const PlatformPreviewSection = () => {
             <div className="mb-4 flex items-center gap-3">
               <h3 className="text-sm font-semibold text-primary uppercase tracking-wider">Mentorías en vivo</h3>
               <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
-                Incluido en Plan Guiado
+                Incluido en cualquier plan
               </span>
             </div>
             <MentoringPreview />

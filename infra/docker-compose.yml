@@ -3,9 +3,9 @@ services:
     image: postgres:16-alpine
     container_name: koko-postgres
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-koko}
-      POSTGRES_USER: ${POSTGRES_USER:-koko}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-koko}
+      POSTGRES_DB: ${POSTGRES_DB:-bajonivel}
+      POSTGRES_USER: ${POSTGRES_USER:-bajonivel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-bajonivel}
     ports:
       - "5432:5432"
     volumes:
