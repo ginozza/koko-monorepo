@@ -51,7 +51,7 @@ func startWorkers(count int, q *queue.RedisQueue, runner *runner.DockerRunner) {
 	for i := 0; i < count; i++ {
 		go func(workerID int) {
 			for {
-				job, err := q.Dequeue(context.Background())
+				job, payload, err := q.Dequeue(context.Background())
 				if err != nil {
 					log.Printf("worker %d dequeue error: %v", workerID, err)
 					continue
@@ -75,6 +75,11 @@ func startWorkers(count int, q *queue.RedisQueue, runner *runner.DockerRunner) {
 
 				if err := q.SetResult(context.Background(), result); err != nil {
 					log.Printf("worker %d set result error: %v", workerID, err)
+				}
+
+				// Remove from processing queue
+				if err := q.FinishJob(context.Background(), payload); err != nil {
+					log.Printf("worker %d finish job error: %v", workerID, err)
 				}
 			}
 		}(i + 1)

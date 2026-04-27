@@ -11,15 +11,18 @@ import (
 	"hash/fnv"
 	"io"
 	"log"
+	"math/big"
 	"net/http"
 	"net/mail"
 	"net/url"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
 	"koko/api/internal/domain"
@@ -73,7 +76,7 @@ func mockLiveRoomEnabled() bool {
 }
 
 type PlatformService struct {
-	repo           *repository.MemoryStore
+	repo           repository.Repository
 	jwtSecret      []byte
 	executorURL    string
 	googleClientID string
@@ -241,7 +244,7 @@ type googleTokenInfo struct {
 	Exp           string `json:"exp"`
 }
 
-func NewPlatformService(repo *repository.MemoryStore, jwtSecret, executorURL, googleClientID string) *PlatformService {
+func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, googleClientID string) *PlatformService {
 	return &PlatformService{
 		repo:           repo,
 		jwtSecret:      []byte(jwtSecret),
@@ -249,6 +252,11 @@ func NewPlatformService(repo *repository.MemoryStore, jwtSecret, executorURL, go
 		googleClientID: strings.TrimSpace(googleClientID),
 		httpClient:     &http.Client{Timeout: 20 * time.Second},
 	}
+}
+
+func HashPassword(password string) (string, error) {
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	return string(hashed), err
 }
 
 func (s *PlatformService) Login(email, password string) (string, domain.User, error) {
@@ -410,25 +418,83 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 }
 
 func (s *PlatformService) RequestPasswordReset(email string) string {
-	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
-	if normalizedEmail == "" {
-		return ""
-	}
-
-	user, ok := s.repo.GetUserByEmail(normalizedEmail)
+	user, ok := s.repo.GetUserByEmail(email)
 	if !ok {
 		return ""
 	}
 
-	token := s.repo.CreatePasswordResetToken(user.ID, 30*time.Minute)
-	s.audit(user.ID, "password_reset_requested", "user", user.ID)
-	return token
+	code := secureRandomCode(6)
+	
+	// We save code:email as the token to ensure it's specific to the user request
+	token := code + ":" + email
+	s.repo.SavePasswordResetToken(token, user.ID, 15*time.Minute)
+
+	sendResetEmail(email, user.Name, code)
+	
+	s.repo.AddAuditLog(domain.AuditLog{
+		ActorID:   user.ID,
+		Action:    "password_reset_requested",
+		Entity:    "user",
+		EntityID:  user.ID,
+		CreatedAt: time.Now(),
+	})
+
+	return code
 }
 
-func (s *PlatformService) ResetPassword(resetToken, newPassword string) error {
-	userID, ok := s.repo.ConsumePasswordResetToken(strings.TrimSpace(resetToken))
+func secureRandomCode(length int) string {
+	const charset = "0123456789"
+	b := make([]byte, length)
+	for i := range b {
+		idx, _ := crand.Int(crand.Reader, big.NewInt(int64(len(charset))))
+		b[i] = charset[idx.Int64()]
+	}
+	return string(b)
+}
+
+func validateStrongPassword(password string) error {
+	if len(password) < 12 {
+		return errors.New("la contraseña debe tener al menos 12 caracteres")
+	}
+	hasUpper := regexp.MustCompile(`[A-Z]`).MatchString(password)
+	hasLower := regexp.MustCompile(`[a-z]`).MatchString(password)
+	hasNumber := regexp.MustCompile(`[0-9]`).MatchString(password)
+	hasSymbol := regexp.MustCompile(`[!@#$%^&*(),.?":{}|<>]`).MatchString(password)
+
+	if !hasUpper || !hasLower || !hasNumber || !hasSymbol {
+		return errors.New("la contraseña debe incluir mayúsculas, minúsculas, números y símbolos")
+	}
+	return nil
+}
+
+func sendResetEmail(email, name, code string) {
+	subject := "Restablecer tu contraseña en Koko"
+	body := fmt.Sprintf(`
+		<div style="font-family: 'Inter', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px; background-color: #fcfbf9;">
+			<h2 style="color: #8f43cb; font-family: 'Playfair Display', serif;">Hola, %s</h2>
+			<p style="font-size: 16px; color: #333;">Has solicitado restablecer tu contraseña en <strong>Koko</strong>.</p>
+			<div style="background-color: #f5f4ed; padding: 20px; border-radius: 8px; text-align: center; margin: 20px 0;">
+				<p style="font-size: 14px; color: #666; margin-bottom: 10px;">Usa el siguiente código de verificación:</p>
+				<h1 style="font-size: 32px; letter-spacing: 5px; color: #8f43cb; margin: 0;">%s</h1>
+			</div>
+			<p style="font-size: 14px; color: #666;">Este código expirará en 15 minutos. Si no solicitaste este cambio, puedes ignorar este correo.</p>
+			<hr style="border: 0; border-top: 1px solid #e0e0e0; margin: 20px 0;">
+			<p style="font-size: 12px; color: #999; text-align: center;">Koko Platform - Aprendizaje Técnico de Alto Nivel</p>
+		</div>
+	`, name, code)
+
+	// In production, use an actual SMTP or API provider (SendGrid, Mailgun, etc.)
+	log.Printf("\n--- ENVIANDO CORREO ---\nPara: %s\nAsunto: %s\nCuerpo:\n%s\n-----------------------\n", email, subject, body)
+}
+
+func (s *PlatformService) ResetPassword(tokenWithEmail, newPassword string) error {
+	userID, ok := s.repo.ConsumePasswordResetToken(strings.TrimSpace(tokenWithEmail))
 	if !ok {
-		return errors.New("invalid or expired reset token")
+		return errors.New("código inválido o expirado")
+	}
+
+	if err := validateStrongPassword(newPassword); err != nil {
+		return err
 	}
 
 	hashed, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
@@ -436,22 +502,74 @@ func (s *PlatformService) ResetPassword(resetToken, newPassword string) error {
 		return err
 	}
 
-	if updated := s.repo.SetUserPassword(userID, string(hashed)); !updated {
-		return errors.New("user not found")
+	if !s.repo.SetUserPassword(userID, string(hashed)) {
+		return errors.New("usuario no encontrado")
 	}
 
-	s.audit(userID, "password_reset_completed", "user", userID)
+	s.repo.AddAuditLog(domain.AuditLog{
+		ActorID:   userID,
+		Action:    "password_reset_completed",
+		Entity:    "user",
+		EntityID:  userID,
+		CreatedAt: time.Now(),
+	})
 	return nil
+}
+
+func (s *PlatformService) CheckAuthRateLimit(key string, limit int, window time.Duration) (bool, time.Duration) {
+	return s.repo.CheckRateLimit(key, limit, window)
+}
+
+// --- Mentoring ---
+
+func (s *PlatformService) ScheduleMentoring(userID, sessionID string) error {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return errors.New("usuario no encontrado")
+	}
+
+	if user.Plan != domain.PlanPlus {
+		return errors.New("el agendamiento de monitorías es exclusivo para usuarios Plus")
+	}
+
+	session, ok := s.repo.GetSession(sessionID)
+	if !ok {
+		return errors.New("sesión no encontrada")
+	}
+
+	if session.Status != domain.SessionStatusUpcoming {
+		return errors.New("esta sesión ya no está disponible para agendamiento")
+	}
+
+	if session.ScheduledAt.Before(time.Now()) {
+		return errors.New("no puedes agendar una sesión que ya pasó")
+	}
+
+	// Check if user is already booked
+	bookings := s.repo.ListUserBookings(userID)
+	for _, b := range bookings {
+		if b.ID == sessionID {
+			return errors.New("ya estás agendado para esta sesión")
+		}
+	}
+
+	return s.repo.BookSession(userID, sessionID)
+}
+
+func (s *PlatformService) ListMyBookings(userID string) []domain.MentoringSession {
+	return s.repo.ListUserBookings(userID)
 }
 
 func (s *PlatformService) issueToken(user domain.User) (string, error) {
 
 	now := time.Now()
+	jti := uuid.NewString()
 	claims := Claims{
 		UserID: user.ID,
 		Role:   user.Role,
 		Plan:   user.Plan,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        jti,
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(now.Add(24 * time.Hour)),
 		},
@@ -459,6 +577,23 @@ func (s *PlatformService) issueToken(user domain.User) (string, error) {
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString(s.jwtSecret)
+}
+
+func (s *PlatformService) Logout(tokenStr string) {
+	// Parse without verifying to get the JTI (since we already verified in middleware, but here we just need the claims)
+	token, _, err := new(jwt.Parser).ParseUnverified(tokenStr, &Claims{})
+	if err != nil {
+		return
+	}
+
+	if claims, ok := token.Claims.(*Claims); ok {
+		// Blacklist for 24h (same as token expiration)
+		s.repo.BlacklistToken(claims.ID, 24*time.Hour)
+	}
+}
+
+func (s *PlatformService) IsTokenInvalid(tokenID string) bool {
+	return s.repo.IsTokenBlacklisted(tokenID)
 }
 
 func (s *PlatformService) verifyGoogleIDToken(idToken string) (googleTokenInfo, error) {
@@ -509,6 +644,10 @@ func (s *PlatformService) ParseToken(tokenString string) (domain.User, error) {
 	claims, ok := token.Claims.(*Claims)
 	if !ok || !token.Valid {
 		return domain.User{}, errors.New("invalid token claims")
+	}
+
+	if s.IsTokenInvalid(claims.ID) {
+		return domain.User{}, errors.New("sesión invalidada o cerrada")
 	}
 
 	user, exists := s.repo.GetUser(claims.UserID)
@@ -1441,7 +1580,7 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	now := time.Now()
 	allowed, retryAfter, rateRemaining := s.repo.RegisterExecutionAttempt(userID, now, executionRateWindow, executionRateMaxEvents)
 	// Auditoría de intento de ejecución
-	s.repo.AppendAuditLog(domain.AuditLog{
+	s.repo.AddAuditLog(domain.AuditLog{
 		ID:        "exec-" + userID + "-" + contentID + "-" + now.Format("20060102T150405.000"),
 		ActorID:   userID,
 		Action:    "sandbox_execute_attempt",

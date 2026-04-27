@@ -1,0 +1,117 @@
+package repository
+
+import (
+	"time"
+
+	"koko/api/internal/domain"
+)
+
+type Repository interface {
+	// Users
+	GetUser(id string) (domain.User, bool)
+	GetUserByEmail(email string) (domain.User, bool)
+	GetUserByUsername(username string) (domain.User, bool)
+	SaveUser(user domain.User)
+	SetUserActive(id string, active bool) (domain.User, bool)
+	SetUserPassword(userID, hashedPassword string) bool
+	ListUsers() []domain.User
+	HardDeleteUser(id string) bool
+
+	// Auth & Security
+	Authenticate(email, password string) (domain.User, bool)
+	SavePasswordResetToken(token string, userID string, duration time.Duration)
+	ConsumePasswordResetToken(token string) (string, bool)
+	RegisterExecutionAttempt(userID string, now time.Time, window time.Duration, maxEvents int) (bool, time.Duration, int)
+	ConsumeExecutionCredit(userID string, now time.Time, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool)
+	CheckRateLimit(key string, limit int, window time.Duration) (bool, time.Duration)
+	BlacklistToken(tokenID string, duration time.Duration)
+	IsTokenBlacklisted(tokenID string) bool
+	GetAuthRateLimitConfig() domain.AuthRateLimitConfig
+	SetAuthRateLimitConfig(config domain.AuthRateLimitConfig)
+
+	// Catalog
+	ListLearningPaths() []domain.LearningPath
+	GetLearningPath(id string) (domain.LearningPath, bool)
+	UpsertLearningPath(lp domain.LearningPath)
+	DeleteLearningPath(id string) bool
+	ListGuidedCourses() []domain.GuidedCourse
+	GetGuidedCourse(id string) (domain.GuidedCourse, bool)
+	UpsertGuidedCourse(gc domain.GuidedCourse)
+	DeleteGuidedCourse(id string) bool
+	GetModule(id string) (domain.Module, bool)
+	UpsertModule(m domain.Module)
+	DeleteModule(id string) bool
+	GetLesson(id string) (domain.Lesson, bool)
+	UpsertLesson(l domain.Lesson)
+	DeleteLesson(id string) bool
+	GetContent(id string) (domain.ContentItem, bool)
+	UpsertContent(c domain.ContentItem)
+	DeleteContent(id string) bool
+	GetXPConfig() domain.XPConfig
+	UpdateXPConfig(config domain.XPConfig)
+	SetXPConfig(config domain.XPConfig)
+	ResolvePathDomainByContent(contentID string) string
+
+	// Progress
+	GetProgress(userID string) domain.Progress
+	SaveProgress(progress domain.Progress)
+	GetCourseProgress(userID, courseID string) (domain.CourseProgress, bool)
+	SaveCourseProgress(progress domain.CourseProgress)
+	ListCourseProgressByUser(userID string) []domain.CourseProgress
+	GetCourseEnrollment(userID, courseID string) (domain.CourseEnrollment, bool)
+	EnrollInCourse(userID, courseID string) domain.CourseEnrollment
+	MarkCourseCompleted(userID, courseID string) (domain.CourseEnrollment, bool)
+
+	// Community
+	ListPosts(includeHidden bool) []domain.CommunityPost
+	GetPost(id string) (domain.CommunityPost, bool)
+	AddPost(post domain.CommunityPost) domain.CommunityPost
+	HidePost(id string) bool
+	ListPostReplies(postID string) []domain.CommunityReply
+	AddPostReply(reply domain.CommunityReply) (domain.CommunityReply, bool)
+	GetReply(id string) (domain.CommunityReply, bool)
+	UpdatePostReply(reply domain.CommunityReply) bool
+	AddPostReport(report domain.CommunityReport) (domain.CommunityReport, bool)
+	ListPostReports(status string) []domain.CommunityReport
+	GetPostReport(id string) (domain.CommunityReport, bool)
+	UpdatePostReport(report domain.CommunityReport) bool
+
+	// Shop, Metadata & Reviews
+	ListShopItems() []domain.ShopItem
+	UnlockShopItem(userID, itemID string) (domain.User, error)
+	EquipShopItem(userID, itemID string) (domain.User, error)
+	ListSessions(courseID, status string) []domain.MentoringSession
+	GetSession(id string) (domain.MentoringSession, bool)
+	UpsertSession(session domain.MentoringSession)
+	DeleteSession(id string) bool
+	BookSession(userID, sessionID string) error
+	ListUserBookings(userID string) []domain.MentoringSession
+	GetCourseMetadata(courseID string) (domain.CourseMetadata, bool)
+	UpsertCourseMetadata(metadata domain.CourseMetadata)
+	ListCourseReviews(courseID string, limit int) []domain.CourseReview
+	UpsertCourseReview(review domain.CourseReview) domain.CourseReview
+	AddAuditLog(log domain.AuditLog)
+	ListAuditLogs() []domain.AuditLog
+	CountMetrics() map[string]int
+
+	// Content Catalog Admin
+	GetContentCatalog() ([]byte, bool)
+	ReplaceContentCatalog(payload []byte)
+	AppendContentCatalogVersion(actorID string, payload []byte)
+	GetContentCatalogState() domain.ContentCatalogState
+	SetPublishedContentCatalogVersion(version int) bool
+	ListContentCatalogVersions(limit int) []domain.ContentCatalogVersion
+	GetContentCatalogVersion(version int) (domain.ContentCatalogVersion, bool)
+
+	// Proposals
+	CreateProposal(proposal domain.ContentProposal) domain.ContentProposal
+	GetProposal(id string) (domain.ContentProposal, bool)
+	UpdateProposal(proposal domain.ContentProposal) bool
+	ListProposals(status string) []domain.ContentProposal
+	ListProposalsByAuthor(authorID, status string) []domain.ContentProposal
+
+	// Monitoring & Audit
+	RecordClientError(userID string, err domain.AuditLog) error
+	RecordMonitorLoginAttempt(userID, outcome, reason string)
+	ListPaymentEvents() []domain.PaymentEvent
+}

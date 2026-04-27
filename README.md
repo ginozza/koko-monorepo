@@ -1,98 +1,70 @@
 # koko Monorepo
 
-Plataforma de aprendizaje tecnico avanzado para Compiladores, Sistemas Operativos e Inteligencia Artificial.
+Plataforma de aprendizaje técnico avanzado para **Compiladores, Sistemas Operativos e Inteligencia Artificial**.
 
 ## Slogan
+> Entiende la máquina. Controla el código.
 
-Entiende la maquina. Controla el codigo.
+---
 
-## Estructura
+## Arquitectura de un Vistazo
 
-- apps/web: Frontend web principal (React + Vite + Tailwind)
-- apps/api: Go REST API (auth, rutas, guided courses, progreso, XP, admin, auditoria, comunidad)
-- apps/executor: Go execution engine (Redis queue + workers + Docker sandbox)
-- packages/shared: contratos compartidos (tipos)
-- infra: docker-compose local
-- agents.md: estandar operativo del proyecto
+koko es un monorepo diseñado para ser modular y escalable:
 
-## Stack
+- **apps/web**: Frontend principal desarrollado con React, Vite y TypeScript.
+- **apps/api**: Backend en Go (Chi) que gestiona autenticación, rutas de aprendizaje, progreso y comunidad.
+- **apps/executor**: Motor de ejecución en Go que corre código de usuarios en sandboxes aislados.
+- **packages/shared**: Contratos y tipos compartidos entre servicios.
+- **infra**: Configuración de infraestructura local con Docker Compose.
 
-- Frontend: React + Vite, Tailwind, TypeScript
-- API: Go 1.22 + Chi + JWT
-- Executor: Go 1.22 + Redis + Docker CLI
-- Infra: Docker Compose, Postgres, Redis
+Para más detalles sobre cómo interactúan estos componentes, consulta la [Documentación de Infraestructura](infra/README.md).
 
-## Ejecución de código y límites de uso
+---
 
-La ejecución de código (sandbox) está protegida por un sistema de **rate limiting** y **cuota**:
+## Levantar el Proyecto en Local
 
-- Cada usuario puede ejecutar hasta **24 envíos por minuto** (rate limit) en ejercicios y laboratorios.
-- Los laboratorios consumen créditos de ejecución (por defecto, 9 créditos máximos, se recargan 2 cada 12 horas).
-- Si se supera el límite, la API responde con HTTP 429 y detalles de cuándo reintentar.
-- El estado de la cuota y rate limit se expone en la respuesta de la API (`quota`, `rateLimitRemaining`, `retryAfterSeconds`).
-- Todos los endpoints de ejecución pasan por este control.
+### Requisitos
+- Docker y Docker Compose instalados.
+- Puertos `3000`, `8080`, `8081`, `5432` y `6379` disponibles.
 
-Esto protege la infraestructura y asegura equidad en el uso de recursos.
+### Pasos
+1. **Configurar Entorno**:
+   ```bash
+   cp .env.example .env
+   ```
+2. **Iniciar Servicios**:
+   ```bash
+   docker compose -f infra/docker-compose.yml --env-file .env.example up --build
+   ```
 
-## Credenciales locales
+### URLs Locales
+- **Web**: [http://localhost:3000](http://localhost:3000)
+- **API**: [http://localhost:8080](http://localhost:8080)
+- **Executor**: [http://localhost:8081](http://localhost:8081)
 
-No se versionan credenciales en codigo.
+---
 
-Define los seeds de acceso en `.env.example` (o en tu `.env` local) usando:
+## Ejecución de Código y Seguridad
 
-- `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`
-- `SEED_INSTRUCTOR_EMAIL`, `SEED_INSTRUCTOR_PASSWORD`
-- `SEED_BASE_EMAIL`, `SEED_BASE_PASSWORD`
-- `SEED_GUIDED_EMAIL`, `SEED_GUIDED_PASSWORD`
-- `SEED_JUAN_EMAIL`, `SEED_JUAN_PASSWORD`
+La ejecución de código es el corazón de koko. Para garantizar la estabilidad:
+- **Sandboxing**: El código corre en contenedores Docker efímeros con límites estrictos de CPU, memoria y PIDs.
+- **Asincronía**: Las ejecuciones se encolan en Redis y son procesadas por workers dedicados.
+- **Rate Limiting**: Los usuarios tienen límites de envíos por minuto y créditos de laboratorio para evitar abusos.
 
-Si prefieres no usar seed por entorno, puedes insertar cuentas manualmente con psql en la tabla `users` (con `password_hash` en bcrypt).
+---
 
-Nota: si dejas `SEED_*_PASSWORD` vacio, esos usuarios seed no tendran acceso de login por password hasta que definas credenciales o cargues usuarios via psql.
+## Credenciales de Desarrollo
 
-## Levantar en local
+El sistema se pre-carga con usuarios de prueba si `ENABLE_DEMO_SEED=true`. Consulta `.env.example` para ver las contraseñas por defecto de los roles:
+- **Admin**: `admin@koko.edu`
+- **Instructor**: `instructor@koko.edu`
+- **User (Base)**: `user@koko.edu`
+- **User (Guided)**: `guided@koko.edu`
 
-1. Desde la raiz del repo:
+---
 
-```bash
-docker compose -f infra/docker-compose.yml --env-file .env.example up --build
-```
-
-2. URLs locales:
-
-- Web: http://localhost:3000
-- API: http://localhost:8080
-- Executor: http://localhost:8081
-- Postgres: localhost:5432
-- Redis: localhost:6379
-
-## Flujo de evaluacion real
-
-1. Usuario envia codigo desde /exercise/[id].
-2. API recibe submission y ejecuta por cada caso de prueba.
-3. API encola job en executor.
-4. Executor procesa con workers desde Redis.
-5. Worker corre codigo en contenedor Docker aislado con limites.
-6. API compara salida vs esperado y actualiza score + XP + progreso.
-
-## Entidades clave
-
-- Learning paths (core): teoria + ejercicios + examenes + proyectos
-- Guided courses (premium): videos + labs + estructura docente sobre rutas
-- Roles: admin, instructor, user
-- Gamificacion: XP global visible; tracking interno por dominio
-
-## Admin panel (/admin)
-
-Incluye:
-
-- Gestion de learning paths
-- Creacion de guided courses
-- Gestion de modulos y lecciones
-- Gestion de ejercicios, examenes, proyectos y labs
-- Configuracion XP
-- Gestion de usuarios
-- Monitoreo de pagos
-- Metricas de plataforma
-- Moderacion de comunidad
-- Audit logs
+## Contribuir y Mejores Prácticas
+- No acoplar lógica de negocio entre servicios.
+- Usar siempre contratos explícitos en `packages/shared`.
+- Mantener Docker Compose como fuente de verdad para el entorno local.
+- Todo nuevo feature debe incluir su respectiva documentación en el README del módulo correspondiente.

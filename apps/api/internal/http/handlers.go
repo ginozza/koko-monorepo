@@ -47,6 +47,12 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if ok, ttl := h.service.CheckAuthRateLimit("login:"+email, 5, 1*time.Minute); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos, intenta mÃƒÂ¡s tarde"})
+		return
+	}
+
 	password := strings.TrimSpace(req.Password)
 	if _, err := mail.ParseAddress(email); err != nil || password == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
@@ -115,6 +121,17 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Rate limiting by IP or email (here by email if provided, otherwise by IP could be better but let's use email/username)
+	identifier := strings.ToLower(strings.TrimSpace(req.Email))
+	if identifier == "" {
+		identifier = r.RemoteAddr
+	}
+	if ok, ttl := h.service.CheckAuthRateLimit("register:"+identifier, 3, 5*time.Minute); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos de registro"})
+		return
+	}
+
 	email := strings.ToLower(strings.TrimSpace(req.Email))
 	password := strings.TrimSpace(req.Password)
 	username := strings.TrimSpace(req.Username)
@@ -163,13 +180,19 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if ok, ttl := h.service.CheckAuthRateLimit("forgot:"+email, 2, 10*time.Minute); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "ya has solicitado un cÃƒÂ³digo recientemente"})
+		return
+	}
+
 	resetToken := ""
 	if _, err := mail.ParseAddress(email); err == nil {
 		resetToken = h.service.RequestPasswordReset(email)
 	}
 
 	response := map[string]string{
-		"message": "Si el correo existe, te enviaremos instrucciones para restablecer la contraseña.",
+		"message": "Si el correo existe, te enviaremos instrucciones para restablecer la contraseÃƒÂ±a.",
 	}
 
 	if !isProductionEnv() && resetToken != "" {
@@ -184,7 +207,8 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	writeNoStore(w)
 
 	var req struct {
-		Token       string `json:"token"`
+		Email       string `json:"email"`
+		Token       string `json:"token"` // This is the 6-digit code
 		NewPassword string `json:"newPassword"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -192,23 +216,21 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if strings.TrimSpace(req.Token) == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid reset token"})
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	code := strings.TrimSpace(req.Token)
+	if email == "" || code == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "email and code are required"})
 		return
 	}
 
-	newPassword := strings.TrimSpace(req.NewPassword)
-	if err := validateStrongPassword(newPassword); err != nil {
+	// We reconstruct the token format used in PlatformService
+	fullToken := code + ":" + email
+	if err := h.service.ResetPassword(fullToken, req.NewPassword); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 
-	if err := h.service.ResetPassword(req.Token, newPassword); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid or expired reset token"})
-		return
-	}
-
-	writeJSON(w, http.StatusOK, map[string]string{"status": "password updated"})
+	writeJSON(w, http.StatusOK, map[string]string{"message": "ContraseÃƒÂ±a restablecida con ÃƒÂ©xito."})
 }
 
 func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
@@ -1583,7 +1605,7 @@ func isProductionEnv() bool {
 
 func validateStrongPassword(password string) error {
 	if len(password) < 12 {
-		return httpError("La contraseña debe tener al menos 12 caracteres.")
+		return httpError("La contraseÃƒÂ±a debe tener al menos 12 caracteres.")
 	}
 
 	hasUpper := false
@@ -1605,7 +1627,7 @@ func validateStrongPassword(password string) error {
 	}
 
 	if !hasUpper || !hasLower || !hasDigit || !hasSymbol {
-		return httpError("La contraseña debe incluir mayúscula, minúscula, número y símbolo.")
+		return httpError("La contraseÃƒÂ±a debe incluir mayÃƒÂºscula, minÃƒÂºscula, nÃƒÂºmero y sÃƒÂ­mbolo.")
 	}
 
 	return nil
@@ -1676,4 +1698,24 @@ func paginateBounds(total, page, pageSize int) (int, int, int, int) {
 	}
 
 	return page, pageSize, start, end
+}
+
+func (h *Handler) ScheduleMentoring(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+	userID := user.ID
+	sessionID := chi.URLParam(r, "id")
+
+	if err := h.service.ScheduleMentoring(userID, sessionID); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Sesión agendada con éxito"})
+}
+
+func (h *Handler) ListMyBookings(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+	userID := user.ID
+	bookings := h.service.ListMyBookings(userID)
+	writeJSON(w, http.StatusOK, bookings)
 }

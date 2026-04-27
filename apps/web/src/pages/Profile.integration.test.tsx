@@ -59,6 +59,11 @@ describe("Profile integration", () => {
           },
         ]);
       }
+      if (url.endsWith("/guided-courses")) {
+        return apiResponse([
+          { id: "compilers-base-text", title: "Compiladores Base" },
+        ]);
+      }
       return apiResponse({}, false, 404);
     });
 

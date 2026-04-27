@@ -36,7 +36,25 @@ func newTestFixture() *testFixture {
 	_ = os.Setenv("SEED_JUAN_EMAIL", "juansimancas007@koko.dev")
 	_ = os.Setenv("SEED_JUAN_PASSWORD", "juan123")
 
-	store := repository.NewMemoryStore()
+	store := repository.NewMockRepository()
+
+	// Seed bootstrap users
+	hashed, _ := usecase.HashPassword("user123")
+	store.SaveUser(domain.User{ID: "u-base", Email: "user@koko.dev", Password: hashed, Username: "pinguinodinamico", Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 100, IsActive: true})
+	
+	hashedAdmin, _ := usecase.HashPassword("admin123")
+	store.SaveUser(domain.User{ID: "u-admin", Email: "admin@koko.dev", Password: hashedAdmin, Username: "admin", Role: domain.RoleAdmin, IsActive: true})
+
+	hashedGuided, _ := usecase.HashPassword("guided123")
+	store.SaveUser(domain.User{ID: "u-guided", Email: "guided@koko.dev", Password: hashedGuided, Username: "guided", Role: domain.RoleUser, Plan: domain.PlanGuided, IsActive: true})
+
+	hashedJuan, _ := usecase.HashPassword("juan123")
+	store.SaveUser(domain.User{ID: "u-juan", Email: "juansimancas007@koko.dev", Password: hashedJuan, Username: "juan", Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 500, IsActive: true})
+
+	// Seed some content
+	store.UpsertSession(domain.MentoringSession{ID: "session-1", Title: "Sesión Test", Status: domain.SessionStatusUpcoming, ScheduledAt: time.Now().Add(24 * time.Hour)})
+	store.AddPost(domain.CommunityPost{ID: "post-1", Title: "Post 1", Body: "Cuerpo 1"})
+
 	service := usecase.NewPlatformService(store, "test-secret", "http://executor.invalid", "")
 	handler := NewHandler(service, "http://localhost:3000")
 
@@ -865,8 +883,16 @@ func TestAdminCanDeactivateAndReactivateLearner(t *testing.T) {
 		t.Fatalf("expected 200 deactivating learner, got %d", deactivateResp.Code)
 	}
 
-	if _, _, err := fx.service.Login("user@koko.dev", "user123"); err == nil {
-		t.Fatalf("expected deactivated learner login to fail")
+	learnerEmail := ""
+	for _, user := range users {
+		if user.ID == learnerID {
+			learnerEmail = user.Email
+			break
+		}
+	}
+
+	if _, _, err := fx.service.Login(learnerEmail, "user123"); err == nil {
+		t.Fatalf("expected deactivated learner (%s) login to fail", learnerEmail)
 	}
 
 	reactivateResp := performRequest(

@@ -96,7 +96,9 @@ func (h *Handler) Router() http.Handler {
 
 	// Mentoring sessions — external platform links managed by monitors.
 	r.With(h.RequireAuth).Get("/sessions", h.ListSessions)
+	r.With(h.RequireAuth).Get("/sessions/my-bookings", h.ListMyBookings)
 	r.With(h.RequireAuth).Get("/sessions/{id}", h.GetSession)
+	r.With(h.RequireAuth).Post("/sessions/{id}/book", h.ScheduleMentoring)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/sessions", h.CreateSession)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Patch("/sessions/{id}", h.UpdateSession)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Delete("/sessions/{id}", h.DeleteSession)

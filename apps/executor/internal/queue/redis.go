@@ -3,7 +3,6 @@ package queue
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -55,20 +54,25 @@ func (q *RedisQueue) Enqueue(ctx context.Context, job Job) error {
 	return q.SetResult(ctx, queued)
 }
 
-func (q *RedisQueue) Dequeue(ctx context.Context) (Job, error) {
-	result, err := q.client.BRPop(ctx, 0*time.Second, q.queueName).Result()
+func (q *RedisQueue) Dequeue(ctx context.Context) (Job, string, error) {
+	// BLMove moves a job from the main queue to a processing list atomically.
+	// If the worker crashes, the job remains in the processing list for recovery.
+	processingQueue := q.queueName + ":processing"
+	payload, err := q.client.BLMove(ctx, q.queueName, processingQueue, "RIGHT", "LEFT", 0).Result()
 	if err != nil {
-		return Job{}, err
-	}
-	if len(result) != 2 {
-		return Job{}, fmt.Errorf("unexpected queue payload")
+		return Job{}, "", err
 	}
 
 	var job Job
-	if err := json.Unmarshal([]byte(result[1]), &job); err != nil {
-		return Job{}, err
+	if err := json.Unmarshal([]byte(payload), &job); err != nil {
+		return Job{}, payload, err
 	}
-	return job, nil
+	return job, payload, nil
+}
+
+func (q *RedisQueue) FinishJob(ctx context.Context, payload string) error {
+	processingQueue := q.queueName + ":processing"
+	return q.client.LRem(ctx, processingQueue, 1, payload).Err()
 }
 
 func (q *RedisQueue) SetResult(ctx context.Context, result JobResult) error {

@@ -16,7 +16,7 @@ describe("RequireLearnerRole e2e", () => {
     vi.restoreAllMocks();
   });
 
-  it("redirects monitor role to monitor dashboard and reports attempt", async () => {
+  it("redirects instructor role to monitor dashboard and reports attempt", async () => {
     const calledUrls: string[] = [];
 
     vi.spyOn(global, "fetch").mockImplementation((input, init) => {
@@ -47,6 +47,7 @@ describe("RequireLearnerRole e2e", () => {
             }
           />
           <Route path="/monitor/dashboard" element={<div>Monitor dashboard page</div>} />
+          <Route path="/admin/dashboard" element={<div>Admin dashboard page</div>} />
         </Routes>
       </MemoryRouter>,
     );
@@ -55,7 +56,50 @@ describe("RequireLearnerRole e2e", () => {
       expect(screen.getByText("Monitor dashboard page")).toBeInTheDocument();
     });
 
-    expect(calledUrls.some((entry) => entry.includes("POST:http://localhost:8080/telemetry/access-attempts"))).toBe(true);
+    expect(calledUrls.some((entry) => entry.includes("/api/telemetry/access-attempts"))).toBe(true);
+  });
+
+  it("redirects admin role to admin dashboard and reports attempt", async () => {
+    const calledUrls: string[] = [];
+
+    vi.spyOn(global, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      const method = init?.method || "GET";
+      calledUrls.push(`${method}:${url}`);
+
+      if (url.endsWith("/auth/me") && method === "GET") {
+        return apiResponse({ role: "admin" });
+      }
+
+      if (url.endsWith("/telemetry/access-attempts") && method === "POST") {
+        return apiResponse({ status: "accepted" }, true, 202);
+      }
+
+      return apiResponse({}, false, 404);
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <Routes>
+          <Route
+            path="/dashboard"
+            element={
+              <RequireLearnerRole target="/dashboard">
+                <div>Dashboard usuario</div>
+              </RequireLearnerRole>
+            }
+          />
+          <Route path="/monitor/dashboard" element={<div>Monitor dashboard page</div>} />
+          <Route path="/admin/dashboard" element={<div>Admin dashboard page</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Admin dashboard page")).toBeInTheDocument();
+    });
+
+    expect(calledUrls.some((entry) => entry.includes("/api/telemetry/access-attempts"))).toBe(true);
   });
 
   it("allows learner role to keep user route", async () => {
