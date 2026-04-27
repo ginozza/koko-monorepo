@@ -71,7 +71,7 @@ const Courses = () => {
   const [loading, setLoading] = useState(true);
   const [courses, setCourses] = useState<GuidedCourse[]>([]);
   const [progressByCourse, setProgressByCourse] = useState<Record<string, CourseProgressMeta>>({});
-  const [openBranch, setOpenBranch] = useState<BranchID | "">("operating-systems");
+  const [openBranch, setOpenBranch] = useState<BranchID | "">("");
 
   useEffect(() => {
     if (authLoading) return;

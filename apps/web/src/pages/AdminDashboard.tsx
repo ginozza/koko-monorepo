@@ -109,7 +109,7 @@ type ReportHistoryItem = {
   createdAt: string;
 };
 
-type ProposalTarget = "learning_path" | "guided_course" | "module" | "lesson" | "content" | "xp_config";
+type ProposalTarget = "learning_path" | "guided_course" | "module" | "lesson" | "content" | "xp_config" | "catalog_course";
 type ProposalOperation = "create" | "update" | "delete" | "rollout";
 
 type ContentProposal = {
@@ -196,8 +196,9 @@ const proposalTargetLabel: Record<ProposalTarget, string> = {
   guided_course: "Curso guiado",
   module: "Modulo",
   lesson: "Leccion",
-  content: "Contenido",
-  xp_config: "XP config",
+  content: "Actividad",
+  xp_config: "Configuracion XP",
+  catalog_course: "Curso de Catálogo (Editor LMS)",
 };
 
 const proposalOperationLabel: Record<ProposalOperation, string> = {

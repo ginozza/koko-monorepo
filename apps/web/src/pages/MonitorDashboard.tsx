@@ -122,8 +122,8 @@ const MonitorDashboard = () => {
             <p className="text-sm text-muted-foreground">
               Gestiona reportes y tickets de comunidad desde el flujo de moderacion.
             </p>
-            <Button asChild variant="outline" className="mt-4 w-full">
-              <Link to="/community">Abrir moderacion en comunidad</Link>
+            <Button variant="outline" className="mt-4 w-full" onClick={() => navigate("/community")}>
+              Abrir moderacion en comunidad
             </Button>
           </article>
         </section>

@@ -1,3 +1,138 @@
+// ======================
+// API Endpoint Contracts
+// ======================
+
+// Auth
+export interface AuthLoginRequest { email: string; password: string; }
+export interface AuthLoginResponse { token: string; user: User; authMethod: string; requiresBilling?: boolean; }
+export interface AuthRegisterRequest { email: string; password: string; username: string; }
+export interface AuthRegisterResponse { token: string; user: User; authMethod: string; requiresBilling?: boolean; }
+export interface AuthMeResponse extends User {}
+
+// User
+export interface User {
+  id: string;
+  name: string;
+  username: string;
+  email: string;
+  avatarPreset: number;
+  role: Role;
+  plan: Plan;
+  university?: string;
+  bio?: string;
+  links?: string[];
+  isActive?: boolean;
+  globalXp?: number;
+  level?: number;
+  streak?: number;
+  achievements?: string[];
+}
+
+// Learning Paths
+export interface ListLearningPathsResponse { items: LearningPath[]; }
+export interface GetLearningPathResponse extends LearningPath {}
+
+// Guided Courses
+export interface ListGuidedCoursesResponse { items: GuidedCourse[]; }
+export interface GetGuidedCourseResponse extends GuidedCourse {}
+
+// Modules
+export interface GetModuleResponse extends Module {}
+
+// Lessons
+export interface GetLessonResponse extends Lesson {}
+
+// Content
+export interface GetContentResponse extends ContentItem {}
+
+// Progress
+export interface GetCourseProgressResponse extends CourseProgress {}
+export interface ListMyCourseProgressResponse { items: CourseProgress[]; }
+
+// Shop
+export interface ShopItem {
+  id: string;
+  kind: string;
+  name: string;
+  description: string;
+  xpPrice: number;
+  rarity: string;
+  preview: string;
+}
+export interface ListShopItemsResponse { items: ShopItem[]; }
+
+// Submission/Execution
+export interface ExecuteRequest {
+  language: string;
+  runtimeProfile?: string;
+  code: string;
+  stdin?: string;
+  timeoutSeconds?: number;
+}
+export interface SubmissionQuota {
+  applies: boolean;
+  creditsRemaining?: number;
+  rateLimitRemaining: number;
+  retryAfterSeconds?: number;
+}
+export interface SubmissionTestCaseResult {
+  input: string;
+  expected: string;
+  actual: string;
+  passed: boolean;
+}
+export interface SubmissionResult {
+  contentId: string;
+  passed: boolean;
+  score: number;
+  xpAwarded: number;
+  feedback: string;
+}
+export interface SubmissionReport {
+  result: SubmissionResult;
+  testCases: SubmissionTestCaseResult[];
+  runtimeMs: number;
+  timeoutSeconds: number;
+  quota: SubmissionQuota;
+}
+
+// Community
+export interface CommunityPost {
+  id: string;
+  authorId: string;
+  author: string;
+  category: string;
+  title: string;
+  body: string;
+  createdAt: string;
+}
+export interface CommunityReply {
+  id: string;
+  postId: string;
+  authorId: string;
+  author: string;
+  authorAvatarPreset: number;
+  body: string;
+  verifiedByMonitor: boolean;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  createdAt: string;
+}
+export interface ListPostsResponse { items: CommunityPost[]; }
+export interface ListPostRepliesResponse { items: CommunityReply[]; }
+
+// Mentorías
+export interface MentoringSession {
+  id: string;
+  courseId?: string;
+  title: string;
+  platform: string;
+  monitorName: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  status: string;
+}
+export interface ListMentoringSessionsResponse { items: MentoringSession[]; }
 export type Domain = "compilers" | "operating-systems" | "ai";
 export type Plan = "base" | "guided";
 export type Role = "admin" | "instructor" | "user";

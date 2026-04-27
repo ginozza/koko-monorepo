@@ -11,6 +11,7 @@ import {
   Loader2,
   Plus,
   Save,
+  Send,
   Trash2,
   Video,
 } from "lucide-react";
@@ -18,6 +19,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 
 const API_URL = "/api";
 
@@ -66,6 +74,7 @@ type ActivityDraft = {
   title: string;
   type: ActivityType;
   prompt: string;
+  estimatedMinutes?: number;
   readingContent: string;
   language: CodeLanguage;
   runtimeProfile: RuntimeProfile;
@@ -105,10 +114,11 @@ type CourseDraft = {
   completionXP: number;
   status: CourseStatus;
   createdBy: string;
+  coMonitors?: string;
   createdAt: string;
   whatYouWillLearn?: string[];
   skills?: string[];
-  level?: "beginner" | "intermediate" | "advanced";
+  level?: "Principiante" | "Intermedio" | "Avanzado";
   classes: ClassDraft[];
 };
 
@@ -169,7 +179,8 @@ const deriveRuntimeProfile = (requiresPosix: boolean, requiresLibraries: boolean
   return "minimal";
 };
 
-const parseMarkdownPreviewBlocks = (markdown: string): Array<{ type: "h1" | "h2" | "h3" | "p" | "ul" | "code"; text?: string; items?: string[] }> => {
+const parseMarkdownPreviewBlocks = (markdown?: string): Array<{ type: "h1" | "h2" | "h3" | "p" | "ul" | "code"; text?: string; items?: string[] }> => {
+  if (!markdown) return [];
   const lines = markdown.replace(/\r/g, "").split("\n");
   const blocks: Array<{ type: "h1" | "h2" | "h3" | "p" | "ul" | "code"; text?: string; items?: string[] }> = [];
   let index = 0;
@@ -240,6 +251,7 @@ const emptyActivity = (type: ActivityType): ActivityDraft => ({
   title: "Actividad nueva",
   type,
   prompt: "",
+  estimatedMinutes: 10,
   readingContent: "",
   language: "python",
   runtimeProfile: "minimal",
@@ -519,7 +531,7 @@ const ContentManagement = () => {
     const copy = normalizeStoredCourses([JSON.parse(JSON.stringify(course)) as CourseDraft])[0];
     setEditingCourse(copy);
     setSelectedClassID(copy.classes[0]?.id || "");
-    setSelectedActivityID(copy.classes[0]?.activities[0]?.id || "");
+    setSelectedActivityID("");
     setTab("edit");
   };
 
@@ -535,11 +547,13 @@ const ContentManagement = () => {
 
     setSavingEdit(true);
     try {
+      let totalMinutes = 0;
       const normalized = {
         ...editingCourse,
         classes: editingCourse.classes.map((courseClass) => ({
           ...courseClass,
           activities: courseClass.activities.map((activity) => {
+            totalMinutes += activity.estimatedMinutes || 10;
             if (activity.type === "mcq") {
               const options = activity.options.length >= 2 ? activity.options : ["", ""];
               const validIndexes = activity.correctIndexes.filter((idx) => idx >= 0 && idx < options.length);
@@ -573,6 +587,8 @@ const ContentManagement = () => {
           }),
         })),
       };
+      
+      normalized.estimatedHours = Math.round((totalMinutes / 60) * 10) / 10;
 
       const next = courses.map((item) => (item.id === normalized.id ? normalized : item));
       setCourses(next);
@@ -595,6 +611,44 @@ const ContentManagement = () => {
       setSelectedClassID("");
       setSelectedActivityID("");
       setTab("courses");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleSubmitForApproval = async () => {
+    if (!editingCourse) return;
+    
+    // First save as draft to ensure latest version is in catalog
+    await saveEditedCourse();
+    
+    setSavingEdit(true);
+    try {
+      const payload = {
+        target: "catalog_course",
+        operation: "update",
+        entityId: editingCourse.id,
+        title: `Aprobar curso: ${editingCourse.title}`,
+        summary: `El monitor @${user?.username} solicita la aprobación del curso "${editingCourse.title}" para su publicación en el catálogo.`,
+      };
+      
+      const response = await fetch("/api/instructor/proposals", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      
+      if (response.ok) {
+        setCourseSuccess("Solicitud de aprobación enviada. El curso aparecerá en el dashboard de administrador.");
+        setTab("courses");
+        setEditingCourse(null);
+      } else {
+        const errorData = await response.json().catch(() => ({}));
+        setCourseError(errorData.error || "No se pudo enviar la solicitud de aprobación.");
+      }
+    } catch (err) {
+      setCourseError("Error de conexión al enviar la solicitud.");
     } finally {
       setSavingEdit(false);
     }
@@ -898,7 +952,7 @@ const ContentManagement = () => {
             <div className="rounded-2xl border border-border/30 bg-background/35 p-5">
               <div className="mb-4 flex items-center justify-between gap-2">
                 <h2 className="text-xl font-semibold text-foreground">Editor de curso</h2>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap gap-2 items-center">
                   <Button
                     variant="outline"
                     onClick={() => {
@@ -910,19 +964,21 @@ const ContentManagement = () => {
                   >
                     <ArrowLeft className="mr-1.5 h-4 w-4" /> Volver
                   </Button>
+                  
                   <Button onClick={() => void saveEditedCourse()} disabled={savingEdit} className="gap-2">
-                    {savingEdit ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Guardando...
-                      </>
-                    ) : (
-                      <>
-                        <Save className="h-4 w-4" />
-                        Guardar
-                      </>
-                    )}
+                    <Save className="h-4 w-4" /> {savingEdit ? "Guardando..." : "Guardar Borrador"}
                   </Button>
+                  
+                  {user?.role === "instructor" && (
+                    <Button 
+                      variant="secondary" 
+                      onClick={() => void handleSubmitForApproval()} 
+                      disabled={savingEdit}
+                      className="gap-2 bg-purple-600 text-white hover:bg-purple-700"
+                    >
+                      <Send className="h-4 w-4" /> Enviar para Revisión
+                    </Button>
+                  )}
                 </div>
               </div>
 
@@ -970,26 +1026,40 @@ const ContentManagement = () => {
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Estado</label>
                   <select
-                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm disabled:opacity-60"
                     value={editingCourse.status}
                     onChange={(event) => setEditingCourse({ ...editingCourse, status: event.target.value as CourseStatus })}
+                    disabled={user?.role !== "admin"}
                   >
                     <option value="draft">Borrador</option>
                     <option value="pending">Pendiente</option>
                     <option value="published">Publicado</option>
                   </select>
+                  {user?.role !== "admin" && (
+                    <p className="mt-1 text-[10px] text-muted-foreground italic">
+                      Solo administradores pueden cambiar el estado manualmente.
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Nivel</label>
                   <select
                     className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
-                    value={editingCourse.level || "intermediate"}
-                    onChange={(event) => setEditingCourse({ ...editingCourse, level: event.target.value as "beginner" | "intermediate" | "advanced" })}
+                    value={editingCourse.level || "Intermedio"}
+                    onChange={(event) => setEditingCourse({ ...editingCourse, level: event.target.value as "Principiante" | "Intermedio" | "Avanzado" })}
                   >
-                    <option value="beginner">Beginner</option>
-                    <option value="intermediate">Intermediate</option>
-                    <option value="advanced">Advanced</option>
+                    <option value="Principiante">Principiante</option>
+                    <option value="Intermedio">Intermedio</option>
+                    <option value="Avanzado">Avanzado</option>
                   </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-foreground">Otros monitores (usernames separados por coma)</label>
+                  <input
+                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                    value={editingCourse.coMonitors || ""}
+                    onChange={(event) => setEditingCourse({ ...editingCourse, coMonitors: event.target.value })}
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Qué aprenderás (uno por línea)</label>
@@ -998,7 +1068,7 @@ const ContentManagement = () => {
                     value={(editingCourse.whatYouWillLearn || []).join("\n")}
                     onChange={(event) => setEditingCourse({
                       ...editingCourse,
-                      whatYouWillLearn: event.target.value.split("\n").map((item) => item.trim()).filter(Boolean),
+                      whatYouWillLearn: event.target.value.split("\n"),
                     })}
                   />
                 </div>
@@ -1006,10 +1076,10 @@ const ContentManagement = () => {
                   <label className="block text-sm font-semibold text-foreground">Habilidades (separadas por coma)</label>
                   <input
                     className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
-                    value={(editingCourse.skills || []).join(", ")}
+                    value={(editingCourse.skills || []).join(",")}
                     onChange={(event) => setEditingCourse({
                       ...editingCourse,
-                      skills: event.target.value.split(",").map((item) => item.trim()).filter(Boolean),
+                      skills: event.target.value.split(","),
                     })}
                   />
                 </div>
@@ -1127,18 +1197,36 @@ const ContentManagement = () => {
 
               <section className="rounded-2xl border border-border/30 bg-background/35 p-4">
                 <h3 className="mb-3 text-sm font-semibold text-foreground">Detalle de actividad</h3>
-                {editingActivity ? (
-                  <div className="space-y-3">
-                    <div>
-                      <label className="block text-xs font-semibold text-muted-foreground">Titulo</label>
-                      <input
-                        className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                        value={editingActivity.title}
-                        onChange={(event) => patchSelectedActivity({ title: event.target.value })}
-                      />
-                    </div>
+                <p className="text-sm text-muted-foreground">Selecciona una actividad para editarla en pantalla completa.</p>
+                <Dialog open={!!editingActivity} onOpenChange={(open) => { if (!open) setSelectedActivityID(""); }}>
+                  <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto bg-background/95 border-border/50">
+                    <DialogHeader>
+                      <DialogTitle>Editor de actividad</DialogTitle>
+                      <DialogDescription className="sr-only">Editor para modificar los detalles de la actividad.</DialogDescription>
+                    </DialogHeader>
+                    {editingActivity ? (
+                      <div className="space-y-4 pb-10">
+                        <div className="grid grid-cols-2 gap-4">
+                          <div>
+                            <label className="block text-xs font-semibold text-muted-foreground">Titulo</label>
+                            <input
+                              className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
+                              value={editingActivity.title}
+                              onChange={(event) => patchSelectedActivity({ title: event.target.value })}
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-muted-foreground">Tiempo estimado (minutos)</label>
+                            <input
+                              type="number"
+                              className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
+                              value={editingActivity.estimatedMinutes || 10}
+                              onChange={(event) => patchSelectedActivity({ estimatedMinutes: parseInt(event.target.value, 10) || 10 })}
+                            />
+                          </div>
+                        </div>
 
-                    <div>
+                        <div>
                       <label className="block text-xs font-semibold text-muted-foreground">Tipo</label>
                       <select
                         className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
@@ -1659,10 +1747,10 @@ const ContentManagement = () => {
                         </Button>
                       </>
                     ) : null}
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Selecciona una actividad para editar su configuracion.</p>
-                )}
+                      </div>
+                    ) : null}
+                  </DialogContent>
+                </Dialog>
               </section>
             </div>
           </section>

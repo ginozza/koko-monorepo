@@ -95,7 +95,7 @@ const PrivateRoutes = () => (
         path="/community"
         element={
           <RequireNoPendingBilling>
-            <RequireLearnerRole target="/community" allowAdmin>
+            <RequireLearnerRole target="/community" allowAdmin allowInstructor>
               <Community />
             </RequireLearnerRole>
           </RequireNoPendingBilling>
@@ -105,7 +105,7 @@ const PrivateRoutes = () => (
         path="/community/posts/:postID"
         element={
           <RequireNoPendingBilling>
-            <RequireLearnerRole target="/community/posts/:postID" allowAdmin>
+            <RequireLearnerRole target="/community/posts/:postID" allowAdmin allowInstructor>
               <CommunityPostPage />
             </RequireLearnerRole>
           </RequireNoPendingBilling>
@@ -135,7 +135,7 @@ const PrivateRoutes = () => (
         path="/courses/:courseID"
         element={
           <RequireNoPendingBilling>
-            <RequireLearnerRole target="/courses/:courseID" allowAdmin>
+            <RequireLearnerRole target="/courses/:courseID" allowInstructor allowAdmin>
               <CourseWorkspaceErrorBoundary>
                 <CourseWorkspace />
               </CourseWorkspaceErrorBoundary>

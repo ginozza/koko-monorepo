@@ -127,6 +127,7 @@ type GuidedCourse struct {
 	VideoURL       string   `json:"videoUrl,omitempty"`
 	RequiresPlan   Plan     `json:"requiresPlan"`
 	ModuleIDs      []string `json:"moduleIds"`
+	MonitorIDs     []string `json:"monitorIds,omitempty"`
 }
 
 type Module struct {
@@ -361,6 +362,7 @@ const (
 	ProposalTargetLesson       ProposalTarget = "lesson"
 	ProposalTargetContent      ProposalTarget = "content"
 	ProposalTargetXPConfig     ProposalTarget = "xp_config"
+	ProposalTargetCatalogCourse ProposalTarget = "catalog_course"
 )
 
 type ProposalOperation string

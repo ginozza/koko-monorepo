@@ -1,3 +1,9 @@
+// AppendAuditLog agrega un registro de auditoría
+func (s *MemoryStore) AppendAuditLog(log domain.AuditLog) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.auditLogs = append(s.auditLogs, log)
+}
 package repository
 
 import (
@@ -1495,6 +1501,114 @@ func (s *MemoryStore) ReplaceContentCatalog(payload []byte) {
 		return
 	}
 	s.contentCatalog = append([]byte(nil), payload...)
+
+	// Synchronize with individual maps
+	var courses []struct {
+		ID               string   `json:"id"`
+		Title            string   `json:"title"`
+		Subtitle         string   `json:"subtitle"`
+		Domain           string   `json:"domain"`
+		Tier             string   `json:"tier"`
+		Status           string   `json:"status"`
+		CreatedBy        string   `json:"createdBy"`
+		CoMonitors       string   `json:"coMonitors"`
+		WhatYouWillLearn []string `json:"whatYouWillLearn"`
+		Skills           []string `json:"skills"`
+		Level            string   `json:"level"`
+		Classes          []struct {
+			ID         string `json:"id"`
+			Title      string `json:"title"`
+			Activities []struct {
+				ID                string   `json:"id"`
+				Title             string   `json:"title"`
+				Type              string   `json:"type"`
+				Statement         string   `json:"statement"`
+				Language          string   `json:"language"`
+				RequiresPosix     bool     `json:"requiresPosix"`
+				RequiresLibraries bool     `json:"requiresLibraries"`
+				RuntimeProfile    string   `json:"runtimeProfile"`
+				ReadingContent    string   `json:"readingContent"`
+				Options           []string `json:"options"`
+				CorrectIndexes    []int    `json:"correctIndexes"`
+				CorrectIndex      int      `json:"correctIndex"`
+				EstimatedMinutes  int      `json:"estimatedMinutes"`
+			} `json:"activities"`
+		} `json:"classes"`
+	}
+
+	if err := json.Unmarshal(payload, &courses); err == nil {
+		for _, c := range courses {
+			// Extract monitor IDs
+			monitors := []string{}
+			if strings.TrimSpace(c.CreatedBy) != "" {
+				monitors = append(monitors, strings.TrimSpace(c.CreatedBy))
+			}
+			if strings.TrimSpace(c.CoMonitors) != "" {
+				parts := strings.Split(c.CoMonitors, ",")
+				for _, p := range parts {
+					if u := strings.TrimSpace(p); u != "" {
+						monitors = append(monitors, u)
+					}
+				}
+			}
+
+			gc := domain.GuidedCourse{
+				ID:             c.ID,
+				Title:          c.Title,
+				Description:    c.Subtitle,
+				RequiresPlan:   domain.Plan(c.Tier),
+				LearningPathID: c.Domain,
+				MonitorIDs:     monitors,
+			}
+			moduleIDs := []string{}
+			for i, class := range c.Classes {
+				mod := domain.Module{
+					ID:             class.ID,
+					Title:          class.Title,
+					Order:          i,
+					GuidedCourseID: gc.ID,
+				}
+				lessonIDs := []string{}
+				// Create a default lesson for each class to hold activities
+				lessonID := "lesson-" + class.ID
+				lesson := domain.Lesson{
+					ID:       lessonID,
+					ModuleID: mod.ID,
+					Title:    "Contenido de " + class.Title,
+					Theory:   "",
+				}
+				contentIDs := []string{}
+				for _, act := range class.Activities {
+					ci := domain.ContentItem{
+						ID:                act.ID,
+						LessonID:          lesson.ID,
+						Title:             act.Title,
+						Type:              domain.ContentType(act.Type),
+						Statement:         act.Statement,
+						Language:          act.Language,
+						RequiresPosix:     act.RequiresPosix,
+						RequiresLibraries: act.RequiresLibraries,
+						RuntimeProfile:    domain.RuntimeProfile(act.RuntimeProfile),
+					}
+					// Map reading content if exercise is reading
+					if ci.Type == "reading" {
+						lesson.Theory = act.ReadingContent
+					}
+					s.contents[ci.ID] = ci
+					contentIDs = append(contentIDs, ci.ID)
+				}
+				lesson.ContentIDs = contentIDs
+				s.lessons[lesson.ID] = lesson
+				lessonIDs = append(lessonIDs, lesson.ID)
+				mod.LessonIDs = lessonIDs
+				s.modules[mod.ID] = mod
+				moduleIDs = append(moduleIDs, mod.ID)
+			}
+			gc.ModuleIDs = moduleIDs
+			s.guidedCourses[gc.ID] = gc
+		}
+	}
+
 	if err := s.persistContentCatalog(); err != nil {
 		logPersistenceError("replace_content_catalog", err)
 	}
@@ -1650,11 +1764,32 @@ func (s *MemoryStore) ListCourseProgressByUser(userID string) []domain.CoursePro
 	defer s.mu.RUnlock()
 
 	items := make([]domain.CourseProgress, 0)
+	hasProgress := make(map[string]bool)
+
 	for _, item := range s.courseProgress {
 		if item.UserID != userID {
 			continue
 		}
 		items = append(items, item)
+		hasProgress[item.CourseID] = true
+	}
+
+	for _, enrollment := range s.courseEnrollments {
+		if enrollment.UserID != userID {
+			continue
+		}
+		if !hasProgress[enrollment.CourseID] {
+			items = append(items, domain.CourseProgress{
+				UserID:         userID,
+				CourseID:       enrollment.CourseID,
+				ClassIndex:     0,
+				PageIndex:      0,
+				ViewMode:       "split",
+				ActivityScores: map[string]int{},
+				Completed:      false,
+				UpdatedAt:      enrollment.CreatedAt,
+			})
+		}
 	}
 
 	sort.Slice(items, func(i, j int) bool {

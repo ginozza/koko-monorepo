@@ -22,6 +22,18 @@ Entiende la maquina. Controla el codigo.
 - Executor: Go 1.22 + Redis + Docker CLI
 - Infra: Docker Compose, Postgres, Redis
 
+## Ejecución de código y límites de uso
+
+La ejecución de código (sandbox) está protegida por un sistema de **rate limiting** y **cuota**:
+
+- Cada usuario puede ejecutar hasta **24 envíos por minuto** (rate limit) en ejercicios y laboratorios.
+- Los laboratorios consumen créditos de ejecución (por defecto, 9 créditos máximos, se recargan 2 cada 12 horas).
+- Si se supera el límite, la API responde con HTTP 429 y detalles de cuándo reintentar.
+- El estado de la cuota y rate limit se expone en la respuesta de la API (`quota`, `rateLimitRemaining`, `retryAfterSeconds`).
+- Todos los endpoints de ejecución pasan por este control.
+
+Esto protege la infraestructura y asegura equidad en el uso de recursos.
+
 ## Credenciales locales
 
 No se versionan credenciales en codigo.

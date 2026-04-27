@@ -107,14 +107,15 @@ const CourseWorkspace = () => {
   }, [courseID]);
 
   useEffect(() => {
-    if (!course?.moduleIds.length) {
+    const mIds = course?.moduleIds || [];
+    if (!mIds.length) {
       return;
     }
 
     const loadModules = async () => {
       try {
         const results = await Promise.all(
-          course.moduleIds.map(async (id) => {
+          mIds.map(async (id) => {
             const res = await fetch(`/api/modules/${id}`, { credentials: "include" });
             if (!res.ok) {
               return null;
@@ -139,14 +140,15 @@ const CourseWorkspace = () => {
 
   useEffect(() => {
     const currentModule = modules[currentModuleIndex];
-    if (!currentModule?.id || !currentModule.lessonIds.length) {
+    const lIds = currentModule?.lessonIds || [];
+    if (!currentModule?.id || !lIds.length) {
       return;
     }
 
     const loadModuleData = async () => {
       try {
         const lessonResults = await Promise.all(
-          currentModule.lessonIds.map(async (id) => {
+          lIds.map(async (id) => {
             const res = await fetch(`/api/lessons/${id}`, { credentials: "include" });
             if (!res.ok) {
               return null;
@@ -164,13 +166,14 @@ const CourseWorkspace = () => {
         const nextContentByLesson: Record<string, ContentItem[]> = {};
         await Promise.all(
           moduleLessons.map(async (lesson) => {
-            if (!lesson.contentIds.length) {
+            const cIds = lesson.contentIds || [];
+            if (!cIds.length) {
               nextContentByLesson[lesson.id] = [];
               return;
             }
 
             const contentResults = await Promise.all(
-              lesson.contentIds.map(async (contentID) => {
+              cIds.map(async (contentID) => {
                 const res = await fetch(`/api/content/${contentID}`, { credentials: "include" });
                 if (!res.ok) {
                   return null;

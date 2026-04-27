@@ -1094,6 +1094,11 @@ func (s *PlatformService) ListCourseMonitors(courseID string) []domain.PublicPro
 		return []domain.PublicProfile{}
 	}
 	monitorIDs := map[string]bool{}
+	for _, monitorID := range course.MonitorIDs {
+		if strings.TrimSpace(monitorID) != "" {
+			monitorIDs[monitorID] = true
+		}
+	}
 	for _, moduleID := range course.ModuleIDs {
 		module, exists := s.repo.GetModule(moduleID)
 		if !exists {
@@ -1435,6 +1440,20 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 
 	now := time.Now()
 	allowed, retryAfter, rateRemaining := s.repo.RegisterExecutionAttempt(userID, now, executionRateWindow, executionRateMaxEvents)
+	// Auditoría de intento de ejecución
+	s.repo.AppendAuditLog(domain.AuditLog{
+		ID:        "exec-" + userID + "-" + contentID + "-" + now.Format("20060102T150405.000"),
+		ActorID:   userID,
+		Action:    "sandbox_execute_attempt",
+		Entity:    "content",
+		EntityID:  contentID,
+		Meta: map[string]string{
+			"allowed": fmt.Sprintf("%v", allowed),
+			"rateRemaining": fmt.Sprintf("%d", rateRemaining),
+			"retryAfter": fmt.Sprintf("%v", retryAfter),
+		},
+		CreatedAt: now,
+	})
 	if !allowed {
 		seconds := int(retryAfter.Seconds())
 		err := fmt.Errorf("%w: retry in %ds", ErrExecutionRateLimited, seconds)
@@ -2799,7 +2818,8 @@ func isSupportedProposalTarget(target domain.ProposalTarget) bool {
 		domain.ProposalTargetModule,
 		domain.ProposalTargetLesson,
 		domain.ProposalTargetContent,
-		domain.ProposalTargetXPConfig:
+		domain.ProposalTargetXPConfig,
+		domain.ProposalTargetCatalogCourse:
 		return true
 	default:
 		return false
@@ -2856,6 +2876,8 @@ func resolveProposalEntityID(req ProposalSubmissionRequest, target domain.Propos
 		}
 	case domain.ProposalTargetXPConfig:
 		return "global"
+	case domain.ProposalTargetCatalogCourse:
+		return strings.TrimSpace(req.EntityID)
 	}
 
 	return ""
@@ -2911,6 +2933,9 @@ func attachProposalPayload(proposal *domain.ContentProposal, req ProposalSubmiss
 		}
 		payload := *req.XPConfig
 		proposal.XPConfig = &payload
+	case domain.ProposalTargetCatalogCourse:
+		// No extra payload needed, we'll use the ID to find it in the catalog
+		return nil
 	default:
 		return errors.New("invalid proposal target")
 	}
@@ -2986,6 +3011,8 @@ func (s *PlatformService) applyApprovedProposal(proposal domain.ContentProposal)
 			return errors.New("proposal payload missing xp config")
 		}
 		s.repo.SetXPConfig(*proposal.XPConfig)
+	case domain.ProposalTargetCatalogCourse:
+		return s.applyCatalogCourseApproval(proposal.EntityID)
 	default:
 		return errors.New("invalid proposal target")
 	}
@@ -3785,6 +3812,197 @@ func defaultLiveRoomTitle(roomID string) string {
 func isShopIconAvatarPreset(preset int) bool {
 	_, ok := shopIconAvatarPresetMap[preset]
 	return ok
+}
+
+func (s *PlatformService) applyCatalogCourseApproval(courseID string) error {
+	catalog, ok := s.repo.GetContentCatalog()
+	if !ok {
+		return errors.New("content catalog not found")
+	}
+
+	var courses []map[string]interface{}
+	if err := json.Unmarshal(catalog, &courses); err != nil {
+		return err
+	}
+
+	found := false
+	var targetCourse map[string]interface{}
+	for i, course := range courses {
+		if id, _ := course["id"].(string); id == courseID {
+			courses[i]["status"] = "published"
+			targetCourse = courses[i]
+			found = true
+			break
+		}
+	}
+
+	if !found {
+		return errors.New("course not found in catalog")
+	}
+
+	updated, err := json.Marshal(courses)
+	if err != nil {
+		return err
+	}
+
+	s.repo.ReplaceContentCatalog(updated)
+	s.repo.AppendContentCatalogVersion("system-approval", updated)
+
+	return s.syncCourseFromCatalog(targetCourse)
+}
+
+func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) error {
+	courseID, _ := course["id"].(string)
+	title, _ := course["title"].(string)
+	subtitle, _ := course["subtitle"].(string)
+	domainName, _ := course["domain"].(string)
+	tier, _ := course["tier"].(string)
+	videoURL, _ := course["videoUrl"].(string)
+	level, _ := course["level"].(string)
+	createdBy, _ := course["createdBy"].(string)
+	coMonitorsRaw, _ := course["coMonitors"].(string)
+
+	if level == "" {
+		level = "intermediate"
+	}
+
+	var monitorIDs []string
+	if createdBy != "" {
+		monitorIDs = append(monitorIDs, createdBy)
+	}
+
+	if coMonitorsRaw != "" {
+		parts := strings.Split(coMonitorsRaw, ",")
+		for _, part := range parts {
+			username := strings.ToLower(strings.TrimSpace(part))
+			if username == "" {
+				continue
+			}
+			if user, ok := s.repo.GetUserByUsername(username); ok {
+				if user.Role == domain.RoleAdmin || user.Role == domain.RoleInstructor {
+					if user.ID != createdBy {
+						monitorIDs = append(monitorIDs, user.ID)
+					}
+				}
+			}
+		}
+	}
+
+	lpID := "lp-" + courseID
+	if !strings.HasPrefix(courseID, "lp-") && !strings.HasPrefix(courseID, "gc-") {
+		lpID = "lp-" + domainName + "-" + courseID
+	}
+
+	lp := domain.LearningPath{
+		ID:          lpID,
+		Slug:        courseID,
+		Domain:      domainName,
+		Title:       title,
+		Description: subtitle,
+		Level:       level,
+	}
+
+	gc := domain.GuidedCourse{
+		ID:             courseID,
+		LearningPathID: lpID,
+		Title:          title,
+		Description:    subtitle,
+		VideoURL:       videoURL,
+		RequiresPlan:   domain.PlanBase,
+		MonitorIDs:     monitorIDs,
+	}
+	if tier == "guided" {
+		gc.RequiresPlan = domain.PlanGuided
+	}
+
+	classes, _ := course["classes"].([]interface{})
+	moduleIDs := make([]string, 0, len(classes))
+	
+	for i, classItem := range classes {
+		class, ok := classItem.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		
+		classID, _ := class["id"].(string)
+		classTitle, _ := class["title"].(string)
+		classSummary, _ := class["summary"].(string)
+		
+		modID := "mod-" + classID
+		if modID == "mod-" {
+			modID = fmt.Sprintf("mod-%s-%d", courseID, i)
+		}
+		
+		lessonID := "lesson-" + classID
+		if lessonID == "lesson-" {
+			lessonID = fmt.Sprintf("lesson-%s-%d", courseID, i)
+		}
+		
+		mod := domain.Module{
+			ID:             modID,
+			LearningPathID: lpID,
+			GuidedCourseID: courseID,
+			Title:          classTitle,
+			Order:          i + 1,
+			LessonIDs:      []string{lessonID},
+			CreatedAt:      time.Now(),
+			UpdatedAt:      time.Now(),
+		}
+		
+		activities, _ := class["activities"].([]interface{})
+		contentIDs := make([]string, 0, len(activities))
+		
+		for _, activityItem := range activities {
+			activity, ok := activityItem.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			
+			actID, _ := activity["id"].(string)
+			actTitle, _ := activity["title"].(string)
+			actPrompt, _ := activity["prompt"].(string)
+			actType, _ := activity["type"].(string)
+			actLang, _ := activity["language"].(string)
+			
+			content := domain.ContentItem{
+				ID:        actID,
+				LessonID:  lessonID,
+				Type:      domain.ContentType(actType),
+				Title:     actTitle,
+				Statement: actPrompt,
+				Language:  actLang,
+				XPReward:  10,
+				CreatedAt: time.Now(),
+				UpdatedAt: time.Now(),
+			}
+			
+			s.repo.UpsertContent(content)
+			contentIDs = append(contentIDs, actID)
+		}
+		
+		les := domain.Lesson{
+			ID:         lessonID,
+			ModuleID:   modID,
+			Title:      classTitle,
+			Summary:    classSummary,
+			Theory:     classSummary,
+			ContentIDs: contentIDs,
+			CreatedAt:  time.Now(),
+			UpdatedAt:  time.Now(),
+		}
+		
+		s.repo.UpsertModule(mod)
+		s.repo.UpsertLesson(les)
+		moduleIDs = append(moduleIDs, modID)
+	}
+
+	lp.ModuleIDs = moduleIDs
+	gc.ModuleIDs = moduleIDs
+	
+	s.repo.UpsertLearningPath(lp)
+	s.repo.UpsertGuidedCourse(gc)
+
+	return nil
 }
 
 func reportReferenceTime(item domain.CommunityReport) time.Time {

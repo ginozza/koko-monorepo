@@ -363,8 +363,13 @@ const Profile = () => {
   };
 
   const onUpgradeMembership = () => {
-    setSelectedBillingPlan("guided");
-    navigate("/billing?plan=guided");
+    if (user?.plan === "base") {
+      setSelectedBillingPlan("guided");
+      navigate("/billing?plan=guided");
+    } else if (user?.plan === "guided") {
+      setSelectedBillingPlan("plus");
+      navigate("/billing?plan=plus");
+    }
   };
 
   const onCancelMembership = async () => {
@@ -675,24 +680,28 @@ const Profile = () => {
                 <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
                   <h2 className="mb-1 text-xl font-bold text-foreground">Membresía</h2>
                   <p className="text-sm text-muted-foreground">
-                    {user?.plan === "guided"
-                      ? "Tu cuenta tiene acceso al Plan Guiado."
+                    {user?.plan === "plus"
+                      ? "Estás en el plan máximo. Disfruta de mentorías 1:1 y soporte total."
+                      : user?.plan === "guided"
+                      ? "Tienes acceso a laboratorios ampliados, monitorías y revisiones."
                       : "Actualmente estás en Plan Base. Puedes mejorar cuando quieras."}
                   </p>
 
                   <div className="mt-4 rounded-xl bg-background/55 p-3 text-sm">
                     <p className="text-muted-foreground">Plan actual</p>
-                    <p className="text-base font-semibold text-foreground">{user?.plan === "guided" ? "Plan Guiado" : "Plan Base"}</p>
+                    <p className="text-base font-semibold text-foreground">
+                      {user?.plan === "plus" ? "Plan Plus" : user?.plan === "guided" ? "Plan Guiado" : "Plan Base"}
+                    </p>
                   </div>
 
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <Button type="button" onClick={onUpgradeMembership} disabled={user?.plan === "guided"}>
-                      {user?.plan === "guided" ? "Plan guiado activo" : "Mejorar membresía"}
+                    <Button type="button" onClick={onUpgradeMembership} disabled={user?.plan === "plus"}>
+                      {user?.plan === "plus" ? "Plan Plus activo" : user?.plan === "guided" ? "Mejorar a Plus" : "Mejorar membresía"}
                     </Button>
 
                     <AlertDialog>
                       <AlertDialogTrigger asChild>
-                        <Button type="button" variant="destructive" disabled={updatingMembership || user?.plan !== "guided"}>
+                        <Button type="button" variant="destructive" disabled={updatingMembership || user?.plan === "base"}>
                           {updatingMembership ? "Actualizando..." : "Cancelar membresía"}
                         </Button>
                       </AlertDialogTrigger>

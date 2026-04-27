@@ -184,11 +184,21 @@ What makes Claude's design truly distinctive is its warm neutral palette. Every 
 ## 5. Layout Principles
 
 ### Spacing System
-- Base unit: 8px
-- Scale: 3px, 4px, 6px, 8px, 10px, 12px, 16px, 20px, 24px, 30px
-- Button padding: asymmetric (0px 12px 0px 8px) or balanced (8px 16px)
-- Card internal padding: approximately 24–32px
-- Section vertical spacing: generous (estimated 80–120px between major sections)
+
+## 6. Ejecución de código y límites de uso
+
+**Rate limiting y cuota de sandbox:**
+
+- Cada usuario puede ejecutar hasta **24 envíos por minuto** (rate limit) en ejercicios y laboratorios.
+- Los laboratorios consumen créditos de ejecución (9 créditos máx., recarga 2 cada 12h).
+- Si se supera el límite, la UI muestra un mensaje claro y el backend responde con HTTP 429 y detalles de cuándo reintentar.
+- El estado de la cuota y rate limit se expone en la respuesta de la API (`quota`, `rateLimitRemaining`, `retryAfterSeconds`).
+
+**Principios UX:**
+- El usuario siempre ve feedback inmediato si alcanza un límite.
+- Los límites se comunican en la documentación y en la UI de laboratorio.
+
+Esto asegura experiencia justa y controlada para todos los usuarios.
 
 ### Grid & Container
 - Max container width: approximately 1200px, centered

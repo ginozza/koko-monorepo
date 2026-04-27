@@ -476,7 +476,7 @@ const CourseInfo = () => {
 
   const enrollmentStatus = enrollment?.status;
   const isCompleted = enrollmentStatus === "completed" || progress?.completed;
-  const isEnrolled = enrollmentStatus === "enrolled" || enrollmentStatus === "completed" || !!progress;
+  const isEnrolled = enrollmentStatus === "enrolled" || enrollmentStatus === "completed" || (!!progress && progress.updatedAt);
 
   return (
     <div className="bn-page">
@@ -506,8 +506,8 @@ const CourseInfo = () => {
                       Finalizado
                     </Button>
                   ) : isEnrolled ? (
-                    <Button className="h-10 px-4" variant="secondary" disabled>
-                      Inscrito
+                    <Button asChild className="h-10 px-4" variant="secondary">
+                      <Link to={`/courses/${course.id}`}>Ir al curso &rarr;</Link>
                     </Button>
                   ) : (
                     <Button className="h-10 px-4" onClick={onEnroll} disabled={enrolling}>
@@ -631,10 +631,24 @@ const CourseInfo = () => {
           </Card>
 
           <div className="space-y-6">
+            {course?.videoUrl && (
+              <Card className="border-border/60 bg-card/30 overflow-hidden">
+                <div className="aspect-video w-full">
+                  <iframe
+                    className="h-full w-full border-0"
+                    src={course.videoUrl.replace("watch?v=", "embed/")}
+                    title="Video de introducción"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
+              </Card>
+            )}
+
             <Card className="border-border/60 bg-card/30">
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">Qué aprenderás</CardTitle>
-                <CardDescription>Resultados de aprendizaje (placeholder).</CardDescription>
+                <CardDescription>Lo que obtendrás al completar este curso.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2 pt-0">
                 {(courseMetadata?.whatYouWillLearn?.length ? courseMetadata.whatYouWillLearn : [
@@ -656,7 +670,7 @@ const CourseInfo = () => {
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2 pt-0">
                 {(courseMetadata?.skills?.length ? courseMetadata.skills : ["Parsing", "Testing", "Debugging", "Fundamentos rigurosos", "Pensamiento algorítmico"]).map((skill) => (
-                  <Badge key={skill} variant="outline">
+                  <Badge key={skill} variant="outline" className="bg-primary/15 text-primary border-primary/30">
                     {skill}
                   </Badge>
                 ))}
