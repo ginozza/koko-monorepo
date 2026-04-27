@@ -17,3 +17,6 @@ coverage.out
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Quality
+.unlighthouse/
