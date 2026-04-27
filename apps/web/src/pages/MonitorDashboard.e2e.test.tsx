@@ -47,6 +47,6 @@ describe("MonitorDashboard e2e role guard", () => {
     await waitFor(() => {
       expect(screen.getByText("Learner dashboard page")).toBeInTheDocument();
     });
-    expect(calledUrls.some((entry) => entry.includes("POST:http://localhost:8080/telemetry/access-attempts"))).toBe(true);
+    expect(calledUrls.some((entry) => entry.includes("POST:/api/telemetry/access-attempts"))).toBe(true);
   });
 });
