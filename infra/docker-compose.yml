@@ -1,3 +1,5 @@
+name: koko
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -41,6 +43,7 @@ services:
     build:
       context: ../apps/executor
       dockerfile: Dockerfile
+    image: koko-executor
     container_name: koko-executor
     environment:
       PORT: ${EXECUTOR_PORT:-8081}
@@ -72,10 +75,12 @@ services:
     build:
       context: ../apps/api
       dockerfile: Dockerfile
+    image: koko-api
     container_name: koko-api
     environment:
       PORT: ${API_PORT:-8080}
       JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      REDIS_ADDR: ${REDIS_ADDR:-redis:6379}
       EXECUTOR_URL: ${API_EXECUTOR_URL:-http://executor:8081}
       DATABASE_URL: ${DATABASE_URL:-postgres://koko:koko@postgres:5432/koko?sslmode=disable}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
@@ -104,8 +109,12 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      - executor
-      - postgres
+      executor:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
     read_only: true
     tmpfs:
       - /tmp
@@ -120,9 +129,8 @@ services:
       dockerfile: Dockerfile
       args:
         - VITE_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+    image: koko-web
     container_name: koko-web
-    environment:
-      VITE_DEV_API_PROXY_TARGET: ${VITE_DEV_API_PROXY_TARGET:-http://api:8080}
     ports:
       - "3000:3000"
     depends_on:
