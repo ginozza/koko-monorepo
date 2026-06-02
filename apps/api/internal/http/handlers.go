@@ -879,6 +879,12 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if ok, ttl := h.service.CheckAuthRateLimit("post:"+user.ID, 3, 1*time.Minute); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados posts, intenta más tarde"})
+		return
+	}
+
 	var req struct {
 		Title    string `json:"title"`
 		Body     string `json:"body"`
@@ -907,6 +913,12 @@ func (h *Handler) CreatePostReply(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	if ok, ttl := h.service.CheckAuthRateLimit("reply:"+user.ID, 5, 1*time.Minute); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiadas respuestas, intenta más tarde"})
 		return
 	}
 
