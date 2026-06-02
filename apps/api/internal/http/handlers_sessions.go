@@ -112,7 +112,7 @@ func (h *Handler) ListPublicSessions(w http.ResponseWriter, r *http.Request) {
 		return list[i].ScheduledAt.Before(list[j].ScheduledAt)
 	})
 
-	writeJSON(w, http.StatusOK, list)
+	writeJSONCached(w, http.StatusOK, list, 120)
 }
 
 // GetSession godoc: GET /sessions/{id}

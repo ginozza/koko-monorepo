@@ -15,27 +15,41 @@ export type User = {
 type AuthContextType = {
   user: User | null;
   loading: boolean;
+  error: string | null;
   refreshUser: () => Promise<void>;
   logout: () => Promise<void>;
 };
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+export const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Debug logs
+  useEffect(() => {
+    console.log('[AuthContext] loading:', loading, 'user:', user, 'error:', error);
+  }, [loading, user, error]);
 
   const refreshUser = async () => {
     setLoading(true);
+    setError(null);
+    console.log('[AuthContext] refreshUser called');
     try {
-      const res = await fetch("/api/auth/me", { credentials: "include" });
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch("/api/auth/me", { credentials: "include", signal: controller.signal });
+      clearTimeout(timeout);
       if (res.ok) {
         setUser(await res.json());
       } else {
         setUser(null);
+        setError("No autenticado o sesión expirada.");
       }
     } catch (e) {
       setUser(null);
+      setError("Error de red o autenticación. Intenta de nuevo.");
     } finally {
       setLoading(false);
     }
@@ -56,7 +70,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, loading, refreshUser, logout }}>
+    <AuthContext.Provider value={{ user, loading, refreshUser, logout, error }}>
       {children}
     </AuthContext.Provider>
   );

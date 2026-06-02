@@ -1,42 +1,62 @@
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "./contexts/AuthContext";
+import { ThemeProvider } from "./contexts/ThemeContext";
 import { AppLayout } from "./components/layout/AppLayout";
-import Index from "./pages/Index.tsx";
-import Login from "./pages/Login.tsx";
-import Register from "./pages/Register.tsx";
-import ForgotPassword from "./pages/ForgotPassword.tsx";
-import ResetPassword from "./pages/ResetPassword.tsx";
-import Billing from "./pages/Billing.tsx";
-import Dashboard from "./pages/Dashboard.tsx";
-import Community from "./pages/Community.tsx";
-import CommunityPostPage from "./pages/CommunityPost.tsx";
-import Courses from "./pages/Courses.tsx";
-import CourseInfo from "./pages/CourseInfo.tsx";
-import CourseWorkspace from "./pages/CourseWorkspace.tsx";
-import CourseWorkspaceErrorBoundary from "@/components/courses/CourseWorkspaceErrorBoundary";
-import LiveMentoring from "./pages/LiveMentoring.tsx";
-import LiveMentoringErrorBoundary from "@/components/live/LiveMentoringErrorBoundary";
-import Profile from "./pages/Profile.tsx";
-import PublicProfilePage from "./pages/PublicProfile.tsx";
-import Rankings from "./pages/Rankings.tsx";
-import Shop from "./pages/Shop.tsx";
-import AdminDashboard from "./pages/AdminDashboard.tsx";
-import MonitorDashboard from "./pages/MonitorDashboard.tsx";
-import NotFound from "./pages/NotFound.tsx";
-import ContentManagement from "./pages/ContentManagement.tsx";
+import { AppErrorBoundary } from "./components/layout/AppErrorBoundary";
+import RequireRole from "@/components/auth/RequireRole";
 import { isBillingRequired } from "@/lib/billing";
-import RequireLearnerRole from "@/components/auth/RequireLearnerRole";
-import Terms from "./pages/Terms.tsx";
-import Privacy from "./pages/Privacy.tsx";
-import About from "./pages/About.tsx";
-import Pricing from "./pages/Pricing.tsx";
 import { ScrollToTop } from "./components/layout/ScrollToTop";
+import { Skeleton } from "@/components/ui/skeleton";
+import CourseWorkspaceErrorBoundary from "@/components/courses/CourseWorkspaceErrorBoundary";
+import LiveMentoringErrorBoundary from "@/components/live/LiveMentoringErrorBoundary";
 
-const queryClient = new QueryClient();
+const Index = lazy(() => import("./pages/Index.tsx"));
+const Login = lazy(() => import("./pages/Login.tsx"));
+const Register = lazy(() => import("./pages/Register.tsx"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword.tsx"));
+const ResetPassword = lazy(() => import("./pages/ResetPassword.tsx"));
+const Billing = lazy(() => import("./pages/Billing.tsx"));
+const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
+const Community = lazy(() => import("./pages/Community.tsx"));
+const CommunityPostPage = lazy(() => import("./pages/CommunityPost.tsx"));
+const Courses = lazy(() => import("./pages/Courses.tsx"));
+const CourseInfo = lazy(() => import("./pages/CourseInfo.tsx"));
+const CourseWorkspace = lazy(() => import("./pages/CourseWorkspace.tsx"));
+const LiveMentoring = lazy(() => import("./pages/LiveMentoring.tsx"));
+const Profile = lazy(() => import("./pages/Profile.tsx"));
+const PublicProfilePage = lazy(() => import("./pages/PublicProfile.tsx"));
+const Rankings = lazy(() => import("./pages/Rankings.tsx"));
+const Shop = lazy(() => import("./pages/Shop.tsx"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard.tsx"));
+const MonitorDashboard = lazy(() => import("./pages/MonitorDashboard.tsx"));
+const ContentManagement = lazy(() => import("./pages/ContentManagement.tsx"));
+const NotFound = lazy(() => import("./pages/NotFound.tsx"));
+const Terms = lazy(() => import("./pages/Terms.tsx"));
+const Privacy = lazy(() => import("./pages/Privacy.tsx"));
+const About = lazy(() => import("./pages/About.tsx"));
+const Pricing = lazy(() => import("./pages/Pricing.tsx"));
+
+const PageLoader = () => (
+  <div className="flex items-center justify-center min-h-[60vh]">
+    <Skeleton className="h-12 w-12 rounded-full" />
+  </div>
+);
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000,
+      gcTime: 30 * 60 * 1000,
+      retry: 1,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 const publicPaths = new Set([
   "/",
@@ -55,165 +75,8 @@ const publicPaths = new Set([
 
 const isPublicPath = (pathname: string) => {
   if (publicPaths.has(pathname)) return true;
-  // Public marketing pages with params.
   if (/^\/courses\/[^/]+\/info$/.test(pathname)) return true;
   return false;
-};
-
-const PublicRoutes = () => (
-  <Routes>
-    <Route path="/" element={<RequireNoPendingBilling><Index /></RequireNoPendingBilling>} />
-    <Route path="/login" element={<Login />} />
-    <Route path="/monitor/login" element={<Navigate to="/login" replace />} />
-    <Route path="/register" element={<Register />} />
-    <Route path="/forgot-password" element={<ForgotPassword />} />
-    <Route path="/reset-password" element={<ResetPassword />} />
-    <Route path="/billing" element={<Billing />} />
-    <Route path="/pricing" element={<Pricing />} />
-    <Route path="/terms" element={<Terms />} />
-    <Route path="/privacy" element={<Privacy />} />
-    <Route path="/about" element={<About />} />
-    <Route path="/courses" element={<Courses />} />
-    <Route path="/courses/:courseID/info" element={<CourseInfo />} />
-  </Routes>
-);
-
-const PrivateRoutes = () => (
-  <AppLayout>
-    <Routes>
-      <Route
-        path="/dashboard"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/dashboard">
-              <Dashboard />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/community"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/community" allowAdmin allowInstructor>
-              <Community />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/community/posts/:postID"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/community/posts/:postID" allowAdmin allowInstructor>
-              <CommunityPostPage />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/courses"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/courses" allowAdmin>
-              <Courses />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/courses/:courseID/info"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/courses/:courseID/info" allowAdmin>
-              <CourseInfo />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/courses/:courseID"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/courses/:courseID" allowInstructor allowAdmin>
-              <CourseWorkspaceErrorBoundary>
-                <CourseWorkspace />
-              </CourseWorkspaceErrorBoundary>
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/rankings"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/rankings">
-              <Rankings />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/shop"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/shop">
-              <Shop />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/live/monitorias"
-        element={
-          <RequireNoPendingBilling>
-            <LiveMentoringErrorBoundary>
-              <LiveMentoring />
-            </LiveMentoringErrorBoundary>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/profile"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/profile" allowAdmin allowInstructor>
-              <Profile />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route path="/admin/dashboard" element={<RequireNoPendingBilling><AdminDashboard /></RequireNoPendingBilling>} />
-      <Route
-        path="/profiles/:username"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/profiles/:username" allowAdmin>
-              <PublicProfilePage />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route
-        path="/profiles/id/:userID"
-        element={
-          <RequireNoPendingBilling>
-            <RequireLearnerRole target="/profiles/id/:userID" allowAdmin>
-              <PublicProfilePage />
-            </RequireLearnerRole>
-          </RequireNoPendingBilling>
-        }
-      />
-      <Route path="/monitor/dashboard" element={<RequireNoPendingBilling><MonitorDashboard /></RequireNoPendingBilling>} />
-      <Route path="/instructor/content" element={<RequireNoPendingBilling><ContentManagement /></RequireNoPendingBilling>} />
-      <Route path="*" element={<NotFound />} />
-    </Routes>
-  </AppLayout>
-);
-
-const RouteSwitch = () => {
-  const { pathname } = useLocation();
-  return isPublicPath(pathname) ? <PublicRoutes /> : <PrivateRoutes />;
 };
 
 const RequireNoPendingBilling = ({ children }: { children: JSX.Element }) => {
@@ -223,19 +86,205 @@ const RequireNoPendingBilling = ({ children }: { children: JSX.Element }) => {
   return children;
 };
 
+const PublicRoutes = () => (
+  <Suspense fallback={<PageLoader />}>
+    <Routes>
+      <Route
+        path="/"
+        element={<RequireNoPendingBilling><Index /></RequireNoPendingBilling>}
+      />
+      <Route path="/login" element={<Login />} />
+      <Route path="/monitor/login" element={<Navigate to="/login" replace />} />
+      <Route path="/register" element={<Register />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/billing" element={<Billing />} />
+      <Route path="/pricing" element={<Pricing />} />
+      <Route path="/terms" element={<Terms />} />
+      <Route path="/privacy" element={<Privacy />} />
+      <Route path="/about" element={<About />} />
+      <Route path="/courses" element={<Courses />} />
+      <Route path="/courses/:courseID/info" element={<CourseInfo />} />
+    </Routes>
+  </Suspense>
+);
+
+const PrivateRoutes = () => (
+  <AppErrorBoundary>
+    <AppLayout>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route
+            path="/dashboard"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user"]}><Dashboard /></RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/rankings"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user"]}><Rankings /></RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/shop"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user"]}><Shop /></RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/community"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user", "admin", "instructor"]}>
+                  <Community />
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/community/posts/:postID"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user", "admin", "instructor"]}>
+                  <CommunityPostPage />
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user", "admin", "instructor"]}>
+                  <Profile />
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/profiles/:username"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user", "admin", "instructor"]}>
+                  <PublicProfilePage />
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/profiles/id/:userID"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user", "admin", "instructor"]}>
+                  <PublicProfilePage />
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/courses"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user", "admin"]}><Courses /></RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/courses/:courseID/info"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user", "admin"]}>
+                  <CourseInfo />
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/courses/:courseID"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user", "admin", "instructor"]}>
+                  <CourseWorkspaceErrorBoundary>
+                    <CourseWorkspace />
+                  </CourseWorkspaceErrorBoundary>
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/live/monitorias"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["user", "admin", "instructor"]}>
+                  <LiveMentoringErrorBoundary>
+                    <LiveMentoring />
+                  </LiveMentoringErrorBoundary>
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/admin/dashboard"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["admin"]}><AdminDashboard /></RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/monitor/dashboard"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["instructor", "admin"]}>
+                  <MonitorDashboard />
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/instructor/content"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["instructor", "admin"]}>
+                  <ContentManagement />
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </Suspense>
+    </AppLayout>
+  </AppErrorBoundary>
+);
+
+const RouteSwitch = () => {
+  const { pathname } = useLocation();
+  return isPublicPath(pathname) ? <PublicRoutes /> : <PrivateRoutes />;
+};
+
 const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <AuthProvider>
-        <BrowserRouter>
-          <ScrollToTop />
-          <RouteSwitch />
-        </BrowserRouter>
-      </AuthProvider>
-    </TooltipProvider>
-  </QueryClientProvider>
+  <ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <AuthProvider>
+          <BrowserRouter>
+            <ScrollToTop />
+            <RouteSwitch />
+          </BrowserRouter>
+        </AuthProvider>
+      </TooltipProvider>
+    </QueryClientProvider>
+  </ThemeProvider>
 );
 
 export default App;

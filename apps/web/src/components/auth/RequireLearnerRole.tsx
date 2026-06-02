@@ -1,11 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "@/contexts/AuthContext";
 
 const API_URL = "/api";
-
-type SessionUser = {
-  role?: string;
-};
 
 type RequireLearnerRoleProps = {
   children: JSX.Element;
@@ -32,61 +29,61 @@ const reportDeniedAccess = async (target: string, reason: string) => {
   }
 };
 
-const RequireLearnerRole = ({ children, target, allowAdmin = false, allowInstructor = false }: RequireLearnerRoleProps) => {
+const RequireLearnerRole = ({
+  children,
+  target,
+  allowAdmin = false,
+  allowInstructor = false,
+}: RequireLearnerRoleProps) => {
   const navigate = useNavigate();
-  const [allowed, setAllowed] = useState(false);
-  const [loading, setLoading] = useState(true);
+  // Consume the auth state already fetched by AuthContext — no extra network request.
+  const { user, loading } = useAuth();
+  const redirecting = useRef(false);
 
   useEffect(() => {
-    const checkRole = async () => {
-      try {
-        const response = await fetch(`${API_URL}/auth/me`, {
-          method: "GET",
-          credentials: "include",
-        });
+    if (loading) return;
 
-        if (!response.ok) {
-          navigate("/login", { replace: true });
-          return;
-        }
+    if (!user) {
+      redirecting.current = true;
+      navigate("/login", { replace: true });
+      return;
+    }
 
-        const payload = (await response.json()) as SessionUser;
-        const role = payload.role || "";
+    const role = user.role;
 
-        if (role === "admin" && allowAdmin) {
-          setAllowed(true);
-          return;
-        }
+    if (role === "admin" && allowAdmin) return;
+    if (role === "instructor" && allowInstructor) return;
 
-        if (role === "instructor" && allowInstructor) {
-          setAllowed(true);
-          return;
-        }
+    if (role === "admin" || role === "instructor") {
+      void reportDeniedAccess(target, `monitor_blocked_from_learner_route:${role}`);
+      redirecting.current = true;
+      navigate(role === "admin" ? "/admin/dashboard" : "/monitor/dashboard", { replace: true });
+      return;
+    }
 
-        const isMonitorRole = role === "instructor" || role === "admin";
-
-        if (isMonitorRole) {
-          await reportDeniedAccess(target, `monitor_blocked_from_learner_route:${role}`);
-          navigate(role === "admin" ? "/admin/dashboard" : "/monitor/dashboard", { replace: true });
-          return;
-        }
-
-        setAllowed(true);
-      } catch {
-        navigate("/login", { replace: true });
-      } finally {
-        setLoading(false);
-      }
+    return () => {
+      redirecting.current = false;
     };
+  }, [loading, user, allowAdmin, allowInstructor, navigate, target]);
 
-    void checkRole();
-  }, [allowAdmin, allowInstructor, navigate, target]);
-
-  if (loading) {
-    return <div className="p-6 text-sm text-muted-foreground">Validando acceso...</div>;
+  // While AuthContext is still resolving or a redirect is pending, render nothing visible.
+  // AppLayout already shows a skeleton during the global loading phase, so the user
+  // never sees a blank page — just the skeleton from AppLayout.
+  if (loading || redirecting.current) {
+    return null;
   }
 
-  if (!allowed) {
+  // Not authenticated and redirect hasn't fired yet (edge case guard).
+  if (!user) {
+    return null;
+  }
+
+  // Role blocked from this route (redirect effect not yet processed).
+  const role = user.role;
+  const isBlocked =
+    (role === "admin" && !allowAdmin) ||
+    (role === "instructor" && !allowInstructor);
+  if (isBlocked) {
     return null;
   }
 

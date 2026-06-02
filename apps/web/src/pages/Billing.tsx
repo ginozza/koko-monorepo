@@ -12,58 +12,28 @@ const planPrices: Record<string, { current: string; previous?: string }> = {
   plus: { current: "149.000" },
 };
 
-interface UserProfile {
-  role?: string;
-}
-
 const Billing = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { refreshUser } = useAuth();
+  const { user, loading, refreshUser } = useAuth();
 
   const incomingPlan = searchParams.get("plan") || "";
   const [selectedPlan, setSelectedPlan] = useState<string>(() => getSelectedBillingPlan());
   const [submitting, setSubmitting] = useState(false);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     setBillingRequired(true);
   }, []);
 
   useEffect(() => {
-    const checkUserRole = async () => {
-      try {
-        const API_URL = "/api";
-
-        const response = await fetch(`${API_URL}/auth/me`, {
-          method: "GET",
-          credentials: "include",
-        });
-
-        if (response.ok) {
-          const user = (await response.json()) as UserProfile;
-          
-          // Si es admin o instructor, redirigir al dashboard correspondiente
-          if (user.role === "admin") {
-            clearBillingState();
-            navigate("/admin/dashboard", { replace: true });
-            return;
-          }
-          if (user.role === "instructor") {
-            clearBillingState();
-            navigate("/monitor/dashboard", { replace: true });
-            return;
-          }
-        }
-      } catch {
-        // Ignorar errores silenciosamente
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void checkUserRole();
-  }, [navigate]);
+    if (user?.role === "admin") {
+      clearBillingState();
+      navigate("/admin/dashboard", { replace: true });
+    } else if (user?.role === "instructor") {
+      clearBillingState();
+      navigate("/monitor/dashboard", { replace: true });
+    }
+  }, [user, navigate]);
 
   useEffect(() => {
     if (incomingPlan === "base" || incomingPlan === "guided") {

@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import ActivityRenderer from "@/components/courses/ActivityRenderer";
+const ActivityRenderer = lazy(() => import("@/components/courses/ActivityRenderer"));
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface GuidedCourse {
   id: string;
@@ -45,12 +46,6 @@ interface ContentItem {
   xpReward: number;
 }
 
-interface SessionUser {
-  id: string;
-  email: string;
-  plan: "base" | "guided";
-}
-
 interface WorkspaceStep {
   id: string;
   index: number;
@@ -66,7 +61,7 @@ interface WorkspaceStep {
 const CourseWorkspace = () => {
   const { courseID } = useParams<{ courseID: string }>();
   const [loading, setLoading] = useState(true);
-  const [user, setUser] = useState<SessionUser | null>(null);
+  const { user } = useAuth();
   const [course, setCourse] = useState<GuidedCourse | null>(null);
   const [modules, setModules] = useState<Module[]>([]);
   const [lessonsByModule, setLessonsByModule] = useState<Record<string, Lesson[]>>({});
@@ -74,20 +69,6 @@ const CourseWorkspace = () => {
   const [currentModuleIndex, setCurrentModuleIndex] = useState(0);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [completedByStep, setCompletedByStep] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const res = await fetch("/api/auth/me", { credentials: "include" });
-        if (res.ok) {
-          setUser(await res.json());
-        }
-      } catch (error) {
-        console.error("Failed to load user:", error);
-      }
-    };
-    loadUser();
-  }, []);
 
   useEffect(() => {
     if (!courseID) return;
@@ -454,36 +435,38 @@ const CourseWorkspace = () => {
                     </div>
                   </div>
                 ) : activeStep.content ? (
-                  <ActivityRenderer
-                    activity={activeStep.content}
-                    completed={Boolean(completedByStep[activeStep.id])}
-                    onComplete={() => {
-                      setCompletedByStep((current) => ({
-                        ...current,
-                        [activeStep.id]: true,
-                      }));
-                      goToNext();
-                    }}
-                    onRunCode={async (params) => {
-                      const response = await fetch(`/api/content/${activeStep.content?.id}/submit`, {
-                        method: "POST",
-                        credentials: "include",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(params),
-                      });
+                  <Suspense fallback={<div className="flex items-center justify-center p-12"><Skeleton className="h-64 w-full max-w-3xl" /></div>}>
+                    <ActivityRenderer
+                      activity={activeStep.content}
+                      completed={Boolean(completedByStep[activeStep.id])}
+                      onComplete={() => {
+                        setCompletedByStep((current) => ({
+                          ...current,
+                          [activeStep.id]: true,
+                        }));
+                        goToNext();
+                      }}
+                      onRunCode={async (params) => {
+                        const response = await fetch(`/api/content/${activeStep.content?.id}/submit`, {
+                          method: "POST",
+                          credentials: "include",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify(params),
+                        });
 
-                      if (!response.ok) {
-                        throw new Error("Failed to submit code");
-                      }
+                        if (!response.ok) {
+                          throw new Error("Failed to submit code");
+                        }
 
-                      const payload = await response.json();
-                      return {
-                        score: payload?.result?.score || 0,
-                        feedback: payload?.result?.feedback || "",
-                        testCases: payload?.testCases || [],
-                      };
-                    }}
-                  />
+                        const payload = await response.json();
+                        return {
+                          score: payload?.result?.score || 0,
+                          feedback: payload?.result?.feedback || "",
+                          testCases: payload?.testCases || [],
+                        };
+                      }}
+                    />
+                  </Suspense>
                 ) : (
                   <div className="text-sm text-muted-foreground">No hay contenido para este paso.</div>
                 )}

@@ -21,7 +21,12 @@ type PostgresRepository struct {
 
 func NewPostgresRepository(db *sql.DB, redisAddr string) *PostgresRepository {
 	rdb := redis.NewClient(&redis.Options{
-		Addr: redisAddr,
+		Addr:         redisAddr,
+		PoolSize:     10,
+		MinIdleConns: 5,
+		DialTimeout:  5 * time.Second,
+		ReadTimeout:  3 * time.Second,
+		WriteTimeout: 3 * time.Second,
 	})
 	return &PostgresRepository{
 		db:    db,

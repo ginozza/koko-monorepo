@@ -58,6 +58,46 @@
     --sidebar-border: var(--cream-border);
     --sidebar-ring: var(--terracotta);
   }
+
+  .dark {
+    /* Dark Mode Brand Colors */
+    --background: 240 6% 10%; /* Very dark gray/almost black */
+    --foreground: 48 20% 92%; /* Light parchment for text */
+
+    --card: 240 5% 14%; /* Slightly lighter dark gray */
+    --card-foreground: 48 20% 92%;
+
+    --popover: 240 5% 14%;
+    --popover-foreground: 48 20% 92%;
+
+    --primary: 48 20% 92%; /* Light parchment */
+    --primary-foreground: 240 6% 10%;
+
+    --secondary: 240 4% 20%;
+    --secondary-foreground: 48 20% 90%;
+
+    --muted: 240 4% 20%;
+    --muted-foreground: 240 4% 64%; /* Gray text */
+
+    --accent: var(--terracotta); /* Purple stays */
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 84% 60%;
+    --destructive-foreground: 0 0% 98%;
+
+    --border: 240 4% 22%; /* Dark border */
+    --input: 240 4% 22%;
+    --ring: var(--terracotta);
+
+    --sidebar-background: 240 6% 10%;
+    --sidebar-foreground: 48 20% 92%;
+    --sidebar-primary: 48 20% 92%;
+    --sidebar-primary-foreground: 240 6% 10%;
+    --sidebar-accent: 240 4% 18%;
+    --sidebar-accent-foreground: 48 20% 92%;
+    --sidebar-border: 240 4% 22%;
+    --sidebar-ring: var(--terracotta);
+  }
 }
 
 @layer base {
@@ -105,6 +145,7 @@
     box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 0.05), 0px 2px 4px rgba(0, 0, 0, 0.05);
   }
   
+  /* Landing page dark sections (always dark) */
   .dark-section {
     @apply bg-[#141413] text-[#f5f4ed];
   }

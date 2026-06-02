@@ -1,8 +1,10 @@
 package http
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/mail"
@@ -375,7 +377,7 @@ func (h *Handler) GetPublicProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, profile)
+	writeJSONCached(w, http.StatusOK, profile, 300)
 }
 
 func (h *Handler) GetPublicProfileByID(w http.ResponseWriter, r *http.Request) {
@@ -391,7 +393,7 @@ func (h *Handler) GetPublicProfileByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, profile)
+	writeJSONCached(w, http.StatusOK, profile, 300)
 }
 
 // Public variants (no auth) for marketing pages.
@@ -402,7 +404,7 @@ func (h *Handler) GetPublicProfilePublic(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, profile)
+	writeJSONCached(w, http.StatusOK, profile, 300)
 }
 
 func (h *Handler) GetPublicProfileByIDPublic(w http.ResponseWriter, r *http.Request) {
@@ -412,7 +414,7 @@ func (h *Handler) GetPublicProfileByIDPublic(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "profile not found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, profile)
+	writeJSONCached(w, http.StatusOK, profile, 300)
 }
 
 func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
@@ -440,7 +442,7 @@ func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListLearningPaths(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, h.service.ListLearningPaths())
+	writeJSONCached(w, http.StatusOK, h.service.ListLearningPaths(), 300)
 }
 
 func (h *Handler) GetLearningPath(w http.ResponseWriter, r *http.Request) {
@@ -449,7 +451,7 @@ func (h *Handler) GetLearningPath(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "learning path not found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, item)
+	writeJSONCached(w, http.StatusOK, item, 300)
 }
 
 func (h *Handler) ListGuidedCourses(w http.ResponseWriter, r *http.Request) {
@@ -457,7 +459,7 @@ func (h *Handler) ListGuidedCourses(w http.ResponseWriter, r *http.Request) {
 	if user, ok := h.OptionalAuth(r); ok {
 		plan = user.Plan
 	}
-	writeJSON(w, http.StatusOK, h.service.ListGuidedCourses(plan))
+	writeJSONCached(w, http.StatusOK, h.service.ListGuidedCourses(plan), 300)
 }
 
 func (h *Handler) GetGuidedCourse(w http.ResponseWriter, r *http.Request) {
@@ -470,7 +472,7 @@ func (h *Handler) GetGuidedCourse(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "guided course not found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, item)
+	writeJSONCached(w, http.StatusOK, item, 300)
 }
 
 func (h *Handler) GetModule(w http.ResponseWriter, r *http.Request) {
@@ -479,7 +481,7 @@ func (h *Handler) GetModule(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "module not found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, item)
+	writeJSONCached(w, http.StatusOK, item, 300)
 }
 
 func (h *Handler) GetLesson(w http.ResponseWriter, r *http.Request) {
@@ -488,7 +490,7 @@ func (h *Handler) GetLesson(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "lesson not found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, item)
+	writeJSONCached(w, http.StatusOK, item, 300)
 }
 
 func (h *Handler) GetContent(w http.ResponseWriter, r *http.Request) {
@@ -497,7 +499,7 @@ func (h *Handler) GetContent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "content not found"})
 		return
 	}
-	writeJSON(w, http.StatusOK, item)
+	writeJSONCached(w, http.StatusOK, item, 300)
 }
 
 func (h *Handler) GetProgressMe(w http.ResponseWriter, r *http.Request) {
@@ -506,7 +508,7 @@ func (h *Handler) GetProgressMe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
 		return
 	}
-	writeJSON(w, http.StatusOK, h.service.GetProgress(user.ID))
+	writeJSONCached(w, http.StatusOK, h.service.GetProgress(user.ID), 60)
 }
 
 func (h *Handler) GetRankings(w http.ResponseWriter, r *http.Request) {
@@ -521,7 +523,7 @@ func (h *Handler) GetRankings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, h.service.ListRankings(limit))
+	writeJSONCached(w, http.StatusOK, h.service.ListRankings(limit), 60)
 }
 
 func (h *Handler) ListShopItems(w http.ResponseWriter, r *http.Request) {
@@ -530,7 +532,7 @@ func (h *Handler) ListShopItems(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, h.service.ListShopItems())
+	writeJSONCached(w, http.StatusOK, h.service.ListShopItems(), 60)
 }
 
 func (h *Handler) GetShopMe(w http.ResponseWriter, r *http.Request) {
@@ -546,7 +548,7 @@ func (h *Handler) GetShopMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, state)
+	writeJSONCached(w, http.StatusOK, state, 60)
 }
 
 func (h *Handler) UnlockShopItem(w http.ResponseWriter, r *http.Request) {
@@ -713,7 +715,7 @@ func (h *Handler) GetCourseMetadataPublic(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
 		return
 	}
-	writeJSON(w, http.StatusOK, h.service.GetCourseMetadata(courseID))
+	writeJSONCached(w, http.StatusOK, h.service.GetCourseMetadata(courseID), 300)
 }
 
 func (h *Handler) ListCourseMonitorsPublic(w http.ResponseWriter, r *http.Request) {
@@ -762,7 +764,7 @@ func (h *Handler) ListCourseReviewsPublic(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
 		return
 	}
-	writeJSON(w, http.StatusOK, h.service.ListCourseReviews(courseID, 10))
+	writeJSONCached(w, http.StatusOK, h.service.ListCourseReviews(courseID, 10), 300)
 }
 
 func (h *Handler) UpsertCourseReview(w http.ResponseWriter, r *http.Request) {
@@ -857,7 +859,7 @@ func (h *Handler) SubmitContent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) ListPosts(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, h.service.ListPosts(false))
+	writeJSONCached(w, http.StatusOK, h.service.ListPosts(false), 60)
 }
 
 func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
@@ -867,7 +869,7 @@ func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, item)
+	writeJSONCached(w, http.StatusOK, item, 60)
 }
 
 func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
@@ -898,7 +900,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ListPostReplies(w http.ResponseWriter, r *http.Request) {
 	postID := chi.URLParam(r, "id")
-	writeJSON(w, http.StatusOK, h.service.ListPostReplies(postID))
+	writeJSONCached(w, http.StatusOK, h.service.ListPostReplies(postID), 60)
 }
 
 func (h *Handler) CreatePostReply(w http.ResponseWriter, r *http.Request) {
@@ -1571,6 +1573,31 @@ func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeJSONCached(w http.ResponseWriter, status int, payload interface{}, maxAgeSeconds int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", maxAgeSeconds))
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func writeETag(w http.ResponseWriter, r *http.Request, payload interface{}) bool {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return false
+	}
+	hash := fmt.Sprintf("%x", sha256.Sum256(data))
+	etag := `"` + hash[:16] + `"`
+	w.Header().Set("ETag", etag)
+	if match := r.Header.Get("If-None-Match"); match == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return true
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
+	return true
 }
 
 func nowISO() string {

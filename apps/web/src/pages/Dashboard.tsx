@@ -159,6 +159,13 @@ const describeAction = (
   if (item.action === "unlock_shop_item") {
     return "Desbloqueaste un cosmético en la tienda";
   }
+  if (item.action === "client_error") {
+    const msg = item.meta?.message;
+    if (msg) {
+      return `Error interno: ${msg}`;
+    }
+    return "Error interno del sistema";
+  }
   return item.action.split("_").join(" ");
 };
 
@@ -295,8 +302,8 @@ const Dashboard = () => {
           const payload = (await activityResponse.json()) as ActivityEvent[];
           setActivityFeed(payload || []);
         }
-      } catch {
-        navigate("/login", { replace: true });
+      } catch (err) {
+        console.error("[Dashboard] Failed to load dashboard data:", err);
       } finally {
         setLoading(false);
       }
@@ -486,12 +493,13 @@ const Dashboard = () => {
   );
 
   const nextUnlock = useMemo(() => {
-    if (!shopState) {
+    if (!shopState || !shopState.items) {
       return null;
     }
 
+    const unlockedItems = shopState.unlockedItems || [];
     return [...shopState.items]
-      .filter((item) => !shopState.unlockedItems.includes(item.id))
+      .filter((item) => !unlockedItems.includes(item.id))
       .sort((a, b) => a.xpPrice - b.xpPrice)[0] || null;
   }, [shopState]);
 

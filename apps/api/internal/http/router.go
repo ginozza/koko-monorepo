@@ -17,6 +17,7 @@ func (h *Handler) Router() http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(h.corsMiddleware)
 	r.Use(securityHeadersMiddleware)
+	r.Use(ETagMiddleware)
 
 	r.Get("/health", h.Health)
 
