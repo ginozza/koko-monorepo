@@ -1,0 +1,420 @@
+PS C:\Users\Juan Simancas\Documents\Projects\koko> docker compose -f infra/docker-compose.yml --env-file .env up --build 
+[+] Building 11.7s (51/51) FINISHED                                                                                                            
+ => [internal] load local bake definitions                                                                                                0.0s
+ => => reading from stdin 1.68kB                                                                                                          0.0s
+ => [web internal] load build definition from Dockerfile                                                                                  0.2s
+ => => transferring dockerfile: 682B                                                                                                      0.2s
+ => [executor internal] load build definition from Dockerfile                                                                             0.2s
+ => => transferring dockerfile: 491B                                                                                                      0.2s
+ => [api internal] load build definition from Dockerfile                                                                                  0.2s
+ => => transferring dockerfile: 380B                                                                                                      0.2s
+ => [executor internal] load metadata for docker.io/library/alpine:3.20                                                                   1.3s
+ => [executor internal] load metadata for docker.io/library/golang:1.22-alpine                                                            1.3s
+ => [web internal] load metadata for docker.io/library/node:20-alpine                                                                     1.3s
+ => [api internal] load metadata for docker.io/library/golang:alpine                                                                      1.3s
+ => [web internal] load metadata for docker.io/library/nginx:1.27-alpine                                                                  1.3s
+ => [api internal] load .dockerignore                                                                                                     0.1s
+ => => transferring context: 2B                                                                                                           0.1s
+ => [executor internal] load .dockerignore                                                                                                0.1s
+ => => transferring context: 2B                                                                                                           0.1s
+ => [web internal] load .dockerignore                                                                                                     0.1s
+ => => transferring context: 216B                                                                                                         0.1s
+ => [executor builder 1/6] FROM docker.io/library/golang:1.22-alpine@sha256:1699c10032ca2582ec89a24a1312d986a3f094aed3d5c1147b19880afe40  0.1s
+ => => resolve docker.io/library/golang:1.22-alpine@sha256:1699c10032ca2582ec89a24a1312d986a3f094aed3d5c1147b19880afe40e052               0.1s
+ => [executor stage-1 1/5] FROM docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc     0.1s
+ => => resolve docker.io/library/alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc                      0.1s
+ => [executor internal] load build context                                                                                                0.0s
+ => => transferring context: 568B                                                                                                         0.0s
+ => [api builder 1/6] FROM docker.io/library/golang:alpine@sha256:f85330846cde1e57ca9ec309382da3b8e6ae3ab943d2739500e08c86393a21b1        0.1s
+ => => resolve docker.io/library/golang:alpine@sha256:f85330846cde1e57ca9ec309382da3b8e6ae3ab943d2739500e08c86393a21b1                    0.1s
+ => [api internal] load build context                                                                                                     0.0s
+ => => transferring context: 1.15kB                                                                                                       0.0s
+ => [web builder 1/6] FROM docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293       0.1s
+ => => resolve docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293                   0.1s
+ => [web internal] load build context                                                                                                     0.1s
+ => => transferring context: 11.88kB                                                                                                      0.0s
+ => [web stage-1 1/4] FROM docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10    0.1s
+ => => resolve docker.io/library/nginx:1.27-alpine@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10                0.1s
+ => CACHED [executor stage-1 2/5] RUN apk add --no-cache docker-cli                                                                       0.0s
+ => CACHED [executor stage-1 3/5] RUN addgroup -S docker && adduser -D -u 10001 koko && addgroup koko docker                              0.0s
+ => CACHED [executor stage-1 4/5] WORKDIR /home/koko                                                                                      0.0s
+ => CACHED [executor builder 2/6] WORKDIR /app                                                                                            0.0s
+ => CACHED [executor builder 3/6] COPY go.mod ./                                                                                          0.0s
+ => CACHED [executor builder 4/6] RUN go mod download                                                                                     0.0s
+ => CACHED [executor builder 5/6] COPY . .                                                                                                0.0s
+ => CACHED [executor builder 6/6] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/executor ./cmd/executor                      0.0s
+ => CACHED [executor stage-1 5/5] COPY --from=builder /bin/executor /usr/local/bin/executor                                               0.0s
+ => [executor] exporting to image                                                                                                         0.3s
+ => => exporting layers                                                                                                                   0.0s
+ => => exporting manifest sha256:416be7257762a31b7b59455ae78bcf0863033631d6c420af1cff5034031017d1                                         0.0s
+ => => exporting config sha256:655dddada3e7e6b95c60cec4ba59e2340b6658fc707e89ca09f8d62291aad51b                                           0.0s
+ => => exporting attestation manifest sha256:87adcda8767adf049ef50f5c6aa4a61c622483fb1ffc3996ac7dc0c64ee56327                             0.1s
+ => => exporting manifest list sha256:c14a6babd3b7fdef0af1c02bcf9638dbc3eb75a065a6820e855574ec789e580b                                    0.0s
+ => => naming to docker.io/library/infra-executor:latest                                                                                  0.0s
+ => => unpacking to docker.io/library/infra-executor:latest                                                                               0.0s
+ => CACHED [api stage-1 2/4] RUN adduser -D -u 10001 koko                                                                                 0.0s
+ => CACHED [api stage-1 3/4] WORKDIR /home/koko                                                                                           0.0s
+ => CACHED [api builder 2/6] WORKDIR /app                                                                                                 0.0s
+ => CACHED [api builder 3/6] COPY go.mod ./                                                                                               0.0s
+ => CACHED [api builder 4/6] RUN go mod download                                                                                          0.0s
+ => CACHED [api builder 5/6] COPY . .                                                                                                     0.0s
+ => CACHED [api builder 6/6] RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o /bin/api ./cmd/api                                     0.0s
+ => CACHED [api stage-1 4/4] COPY --from=builder /bin/api /usr/local/bin/api                                                              0.0s
+ => [api] exporting to image                                                                                                              0.2s
+ => => exporting layers                                                                                                                   0.0s
+ => => exporting manifest sha256:f79ed5c59abc0d7bfeaf0d70f9b00b477b3c0b49f0c5333fdbef37aa9cbaffd1                                         0.0s
+ => => exporting config sha256:13f3756de9410f689bd6fe9e4dd18b006bbc76e7f895f8c2be7a3c1db52d4974                                           0.0s
+ => => exporting attestation manifest sha256:121df5113d1db45c581d1a79595ebbe692c4a71471fcc79db67d132e7434ca17                             0.1s
+ => => exporting manifest list sha256:a1a4f201b65234ab92e7af30a9646cbd7692d4ebbe11fe2399c3e3cff99506d5                                    0.0s
+ => => naming to docker.io/library/infra-api:latest                                                                                       0.0s
+ => => unpacking to docker.io/library/infra-api:latest                                                                                    0.0s
+ => CACHED [web builder 2/6] WORKDIR /app                                                                                                 0.0s
+ => CACHED [web builder 3/6] COPY package*.json ./                                                                                        0.0s
+ => CACHED [web builder 4/6] RUN npm ci --ignore-scripts                                                                                  0.0s
+ => [web builder 5/6] COPY . .                                                                                                            0.2s
+ => [web builder 6/6] RUN npm run build                                                                                                   6.6s
+ => [executor] resolving provenance for metadata file                                                                                     0.0s
+ => [api] resolving provenance for metadata file                                                                                          0.0s
+ => CACHED [web stage-1 2/4] RUN rm /etc/nginx/conf.d/default.conf                                                                        0.0s
+ => CACHED [web stage-1 3/4] COPY nginx.conf /etc/nginx/conf.d/default.conf                                                               0.0s
+ => [web stage-1 4/4] COPY --from=builder /app/dist /usr/share/nginx/html                                                                 0.1s
+ => [web] exporting to image                                                                                                              0.3s
+ => => exporting layers                                                                                                                   0.1s
+ => => exporting manifest sha256:babcc339e10f55cd91adca52b087aa474654617268b6026b6bff46f793030205                                         0.0s
+ => => exporting config sha256:fa6df97059f87fb79c83435fd7bf82bf84ad83e2ae8cc0a882515b94cb3f2457                                           0.0s
+ => => exporting attestation manifest sha256:9fa510a5ef0f45824f8bead9cd18361a683b2a9d2746206dcf702cc3bf707bb3                             0.0s
+ => => exporting manifest list sha256:cdbef277d68e8dd04d248280895d36925c330e80b9418c1c49b83035c2548b85                                    0.0s
+ => => naming to docker.io/library/infra-web:latest                                                                                       0.0s
+ => => unpacking to docker.io/library/infra-web:latest                                                                                    0.0s
+ => [web] resolving provenance for metadata file                                                                                          0.1s
+[+] Running 6/6
+ ✔ infra-executor           Built                                                                                                         0.0s 
+ ✔ infra-api                Built                                                                                                         0.0s 
+ ✔ infra-web                Built                                                                                                         0.0s 
+ ✔ Container koko-executor  Recreated                                                                                                     0.2s 
+ ✔ Container koko-api       Recreated                                                                                                     0.2s 
+ ✔ Container koko-web       Recreated                                                                                                     0.2s 
+Attaching to koko-api, koko-docker-proxy, koko-executor, koko-postgres, koko-redis, koko-web
+koko-docker-proxy  | [NOTICE]   (1) : Initializing new worker (12)
+koko-docker-proxy  | [NOTICE]   (12) : haproxy version is 3.2.4-98813a1
+koko-docker-proxy  | [WARNING]  (12) : missing timeouts for backend 'docker-events'.
+koko-docker-proxy  |    | While not properly invalid, you will certainly encounter various problems
+koko-docker-proxy  |    | with such a configuration. To fix this, please ensure that all following
+koko-docker-proxy  |    | timeouts are set to a non-zero value: 'client', 'connect', 'server'.
+koko-docker-proxy  | [NOTICE]   (12) : config: Empty global server state file '/var/lib/haproxy/server-state'.
+koko-docker-proxy  | [NOTICE]   (1) : Loading success.
+koko-postgres      | 
+koko-postgres      | PostgreSQL Database directory appears to contain a database; Skipping initialization
+koko-postgres      | 
+koko-redis         | 1:C 28 Apr 2026 06:46:07.183 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo
+koko-redis         | 1:C 28 Apr 2026 06:46:07.183 * Redis version=7.4.8, bits=64, commit=00000000, modified=0, pid=1, just started
+koko-redis         | 1:C 28 Apr 2026 06:46:07.183 * Configuration loaded
+
+koko-postgres      | 2026-04-28 06:46:07.189 UTC [1] LOG:  starting PostgreSQL 16.13 on x86_64-pc-linux-musl, compiled by gcc (Alpine 15.2.0) 15.2.0, 64-bit
+
+koko-postgres      | 2026-04-28 06:46:07.189 UTC [1] LOG:  listening on IPv4 address "0.0.0.0", port 5432
+koko-redis         | 1:M 28 Apr 2026 06:46:07.184 * monotonic clock: POSIX clock_gettime
+
+
+koko-redis         | 1:M 28 Apr 2026 06:46:07.185 * Running mode=standalone, port=6379.:", port 5432
+
+
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * Server initialized
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * Reading RDB base file on AOF loading...
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * Loading RDB produced by version 7.4.8
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * RDB age 176979 seconds
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * RDB memory usage when created 0.90 Mb
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * RDB is base AOF
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * Done loading RDB, keys loaded: 0, keys expired: 0.
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * DB loaded from base file appendonly.aof.1.base.rdb: 0.000 seconds
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * DB loaded from append only file: 0.000 seconds
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * Opening AOF incr file appendonly.aof.1.incr.aof on server start
+koko-redis         | 1:M 28 Apr 2026 06:46:07.186 * Ready to accept connections tcp
+koko-postgres      | 2026-04-28 06:46:07.195 UTC [1] LOG:  listening on Unix socket "/var/run/postgresql/.s.PGSQL.5432"
+koko-postgres      | 2026-04-28 06:46:07.206 UTC [30] LOG:  database system was interrupted; last known up at 2026-04-28 06:36:51 UTC
+koko-executor      | 2026/04/28 06:46:07 koko executor listening on :8081
+koko-postgres      | 2026-04-28 06:46:08.030 UTC [31] FATAL:  the database system is starting up
+koko-postgres      | 2026-04-28 06:46:08.081 UTC [30] LOG:  database system was not properly shut down; automatic recovery in progress
+koko-postgres      | 2026-04-28 06:46:08.084 UTC [30] LOG:  redo starts at 0/1C66260
+koko-postgres      | 2026-04-28 06:46:08.084 UTC [30] LOG:  invalid record length at 0/1C66348: expected at least 24, got 0
+koko-postgres      | 2026-04-28 06:46:08.084 UTC [30] LOG:  redo done at 0/1C66310 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+koko-postgres      | 2026-04-28 06:46:08.092 UTC [28] LOG:  checkpoint starting: end-of-recovery immediate wait
+koko-postgres      | 2026-04-28 06:46:08.108 UTC [28] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.005 s, sync=0.003 s, total=0.019 s; sync files=2, longest=0.002 s, average=0.002 s; distance=0 kB, estimate=0 kB; lsn=0/1C66348, redo lsn=0/1C66348
+koko-postgres      | 2026-04-28 06:46:08.114 UTC [1] LOG:  database system is ready to accept connections
+koko-web           | /docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration
+koko-web           | /docker-entrypoint.sh: Looking for shell scripts in /docker-entrypoint.d/
+koko-web           | /docker-entrypoint.sh: Launching /docker-entrypoint.d/10-listen-on-ipv6-by-default.sh
+koko-web           | 10-listen-on-ipv6-by-default.sh: info: Getting the checksum of /etc/nginx/conf.d/default.conf
+koko-web           | 10-listen-on-ipv6-by-default.sh: info: /etc/nginx/conf.d/default.conf differs from the packaged version
+koko-web           | /docker-entrypoint.sh: Sourcing /docker-entrypoint.d/15-local-resolvers.envsh
+koko-web           | /docker-entrypoint.sh: Launching /docker-entrypoint.d/20-envsubst-on-templates.sh
+koko-web           | /docker-entrypoint.sh: Launching /docker-entrypoint.d/30-tune-worker-processes.sh
+koko-web           | /docker-entrypoint.sh: Configuration complete; ready for start up
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: using the "epoll" event method
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: nginx/1.27.5
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: built by gcc 14.2.0 (Alpine 14.2.0) 
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: OS: Linux 6.6.87.2-microsoft-standard-WSL2
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: getrlimit(RLIMIT_NOFILE): 1048576:1048576
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker processes
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 29
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 30
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 31
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 32
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 33
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 34
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 35
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 36
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 37
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 38
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 39
+koko-web           | 2026/04/28 06:46:08 [notice] 1#1: start worker process 40
+koko-api           | 2026/04/28 06:46:09 Koko API listening on :8080
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:17 +0000] "GET / HTTP/1.1" 200 736 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:17 +0000] "GET /assets/index-ID-P5Btn.css HTTP/1.1" 200 20843 "http://localhost:3000/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:17 +0000] "GET /assets/index-BsC3EtYY.js HTTP/1.1" 200 254753 "http://localhost:3000/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-api           | redis: 2026/04/28 06:46:17 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:18 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:18 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:19 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:19 +0000] "GET /api/auth/me HTTP/1.1" 200 340 "http://localhost:3000/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-postgres      | 2026-04-28 06:46:19.499 UTC [35] ERROR:  malformed array literal: "[]"
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+koko-postgres      | 2026-04-28 06:46:19.499 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-api           | 2026/04/28 06:46:19 [179d7c67ac13/bgrRTYIxxG-000001] "GET http://localhost/auth/me HTTP/1.1" from 172.21.0.1 - 200 509B in 2.095719557s
+koko-postgres      | 2026-04-28 06:46:19.499 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:19.499 UTC [35] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-api           | redis: 2026/04/28 06:46:20 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:20 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:21 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:21 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-postgres      | 2026-04-28 06:46:21.596 UTC [35] ERROR:  malformed array literal: "[]"
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:21 +0000] "GET /api/auth/me HTTP/1.1" 200 340 "http://localhost:3000/login" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+koko-postgres      | 2026-04-28 06:46:21.596 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+
+
+koko-api           | 2026/04/28 06:46:21 [179d7c67ac13/bgrRTYIxxG-000002] "GET http://localhost/auth/me HTTP/1.1" from 172.21.0.1 - 200 509B in 2.094387526s
+
+
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-api           | 2026/04/28 06:46:26 [OAUTH] Google token verified for email: juansimancas007@gmail.com
+
+koko-postgres      | 2026-04-28 06:46:26.625 UTC [35] ERROR:  duplicate key value violates unique constraint "audit_logs_pkey"00/login" "Mozill
+koko-postgres      | 2026-04-28 06:46:26.625 UTC [35] DETAIL:  Key (id)=() already exists.nstraint "audit_logs_pkey" (SQLSTATE 23505)
+koko-postgres      | 2026-04-28 06:46:26.625 UTC [35] STATEMENT:  eral: "[]" (SQLSTATE 22P02)
+
+
+
+koko-postgres      |                    INSERT INTO audit_logs (id, actor_id, action, entity, entity_id, meta, created_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7)
+koko-postgres      | 2026-04-28 06:46:26.626 UTC [35] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:26.626 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:26.626 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:26.626 UTC [35] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-api           | redis: 2026/04/28 06:46:27 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:27 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:28 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:28 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:28 +0000] "GET /api/auth/me HTTP/1.1" 200 340 "http://localhost:3000/login" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-postgres      | 2026-04-28 06:46:28.763 UTC [35] ERROR:  malformed array literal: "[]"
+
+
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:28 +0000] "GET /api/community/posts HTTP/1.1" 200 350 "http://localhost:3000/dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-postgres      | 2026-04-28 06:46:28.763 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-api           | 2026/04/28 06:46:28 [179d7c67ac13/bgrRTYIxxG-000004] "GET http://localhost/auth/me HTTP/1.1" from 172.21.0.1 - 200 509B in 2.130510046s
+koko-postgres      | 2026-04-28 06:46:28.763 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-api           | 2026/04/28 06:46:28 [179d7c67ac13/bgrRTYIxxG-000007] "GET http://localhost/community/posts HTTP/1.1" from 172.21.0.1 - 200 546B in 3.167624ms
+koko-postgres      | 2026-04-28 06:46:28.763 UTC [35] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:29 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-postgres      | 2026-04-28 06:46:30.899 UTC [35] ERROR:  malformed array literal: "[]"
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:30 +0000] "GET /api/progress/rankings?limit=6 HTTP/1.1" 200 374 "http://localhost:3000/dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-postgres      | 2026-04-28 06:46:30.899 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.2 "http://localhost:300
+koko-postgres      | 2026-04-28 06:46:30.899 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02).1" 200 170 "http://localhost:3000/dashboard" "Moz
+koko-postgres      | 2026-04-28 06:46:30.899 UTC [35] STATEMENT:  
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:30 +0000] "GET /api/guided-courses HTTP/1.1" 200 3 "http://localhost:3000/dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+koko-postgres      | 2026-04-28 06:46:30.900 UTC [35] ERROR:  malformed array literal: "[]"
+koko-api           | 2026/04/28 06:46:30 [179d7c67ac13/bgrRTYIxxG-000008] "GET http://localhost/progress/rankings?limit=6 HTTP/1.1" from 172.21.0.1 - 200 968B in 2.108469338s
+koko-postgres      | 2026-04-28 06:46:30.900 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+
+
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-postgres      | 2026-04-28 06:46:30.900 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+koko-postgres      | 2026-04-28 06:46:30.900 UTC [35] STATEMENT:  
+koko-api           | redis: 2026/04/28 06:46:30 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-api           | 2026/04/28 06:46:30 [179d7c67ac13/bgrRTYIxxG-000010] "GET http://localhost/progress/activity/me?limit=8 HTTP/1.1" from 172.21.0.1 - 200 2991B in 2.109795899s
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+
+
+koko-api           | 2026/04/28 06:46:30 [179d7c67ac13/bgrRTYIxxG-000005] "GET http://localhost/progress/courses HTTP/1.1" from 172.21.0.1 - 200 5B in 2.124362827s
+koko-postgres      | 2026-04-28 06:46:30.901 UTC [35] ERROR:  malformed array literal: "[]"
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+koko-postgres      | 2026-04-28 06:46:30.901 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-api           | 2026/04/28 06:46:30 [179d7c67ac13/bgrRTYIxxG-000006] "GET http://localhost/progress/me HTTP/1.1" from 172.21.0.1 - 200 180B in 2.12634474s
+
+
+koko-postgres      | 2026-04-28 06:46:30.901 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...' after 5 attempts: dial tcp [::1]:6379: conn
+
+
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-api           | 2026/04/28 06:46:30 [179d7c67ac13/bgrRTYIxxG-000011] "GET http://localhost/guided-courses HTTP/1.1" from 172.21.0.1 - 200 3B in 2.119215663s
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-api           | Error saving user: ERROR: malformed array literal: "[]" (SQLSTATE 22P02)
+
+
+koko-postgres      | Error saving user: ERROR: mname = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+
+
+koko-api           | 2026/04/28 06:46:30 [179d7c67ac13/bgrRTYIxxG-000009] "GET http://localhost/shop/me HTTP/1.1" from 172.21.0.1 - 200 98B in 2.149752211s
+koko-postgres      | 2026-04-28 06:46:30.902 UTC [35] ERROR:  malformed array literal: "[]"
+koko-api           | redis: 2026/04/28 06:46:31 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-postgres      | 2026-04-28 06:46:30.902 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:30.902 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:30.902 UTC [35] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:30.902 UTC [35] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:30.902 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:30.902 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:30.902 UTC [35] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:30.903 UTC [35] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:30.903 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:30.903 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:30.903 UTC [35] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:30.903 UTC [35] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:30.903 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:30.903 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:30.903 UTC [35] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:30.905 UTC [35] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:30.905 UTC [35] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-api           | redis: 2026/04/28 06:46:31 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-postgres      | 2026-04-28 06:46:30.905 UTC [35] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:30.905 UTC [35] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:30.913 UTC [64] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:30.913 UTC [64] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:30.913 UTC [64] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:30.913 UTC [64] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:30.915 UTC [65] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:30.915 UTC [65] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:30.915 UTC [65] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-api           | redis: 2026/04/28 06:46:32 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-postgres      | 2026-04-28 06:46:30.915 UTC [65] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:30.919 UTC [64] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:30.919 UTC [64] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:30.919 UTC [64] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:30.919 UTC [64] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:30.919 UTC [64] ERROR:  column "created_at" does not exist at character 117
+koko-postgres      | 2026-04-28 06:46:30.919 UTC [64] STATEMENT:  SELECT id, learning_path_id, title, description, video_url, requires_plan, monitor_ids FROM guided_courses ORDER BY created_at DESC
+koko-postgres      | 2026-04-28 06:46:30.945 UTC [64] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:30.945 UTC [64] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:30.945 UTC [64] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:30.945 UTC [64] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:30.946 UTC [64] ERROR:  malformed array literal: "[]"
+koko-postgres      | 2026-04-28 06:46:30.946 UTC [64] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+koko-postgres      | 2026-04-28 06:46:30.946 UTC [64] CONTEXT:  unnamed portal parameter $6 = '...'
+koko-postgres      | 2026-04-28 06:46:30.946 UTC [64] STATEMENT:  
+koko-postgres      |                    INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-api           | redis: 2026/04/28 06:46:33 pool.go:617: redis: connection pool: failed to dial after 5 attempts: dial tcp [::1]:6379: connect: connection refused
+koko-postgres      | 2026-04-28 06:46:33.073 UTC [64] ERROR:  malformed array literal: "[]"
+koko-web           | 172.21.0.1 - - [28/Apr/2026:06:46:33 +0000] "POST /api/telemetry/client-errors HTTP/1.1" 202 22 "http://localhost:3000/dashboard" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36" "-"
+koko-postgres      | 2026-04-28 06:46:33.073 UTC [64] DETAIL:  "[" must introduce explicitly-specified array dimensions.
+
+koko-postgres      | 2026-04-28 06:46:33.073 UTC [64] CONTEXT:  unnamed portal parameter $6 = '...'
+
+
+koko-api           | Error adding audit log: ERROR: duplicate key value violates unique constraint "audit_logs_pkey" (SQLSTATE 23505)
+koko-postgres      | 2026-04-28 06:46:33.073 UTC [64] STATEMENT:  
+koko-api           | 2026/04/28 06:46:33 [179d7c67ac13/bgrRTYIxxG-000012] "POST http://localhost/telemetry/client-errors HTTP/1.1" from 172.21.0.1 - 202 22B in 2.119408859sourse_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipp
+ed_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+
+
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+koko-postgres      |                    ON CONFLICT (id) DO UPDATE SET
+koko-postgres      |                            name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()
+koko-postgres      | 2026-04-28 06:46:33.076 UTC [64] ERROR:  duplicate key value violates unique constraint "audit_logs_pkey"
+koko-postgres      | 2026-04-28 06:46:33.076 UTC [64] DETAIL:  Key (id)=() already exists.
+koko-postgres      | 2026-04-28 06:46:33.076 UTC [64] STATEMENT:  
+koko-postgres      |                    INSERT INTO audit_logs (id, actor_id, action, entity, entity_id, meta, created_at)
+koko-postgres      |                    VALUES ($1, $2, $3, $4, $5, $6, $7)

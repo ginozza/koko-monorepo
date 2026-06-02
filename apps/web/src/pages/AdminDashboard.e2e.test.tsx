@@ -3,6 +3,33 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AdminDashboard from "@/pages/AdminDashboard";
+import { AuthContext } from "@/contexts/AuthContext";
+import type { User } from "@/contexts/AuthContext";
+
+const adminUser: User = {
+  id: "u-admin",
+  name: "Admin Koko",
+  username: "nucleocatedratico",
+  email: "admin@koko.dev",
+  role: "admin",
+  plan: "guided",
+  avatarPreset: 0,
+};
+
+const mockAuth = (user: User | null = adminUser, loading = false) => ({
+  user,
+  loading,
+  error: null,
+  refreshUser: async () => {},
+  logout: async () => {},
+});
+
+const renderWithAuth = (ui: React.ReactElement) =>
+  render(
+    <AuthContext.Provider value={mockAuth()}>
+      <MemoryRouter>{ui}</MemoryRouter>
+    </AuthContext.Provider>,
+  );
 
 const apiResponse = (payload: unknown, ok = true, status = 200) =>
   Promise.resolve({
@@ -143,11 +170,7 @@ describe("AdminDashboard e2e", () => {
       return apiResponse({}, false, 404);
     });
 
-    render(
-      <MemoryRouter>
-        <AdminDashboard />
-      </MemoryRouter>,
-    );
+    renderWithAuth(<AdminDashboard />);
 
     await screen.findByText("Dashboard Admin");
     expect(screen.getByText("Pagos")).toBeInTheDocument();
@@ -277,11 +300,7 @@ describe("AdminDashboard e2e", () => {
       return apiResponse({}, false, 404);
     });
 
-    render(
-      <MemoryRouter>
-        <AdminDashboard />
-      </MemoryRouter>,
-    );
+    renderWithAuth(<AdminDashboard />);
 
     await screen.findByText("Versionado del catalogo LMS");
 

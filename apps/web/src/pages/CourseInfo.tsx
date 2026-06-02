@@ -8,13 +8,7 @@ import { BookOpen, CalendarClock, CheckCircle2, Clock3, Crown, GraduationCap, St
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import LandingFooter from "@/components/landing/LandingFooter";
-
-type SessionUser = {
-  id: string;
-  username: string;
-  plan: string;
-  avatarPreset?: number;
-};
+import { useAuth } from "@/contexts/AuthContext";
 
 type GuidedCourse = {
   id: string;
@@ -137,8 +131,7 @@ const formatDate = (value?: string) => (value ? new Date(value).toLocaleDateStri
 const CourseInfo = () => {
   const { courseID = "" } = useParams();
 
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { user, loading } = useAuth();
   const [course, setCourse] = useState<GuidedCourse | null>(null);
   const [learningPath, setLearningPath] = useState<LearningPath | null>(null);
   const [modules, setModules] = useState<Module[]>([]);
@@ -156,21 +149,6 @@ const CourseInfo = () => {
   const [enrollment, setEnrollment] = useState<CourseEnrollment | null>(null);
   const [loadingModules, setLoadingModules] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
-
-  useEffect(() => {
-    const loadSession = async () => {
-      try {
-        const res = await fetch("/api/auth/me", { credentials: "include" });
-        if (res.ok) setUser(await res.json());
-        else setUser(null);
-      } catch {
-        setUser(null);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadSession().catch(() => {});
-  }, []);
 
   useEffect(() => {
     if (!courseID) return;

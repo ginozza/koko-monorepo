@@ -309,7 +309,7 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 		AvatarPreset:   randomAvatarPreset(),
 		Password:       string(hashed),
 		Role:           domain.RoleUser,
-		Plan:           domain.PlanBase, // Usuarios normales siempre tienen plan base
+		Plan:           domain.PlanGuided, // Bypass suscripción: Plan Guiado por defecto
 		IsActive:       true,
 		GlobalXP:       0,
 		DomainXP:       map[string]int{},
@@ -330,7 +330,7 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 		return "", domain.User{}, false, err
 	}
 
-	return signed, sanitizeUser(user), true, nil
+	return signed, sanitizeUser(user), false, nil // Bypass suscripción: No requiere billing
 }
 
 func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, bool, error) {
@@ -351,7 +351,6 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 	}
 
 	user, ok := s.repo.GetUserByEmail(email)
-	created := false
 	if !ok {
 		resolvedUsername, resolveErr := s.resolveAvailableUsername("", email)
 		if resolveErr != nil {
@@ -373,7 +372,7 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 			Email:          email,
 			AvatarPreset:   randomAvatarPreset(),
 			Role:           domain.RoleUser,
-			Plan:           domain.PlanBase, // Usuarios nuevos OAuth siempre tienen plan base
+			Plan:           domain.PlanGuided, // Bypass suscripción: Plan Guiado por defecto
 			IsActive:       true,
 			GlobalXP:       0,
 			DomainXP:       map[string]int{},
@@ -390,7 +389,6 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 		}
 		s.repo.SaveUser(user)
 		s.audit(user.ID, "oauth_signup_google", "user", user.ID)
-		created = true
 	} else {
 		if !user.IsActive {
 			return "", domain.User{}, false, errors.New("account disabled")
@@ -413,7 +411,7 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 		return "", domain.User{}, false, err
 	}
 
-	requiresBilling := created
+	requiresBilling := false // Bypass suscripción: Nunca requiere billing
 	return signed, sanitizeUser(user), requiresBilling, nil
 }
 

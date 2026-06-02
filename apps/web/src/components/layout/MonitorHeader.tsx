@@ -1,8 +1,9 @@
 import { Link, NavLink } from "react-router-dom";
-import { BookMarked, Home, ShieldCheck, Terminal, Video } from "lucide-react";
+import { BookMarked, Home, ShieldCheck, Terminal, Video, Moon, Sun } from "lucide-react";
 
 import ProfileButton from "@/components/profile/ProfileButton";
 import { cn } from "@/lib/utils";
+import { useTheme } from "@/contexts/ThemeContext";
 
 type HeaderUser = {
   id?: string;
@@ -25,12 +26,14 @@ const adminExtraNavItems = [
 ] as const;
 
 const MonitorHeader = ({ user }: { user?: HeaderUser | null }) => {
+  const { theme, toggleTheme } = useTheme();
+
   const navItems = user?.role === "admin"
     ? [...monitorNavItems, ...adminExtraNavItems]
     : monitorNavItems;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/40 bg-background/75 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 bg-background/75 backdrop-blur-xl shadow-sm transition-shadow duration-300">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
         <Link to={user?.role === "admin" ? "/admin/dashboard" : "/monitor/dashboard"} className="group flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
@@ -74,15 +77,26 @@ const MonitorHeader = ({ user }: { user?: HeaderUser | null }) => {
           })}
         </nav>
 
-        <ProfileButton
-          role={user?.role}
-          username={user?.username}
-          avatarPreset={user?.avatarPreset}
-          equippedIcon={user?.equippedIcon}
-          equippedFrame={user?.equippedFrame}
-          variant="ghost"
-          className="border border-transparent bg-transparent text-muted-foreground hover:border-muted-foreground/40 hover:bg-muted/30 hover:text-foreground"
-        />
+        <div className="flex items-center gap-2">
+          <button
+            id="theme-toggle"
+            onClick={toggleTheme}
+            className="inline-flex items-center justify-center h-8 w-8 rounded-full text-muted-foreground hover:bg-muted/70 hover:text-foreground transition"
+            aria-label={theme === "dark" ? "Cambiar a modo claro" : "Cambiar a modo oscuro"}
+          >
+            {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+
+          <ProfileButton
+            role={user?.role}
+            username={user?.username}
+            avatarPreset={user?.avatarPreset}
+            equippedIcon={user?.equippedIcon}
+            equippedFrame={user?.equippedFrame}
+            variant="ghost"
+            className="border border-transparent bg-transparent text-muted-foreground hover:border-primary/40 hover:bg-primary/15 hover:text-primary"
+          />
+        </div>
       </div>
     </header>
   );

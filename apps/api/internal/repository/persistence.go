@@ -15,6 +15,12 @@ func NewPostgresRepositoryWithPersistence(databaseURL, redisAddr string) *Postgr
 		log.Fatalf("failed to open database: %v", err)
 	}
 
+	// Configure connection pool
+	db.SetMaxOpenConns(25)
+	db.SetMaxIdleConns(10)
+	db.SetConnMaxLifetime(5 * time.Minute)
+	db.SetConnMaxIdleTime(2 * time.Minute)
+
 	// Wait for DB and run schema
 	if err := waitAndMigrate(db); err != nil {
 		log.Fatalf("failed to migrate database: %v", err)
@@ -54,24 +60,24 @@ CREATE TABLE IF NOT EXISTS users (
 	username TEXT NOT NULL DEFAULT '',
 	university TEXT NOT NULL DEFAULT '',
 	bio TEXT NOT NULL DEFAULT '',
-	links TEXT[] NOT NULL DEFAULT '{}'::text[],
+	links JSONB NOT NULL DEFAULT '[]'::jsonb,
 	email TEXT NOT NULL,
 	avatar_preset INT NOT NULL DEFAULT 0,
 	password_hash TEXT NOT NULL DEFAULT '',
 	role TEXT NOT NULL,
 	plan TEXT DEFAULT 'base',
 	is_active BOOLEAN NOT NULL DEFAULT TRUE,
-	monitor_course_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+	monitor_course_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
 	hours_taught DOUBLE PRECISION NOT NULL DEFAULT 0,
 	global_xp INT NOT NULL DEFAULT 0,
 	domain_xp JSONB NOT NULL DEFAULT '{}'::jsonb,
 	level INT NOT NULL DEFAULT 1,
 	streak INT NOT NULL DEFAULT 0,
-	achievements TEXT[] NOT NULL DEFAULT '{}'::text[],
-	unlocked_items TEXT[] NOT NULL DEFAULT '{}'::text[],
+	achievements JSONB NOT NULL DEFAULT '[]'::jsonb,
+	unlocked_items JSONB NOT NULL DEFAULT '[]'::jsonb,
 	equipped_frame TEXT NOT NULL DEFAULT '',
 	equipped_badge TEXT NOT NULL DEFAULT '',
-	equipped_badges TEXT[] NOT NULL DEFAULT '{}'::text[],
+	equipped_badges JSONB NOT NULL DEFAULT '[]'::jsonb,
 	equipped_icon TEXT NOT NULL DEFAULT '',
 	mentoring_sessions_used INT NOT NULL DEFAULT 0,
 	execution_credits INT NOT NULL DEFAULT 10,
@@ -257,6 +263,25 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 	meta JSONB NOT NULL DEFAULT '{}'::jsonb,
 	created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+INSERT INTO shop_items (id, kind, name, description, xp_price, rarity) VALUES
+('icon-default-terminal', 'icon', 'Cursor Terminal', 'El ícono clásico de terminal. Simple, directo, funcional.', 0, 'base'),
+('icon-stack-rider', 'icon', 'Stack Rider', 'Para quienes dominan la pila de llamadas sin pestañear.', 150, 'common'),
+('icon-quantum-scan', 'icon', 'Quantum Scan', 'Escaneo profundo. Ideal para mentes analíticas.', 400, 'rare'),
+('icon-arc-crown', 'icon', 'Arc Crown', 'Corona de arco voltaico. Reservada para élite técnica.', 800, 'epic'),
+('frame-neon-grid', 'frame', 'Neon Grid', 'Marco con rejilla neón. Brilla en cualquier ranking.', 200, 'common'),
+('frame-carbon', 'frame', 'Carbon Shell', 'Fibra de carbono digital. Resistente y elegante.', 500, 'rare'),
+('frame-solar-ring', 'frame', 'Solar Ring', 'Anillo solar radiante. El marco más codiciado de la plataforma.', 1000, 'epic'),
+('badge-bootcamp', 'badge', 'Bootcamp Core', 'Completaste tu primer módulo. El viaje apenas comienza.', 100, 'common'),
+('badge-seven-day', 'badge', 'Racha 7D', 'Siete días consecutivos de práctica. Disciplina real.', 350, 'rare'),
+('badge-mentor-sigil', 'badge', 'Mentor Sigil', 'Sello de mentor. Reconocido por ayudar a otros estudiantes.', 500, 'rare'),
+('badge-compiler-ace', 'badge', 'Compiler Ace', 'As del compilador. Dominio absoluto de la cadena de compilación.', 750, 'epic')
+ON CONFLICT (id) DO UPDATE SET 
+	kind = EXCLUDED.kind,
+	name = EXCLUDED.name,
+	description = EXCLUDED.description,
+	xp_price = EXCLUDED.xp_price,
+	rarity = EXCLUDED.rarity;
 `)
 	return err
 }

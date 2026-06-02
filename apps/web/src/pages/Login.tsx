@@ -187,11 +187,11 @@ const Login = () => {
       clearBillingState();
       
       try {
-        console.log("[Login] Refreshing user context...");
         await refreshUser();
-        console.log("[Login] Refresh done. Navigating...");
       } catch (refreshErr) {
         console.error("[Login] refreshUser failed but login was OK:", refreshErr);
+        setError("No se pudo cargar tu perfil. Intenta de nuevo.");
+        return;
       }
 
       navigate(resolveDashboardPath(payload.user?.role), { replace: true });

@@ -42,5 +42,17 @@ export default defineConfig(({ mode }) => {
         },
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'monaco-editor': ['monaco-editor', '@monaco-editor/react'],
+            'recharts': ['recharts'],
+            'radix-ui': ['@radix-ui/react-dialog', '@radix-ui/react-dropdown-menu', '@radix-ui/react-popover', '@radix-ui/react-select', '@radix-ui/react-tabs', '@radix-ui/react-tooltip'],
+            'tanstack-query': ['@tanstack/react-query'],
+          },
+        },
+      },
+    },
   };
 });

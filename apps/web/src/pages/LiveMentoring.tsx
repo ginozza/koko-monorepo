@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import {
@@ -13,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuth, User } from "@/contexts/AuthContext";
 
 const API_URL = "/api";
 
@@ -34,14 +34,6 @@ type MentoringSession = {
   scheduledAt: string;
   durationMinutes: number;
   status: SessionStatus;
-};
-
-type SessionUser = {
-  id: string;
-  name: string;
-  username: string;
-  role: string;
-  plan: string;
 };
 
 const PLATFORM_OPTIONS: { value: SessionPlatform; label: string }[] = [
@@ -211,29 +203,24 @@ const SessionFormModal = ({
 };
 
 const LiveMentoring = () => {
-  const navigate = useNavigate();
-  const [user, setUser] = useState<SessionUser | null>(null);
+  const { user } = useAuth();
   const [sessions, setSessions] = useState<MentoringSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalSession, setModalSession] = useState<MentoringSession | "new" | null>(null);
 
   useEffect(() => {
-    const loadData = async () => {
+    const loadSessions = async () => {
       try {
-        const userRes = await fetch(`${API_URL}/auth/me`, { credentials: "include" });
-        if (!userRes.ok) { navigate("/login"); return; }
-        setUser(await userRes.json());
-
         const sessRes = await fetch(`${API_URL}/sessions`, { credentials: "include" });
         if (sessRes.ok) setSessions((await sessRes.json()) || []);
       } catch (e) {
-        console.error("Error fetching data", e);
+        console.error("Error fetching sessions", e);
       } finally {
         setLoading(false);
       }
     };
-    loadData();
-  }, [navigate]);
+    loadSessions();
+  }, []);
 
   const handleSaved = (saved: MentoringSession) => {
     setSessions(prev => {
@@ -373,7 +360,7 @@ const SessionCard = ({
   session, user, isPast = false, isGuided = false, onEdit, onDelete,
 }: {
   session: MentoringSession;
-  user: SessionUser | null;
+  user: User | null;
   isPast?: boolean;
   isGuided?: boolean;
   onEdit: () => void;

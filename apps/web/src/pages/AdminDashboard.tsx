@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   ClipboardList,
@@ -25,16 +25,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
-const API_URL = "/api";
+import { useAuth } from "@/contexts/AuthContext";
 
-type SessionUser = {
-  id: string;
-  name: string;
-  username: string;
-  role: string;
-  plan: string;
-  avatarPreset?: number;
-};
+const API_URL = "/api";
 
 type MetricsPayload = {
   counts: Record<string, number>;
@@ -273,11 +266,8 @@ const auditDetail = (item: AuditLog) => {
 };
 
 const AdminDashboard = () => {
-  const navigate = useNavigate();
-
-  const [loading, setLoading] = useState(true);
+  const { user, loading } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
-  const [user, setUser] = useState<SessionUser | null>(null);
   const [guidedCourses, setGuidedCourses] = useState<Array<{ id: string; title: string; requiresPlan: string }>>([]);
 
   const [metrics, setMetrics] = useState<MetricsPayload | null>(null);
@@ -520,35 +510,10 @@ const AdminDashboard = () => {
   }, [monitors]);
 
   useEffect(() => {
-    const loadSession = async () => {
-      try {
-        const response = await fetch(`${API_URL}/auth/me`, {
-          method: "GET",
-          credentials: "include",
-        });
-
-        if (!response.ok) {
-          navigate("/login", { replace: true });
-          return;
-        }
-
-        const payload = (await response.json()) as SessionUser;
-        if (payload.role !== "admin") {
-          navigate("/dashboard", { replace: true });
-          return;
-        }
-
-        setUser(payload);
-        await refreshAdminData();
-      } catch {
-        navigate("/login", { replace: true });
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void loadSession();
-  }, [navigate, refreshAdminData]);
+    if (user?.role === "admin") {
+      refreshAdminData();
+    }
+  }, [user, refreshAdminData]);
 
   useEffect(() => {
     const loadGuidedCourses = async () => {

@@ -10,7 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
-import { CosmeticKind, getCosmeticLabel, getCosmeticVisual } from "@/lib/cosmetics";
+import { CosmeticKind, getCosmeticLabel, getCosmeticVisual, SHOP_CATALOG } from "@/lib/cosmetics";
 import {
   Dialog,
   DialogContent,
@@ -51,10 +51,10 @@ type ShopState = {
 };
 
 const rarityTone: Record<ShopItem["rarity"], string> = {
-  base: "from-slate-200/20 via-slate-200/5 to-background/30",
-  common: "from-cyan-300/25 via-cyan-100/10 to-background/30",
-  rare: "from-violet-300/25 via-violet-100/10 to-background/30",
-  epic: "from-amber-300/30 via-amber-100/15 to-background/30",
+  base: "from-slate-300/30 via-slate-200/15 to-background/40 dark:from-slate-600/30 dark:via-slate-500/15",
+  common: "from-cyan-400/35 via-cyan-200/15 to-background/40 dark:from-cyan-600/30 dark:via-cyan-500/15",
+  rare: "from-violet-400/35 via-violet-200/15 to-background/40 dark:from-violet-600/30 dark:via-violet-500/15",
+  epic: "from-amber-400/40 via-amber-200/20 to-background/40 dark:from-amber-600/35 dark:via-amber-500/20",
 };
 
 const CosmeticToken = ({ kind, itemID, size = "md" }: { kind: CosmeticKind; itemID?: string; size?: "sm" | "md" | "lg" }) => {
@@ -126,13 +126,13 @@ const Shop = () => {
   }, [navigate]);
 
   const grouped = useMemo(() => {
-    const items = state?.items || [];
+    const items = SHOP_CATALOG;
     return {
       icon: items.filter((item) => item.kind === "icon"),
       frame: items.filter((item) => item.kind === "frame"),
       badge: items.filter((item) => item.kind === "badge"),
     };
-  }, [state?.items]);
+  }, []);
 
   const hasUnlocked = (itemID: string) => Boolean((state?.unlockedItems || []).includes(itemID));
 
@@ -148,7 +148,7 @@ const Shop = () => {
       return;
     }
 
-    const selectedItem = currentState.items.find((item) => item.id === itemID);
+    const selectedItem = SHOP_CATALOG.find((item) => item.id === itemID);
     if (!selectedItem) {
       openFeedbackModal("Ítem no encontrado", "No pudimos identificar el cosmético seleccionado.");
       return;

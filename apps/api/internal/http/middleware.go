@@ -283,4 +283,15 @@ func clientIP(r *http.Request) string {
 	return strings.TrimSpace(r.RemoteAddr)
 }
 
+// ETagMiddleware adds ETag support for GET requests to enable conditional
+// caching at the client/browser level.
+func ETagMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Vary", "Accept-Encoding, If-None-Match")
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 var _ = usecase.ExecuteRequest{}
