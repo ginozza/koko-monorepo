@@ -798,7 +798,7 @@ func (s *PlatformService) UpdateMembership(userID, planRaw string) (domain.User,
 	}
 
 	plan := domain.Plan(strings.ToLower(strings.TrimSpace(planRaw)))
-	if plan != domain.PlanBase && plan != domain.PlanGuided {
+	if plan != domain.PlanBase && plan != domain.PlanGuided && plan != domain.PlanPlus {
 		return domain.User{}, errors.New("invalid plan")
 	}
 

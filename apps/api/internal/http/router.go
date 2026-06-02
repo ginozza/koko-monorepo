@@ -61,7 +61,7 @@ func (h *Handler) Router() http.Handler {
 		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/replies/{id}/verify", h.VerifyReply)
 	})
 
-	r.With(h.RequireAuth).Route("/progress", func(r chi.Router) {
+	r.With(h.RequireAuth, h.RequirePlan).Route("/progress", func(r chi.Router) {
 		r.Get("/me", h.GetProgressMe)
 		r.Get("/rankings", h.GetRankings)
 		r.Get("/activity/me", h.ListMyActivity)
@@ -70,13 +70,13 @@ func (h *Handler) Router() http.Handler {
 		r.Put("/courses/{courseID}", h.SaveMyCourseProgress)
 	})
 
-	r.With(h.RequireAuth).Route("/courses", func(r chi.Router) {
+	r.With(h.RequireAuth, h.RequirePlan).Route("/courses", func(r chi.Router) {
 		r.Get("/{courseID}/enrollment", h.GetMyCourseEnrollment)
 		r.Post("/{courseID}/enroll", h.EnrollInCourse)
 		r.Post("/{courseID}/reviews", h.UpsertCourseReview)
 	})
 
-	r.With(h.RequireAuth).Route("/shop", func(r chi.Router) {
+	r.With(h.RequireAuth, h.RequirePlan).Route("/shop", func(r chi.Router) {
 		r.Get("/items", h.ListShopItems)
 		r.Get("/me", h.GetShopMe)
 		r.Post("/unlock", h.UnlockShopItem)
@@ -87,7 +87,7 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Get("/profiles/{username}", h.GetPublicProfile)
 	r.With(h.RequireAuth).Get("/profiles/id/{id}", h.GetPublicProfileByID)
 
-	r.With(h.RequireAuth).Post("/content/{id}/submit", h.SubmitContent)
+	r.With(h.RequireAuth, h.RequirePlan).Post("/content/{id}/submit", h.SubmitContent)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/content/catalog", h.GetContentCatalog)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Put("/instructor/content/catalog", h.ReplaceContentCatalog)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Put("/instructor/courses/{courseID}/metadata", h.UpsertCourseMetadata)
@@ -99,7 +99,7 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Get("/sessions", h.ListSessions)
 	r.With(h.RequireAuth).Get("/sessions/my-bookings", h.ListMyBookings)
 	r.With(h.RequireAuth).Get("/sessions/{id}", h.GetSession)
-	r.With(h.RequireAuth).Post("/sessions/{id}/book", h.ScheduleMentoring)
+	r.With(h.RequireAuth, h.RequirePlan).Post("/sessions/{id}/book", h.ScheduleMentoring)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/sessions", h.CreateSession)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Patch("/sessions/{id}", h.UpdateSession)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Delete("/sessions/{id}", h.DeleteSession)

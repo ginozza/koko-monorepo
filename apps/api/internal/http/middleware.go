@@ -175,6 +175,46 @@ func (h *Handler) RequireRoles(roles ...domain.Role) func(http.Handler) http.Han
 	}
 }
 
+// RequirePlan blocks requests from users without an active subscription plan.
+// Admins and instructors are exempt so they can always manage the platform.
+func (h *Handler) RequirePlan(next http.Handler) http.Handler {
+	validPlans := map[domain.Plan]bool{
+		domain.PlanBase:   true,
+		domain.PlanGuided: true,
+		domain.PlanPlus:   true,
+	}
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, ok := currentUser(r)
+		if !ok {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+
+		// Admins and instructors always pass — they need platform access to manage content.
+		if user.Role == domain.RoleAdmin || user.Role == domain.RoleInstructor {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		if !validPlans[user.Plan] {
+			_ = h.service.RecordAccessAttempt(user.ID, usecase.AccessAttemptAuditRequest{
+				Target:  r.Method + " " + r.URL.Path,
+				Outcome: "denied",
+				Source:  "api_plan_guard",
+				Reason:  "no_active_plan",
+			})
+			writeJSON(w, http.StatusForbidden, map[string]string{
+				"error":    "se requiere una suscripción activa",
+				"redirect": "/billing",
+			})
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}
+
 func currentUser(r *http.Request) (domain.User, bool) {
 	user, ok := r.Context().Value(userContextKey).(domain.User)
 	return user, ok
