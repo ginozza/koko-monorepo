@@ -87,7 +87,8 @@ describe("Dashboard e2e role flows", () => {
     );
 
     await screen.findByText("Top rankings");
-    expect(screen.getByText("Ranking actual: #1")).toBeInTheDocument();
+    expect(screen.getByText("Ranking actual:")).toBeInTheDocument();
+    expect(screen.getByText("#1")).toBeInTheDocument();
     expect(screen.getByText(/Actualizaste avance en/)).toBeInTheDocument();
   });
 
