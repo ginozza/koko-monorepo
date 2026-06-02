@@ -244,7 +244,7 @@ const LiveMentoring = () => {
   const past = sessions.filter(s => s.status === "ended");
 
   return (
-    <div className="flex-1 bg-parchment">
+    <div className="flex-1 bg-background">
       {modalSession !== null && (
         <SessionFormModal
           session={modalSession === "new" ? null : modalSession}
@@ -270,7 +270,7 @@ const LiveMentoring = () => {
         <div className="mb-10 flex items-center justify-between">
           <div>
             <h1 className="text-4xl font-serif font-bold text-foreground mb-3 tracking-tight">Mentorías Universitarias</h1>
-            <p className="text-warm-gray text-lg max-w-2xl leading-relaxed">
+            <p className="text-muted-foreground text-lg max-w-2xl leading-relaxed">
               Resuelve dudas de laboratorio y prepara tus parciales en sesiones guiadas por monitores.
             </p>
           </div>
@@ -288,10 +288,10 @@ const LiveMentoring = () => {
             Sesiones Próximas y En Vivo
           </h2>
           {upcoming.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-cream-border p-10 text-center bg-ivory/50">
-              <CalendarDays className="mx-auto h-12 w-12 text-warm-gray opacity-50 mb-4" />
+            <div className="rounded-xl border border-dashed border-border p-10 text-center bg-card/50">
+              <CalendarDays className="mx-auto h-12 w-12 text-muted-foreground opacity-50 mb-4" />
               <p className="text-foreground font-medium mb-1">No hay sesiones programadas por ahora.</p>
-              <p className="text-sm text-warm-gray">Los monitores publicarán nuevos horarios pronto.</p>
+              <p className="text-sm text-muted-foreground">Los monitores publicarán nuevos horarios pronto.</p>
             </div>
           ) : (
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -304,9 +304,9 @@ const LiveMentoring = () => {
         </section>
 
         <section>
-          <h2 className="text-2xl font-serif font-semibold text-foreground mb-6 text-warm-gray">Grabaciones Anteriores</h2>
+          <h2 className="text-2xl font-serif font-semibold text-foreground mb-6 text-muted-foreground">Grabaciones Anteriores</h2>
           {past.length === 0 ? (
-            <p className="text-warm-gray">Aún no hay grabaciones disponibles.</p>
+            <p className="text-muted-foreground">Aún no hay grabaciones disponibles.</p>
           ) : (
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {past.map(s => (
@@ -322,7 +322,7 @@ const LiveMentoring = () => {
 };
 
 const LiveMentoringSkeleton = () => (
-  <div className="flex-1 bg-parchment">
+  <div className="flex-1 bg-background">
     <main className="flex-1 container mx-auto p-4 md:p-8 mt-16 max-w-6xl">
       <div className="mb-10 flex items-center justify-between gap-6">
         <div className="space-y-3 max-w-2xl flex-1">
@@ -333,7 +333,7 @@ const LiveMentoringSkeleton = () => (
       </div>
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="rounded-xl border border-cream-border bg-ivory p-5 space-y-3">
+          <div key={i} className="rounded-xl border border-border bg-card p-5 space-y-3">
             <Skeleton className="h-6 w-24 rounded-full" />
             <Skeleton className="h-7 w-5/6 rounded-md" />
             <Skeleton className="h-16 w-full rounded-md" />
@@ -371,18 +371,18 @@ const SessionCard = ({
   const linkedCourses = (session.courseIds && session.courseIds.length > 0 ? session.courseIds : (session.courseId ? [session.courseId] : []));
 
   return (
-    <Card className="flex flex-col border border-cream-border bg-ivory shadow-sm ring-shadow transition-transform hover:-translate-y-1 duration-200">
+    <Card className="flex flex-col border border-border bg-card shadow-sm ring-shadow transition-transform hover:-translate-y-1 duration-200">
       <CardHeader className="pb-4">
         <div className="flex justify-between items-start mb-2">
           <Badge variant="outline" className={`font-mono font-medium text-xs ${
             session.status === "live" ? "border-success/50 bg-success/10 text-success" :
             session.status === "upcoming" ? "border-primary/30 bg-primary/5 text-primary" :
-            "border-warm-gray/30 text-warm-gray bg-transparent"
+            "border-muted-foreground/30 text-muted-foreground bg-transparent"
           }`}>
             {session.status === "live" ? "EN VIVO" : session.status === "upcoming" ? "PROGRAMADA" : "FINALIZADA"}
           </Badge>
           {linkedCourses.length > 0 && (
-            <Badge variant="secondary" className="bg-[#f0eee4] text-foreground border-transparent text-xs">
+            <Badge variant="secondary" className="bg-secondary text-secondary-foreground border-transparent text-xs">
               {linkedCourses.length === 1
                 ? linkedCourses[0].replace("lp-", "").toUpperCase()
                 : `${linkedCourses.length} cursos`}
@@ -393,7 +393,7 @@ const SessionCard = ({
       </CardHeader>
 
       <CardContent className="flex-1 pb-4">
-        <p className="text-sm text-warm-gray line-clamp-3 mb-5 min-h-[60px]">{session.description}</p>
+        <p className="text-sm text-muted-foreground line-clamp-3 mb-5 min-h-[60px]">{session.description}</p>
         <div className="space-y-2.5 text-sm text-foreground/80">
           <div className="flex items-center gap-2"><Monitor className="h-4 w-4 text-accent shrink-0" /><span className="font-medium">{session.monitorName}</span></div>
           <div className="flex items-center gap-2"><CalendarDays className="h-4 w-4 text-accent shrink-0" /><span>{format(scheduledDate, "EEEE, d 'de' MMMM", { locale: es })}</span></div>
@@ -402,7 +402,7 @@ const SessionCard = ({
         </div>
       </CardContent>
 
-      <CardFooter className="pt-4 border-t border-cream-border/50 flex flex-col gap-2">
+      <CardFooter className="pt-4 border-t border-border/50 flex flex-col gap-2">
         {isPast ? (
           session.recordingUrl ? (
             <Button asChild variant="outline" className="w-full">
@@ -411,7 +411,7 @@ const SessionCard = ({
               </a>
             </Button>
           ) : (
-            <Button disabled variant="outline" className="w-full text-warm-gray border-cream-border">
+            <Button disabled variant="outline" className="w-full text-muted-foreground border-border">
               Grabación no disponible
             </Button>
           )
@@ -431,7 +431,7 @@ const SessionCard = ({
 
         {isOwner && (
           <div className="flex gap-2 w-full">
-            <Button variant="ghost" size="sm" className="flex-1 text-warm-gray hover:text-foreground" onClick={onEdit}>
+            <Button variant="ghost" size="sm" className="flex-1 text-muted-foreground hover:text-foreground" onClick={onEdit}>
               <Edit className="h-4 w-4 mr-2" />Editar
             </Button>
             <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 px-3" onClick={onDelete}>
