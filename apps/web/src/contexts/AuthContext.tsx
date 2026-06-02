@@ -6,7 +6,7 @@ export type User = {
   username: string;
   email: string;
   role: "admin" | "instructor" | "user";
-  plan: "base" | "guided";
+  plan: "base" | "guided" | "plus";
   avatarPreset?: number;
   equippedIcon?: string;
   equippedFrame?: string;

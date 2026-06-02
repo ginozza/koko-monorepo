@@ -31,7 +31,7 @@ export const setSelectedBillingPlan = (plan: string) => {
   writeStorage(BILLING_PLAN_KEY, plan);
 };
 
-export const getSelectedBillingPlan = () => readStorage(BILLING_PLAN_KEY) || "guided";
+export const getSelectedBillingPlan = () => readStorage(BILLING_PLAN_KEY);
 
 export const clearBillingState = () => {
   writeStorage(BILLING_REQUIRED_KEY, null);

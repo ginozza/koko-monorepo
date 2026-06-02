@@ -22,7 +22,7 @@ describe("billing local state", () => {
   });
 
   it("stores and reads selected plan", () => {
-    expect(getSelectedBillingPlan()).toBe("guided");
+    expect(getSelectedBillingPlan()).toBe(null);
 
     setSelectedBillingPlan("base");
     expect(getSelectedBillingPlan()).toBe("base");
@@ -35,6 +35,6 @@ describe("billing local state", () => {
     clearBillingState();
 
     expect(isBillingRequired()).toBe(false);
-    expect(getSelectedBillingPlan()).toBe("guided");
+    expect(getSelectedBillingPlan()).toBe(null);
   });
 });

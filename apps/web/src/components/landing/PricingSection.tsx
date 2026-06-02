@@ -61,7 +61,9 @@ const PricingSection = () => {
   const navigate = useNavigate();
 
   const startSubscription = (planName: string) => {
-    const plan = planName.toLowerCase().includes("guiado") ? "guided" : "base";
+    let plan = "base";
+    if (planName.toLowerCase().includes("guiado")) plan = "guided";
+    if (planName.toLowerCase().includes("plus")) plan = "plus";
     setSelectedBillingPlan(plan);
     setBillingRequired(true);
     navigate(`/billing?plan=${plan}`);
