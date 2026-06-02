@@ -177,7 +177,7 @@ const Courses = () => {
   };
 
   if (authLoading || loading) {
-    return <CoursesSkeleton />;
+    return <CoursesSkeleton user={user} />;
   }
 
   return (
@@ -253,15 +253,15 @@ const Courses = () => {
           </Accordion>
         </section>
       </main>
-      <LandingFooter />
+      {!user && <LandingFooter />}
     </div>
   );
 };
 
-const CoursesSkeleton = () => {
+const CoursesSkeleton = ({ user }: { user: SessionUser | null }) => {
   return (
     <div className="bn-page">
-      <PlatformHeader user={null} />
+      <PlatformHeader user={user} />
       <main className="bn-container py-8 md:py-10">
         <div className="mb-6 rounded-3xl border border-border/40 bg-gradient-to-br from-background via-background to-primary/5 p-5 md:p-6">
           <Skeleton className="h-4 w-36 rounded-md" />
@@ -292,7 +292,7 @@ const CoursesSkeleton = () => {
           ))}
         </div>
       </main>
-      <LandingFooter />
+      {!user && <LandingFooter />}
     </div>
   );
 };

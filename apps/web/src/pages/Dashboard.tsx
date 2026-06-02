@@ -607,17 +607,17 @@ const Dashboard = () => {
             <aside className="rounded-2xl border border-border/35 bg-background/40 p-5">
               <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">Momentum</p>
               <div className="mt-4 space-y-3">
-                <p className="inline-flex items-center gap-2 text-sm text-foreground">
+                <p className="flex items-center gap-2 text-sm text-foreground">
                   <Trophy className="h-4 w-4 text-primary" />
                   <span className="font-semibold text-primary">Ranking actual:</span>
                   <span className="font-normal">{myRank ? `#${myRank}` : "Sin posición"}</span>
                 </p>
-                <p className="inline-flex items-center gap-2 text-sm text-foreground">
+                <p className="flex items-center gap-2 text-sm text-foreground">
                   <Users className="h-4 w-4 text-primary" />
                   <span className="font-semibold text-primary">Publicaciones visibles:</span>
                   <span className="font-normal">{communityPostCount}</span>
                 </p>
-                <p className="inline-flex items-center gap-2 text-sm text-foreground">
+                <p className="flex items-center gap-2 text-sm text-foreground">
                   <ShoppingBag className="h-4 w-4 text-primary" />
                   <span className="font-semibold text-primary">XP en tienda:</span>
                   <span className="font-normal">{shopState?.xp || 0}</span>
