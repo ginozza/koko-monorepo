@@ -278,7 +278,6 @@ const Shop = () => {
                             <span className="inline-flex items-center gap-1 rounded-full bg-background/65 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                               <visual.icon className={`h-4 w-4 ${visual.iconClass}`} /> {item.rarity}
                             </span>
-                            <p className="text-xs text-muted-foreground">{item.kind}</p>
                           </div>
 
                           <div className="mb-3 flex justify-center">
