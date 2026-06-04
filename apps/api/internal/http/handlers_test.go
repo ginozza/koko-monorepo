@@ -57,7 +57,7 @@ func newTestFixture() *testFixture {
 	store.AddPost(domain.CommunityPost{ID: "post-1", Title: "Post 1", Body: "Cuerpo 1"})
 	store.AddPostReply(domain.CommunityReply{ID: "reply-1", PostID: "post-1", Body: "Respuesta de prueba", AuthorID: "u-juan"})
 
-	service := usecase.NewPlatformService(store, "test-secret", "http://executor.invalid", "", mail.NewMailer("", "", "", "", ""), usecase.PaymentConfig{})
+	service := usecase.NewPlatformService(store, "test-secret", "http://executor.invalid", "", "", mail.NewMailer("", "", "", "", ""), usecase.PaymentConfig{})
 	handler := NewHandler(service, "http://localhost:3000")
 
 	return &testFixture{

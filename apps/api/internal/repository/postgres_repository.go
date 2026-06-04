@@ -19,9 +19,10 @@ type PostgresRepository struct {
 	redis *redis.Client
 }
 
-func NewPostgresRepository(db *sql.DB, redisAddr string) *PostgresRepository {
+func NewPostgresRepository(db *sql.DB, redisAddr, redisPassword string) *PostgresRepository {
 	rdb := redis.NewClient(&redis.Options{
 		Addr:         redisAddr,
+		Password:     redisPassword,
 		PoolSize:     10,
 		MinIdleConns: 5,
 		DialTimeout:  5 * time.Second,
@@ -150,7 +151,7 @@ func (r *PostgresRepository) SetUserPassword(userID, hashedPassword string) bool
 }
 
 func (r *PostgresRepository) ListUsers() []domain.User {
-	rows, err := r.db.Query(`SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id`)
+	rows, err := r.db.Query(`SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id`)
 	if err != nil {
 		return nil
 	}
@@ -162,7 +163,7 @@ func (r *PostgresRepository) ListUsers() []domain.User {
 		var domainXP, skillsXP, links, monitorCourseIDs, achievements, unlockedItems, equippedBadges []byte
 		var planExpiresAt sql.NullTime
 		var trialSandboxCompleted sql.NullBool
-		rows.Scan(&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted)
+		rows.Scan(&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted)
 		if planExpiresAt.Valid {
 			u.PlanExpiresAt = &planExpiresAt.Time
 		}
@@ -354,7 +355,7 @@ func (r *PostgresRepository) RegisterExecutionAttempt(userID string, now time.Ti
 
 	result, err := r.redis.Eval(ctx, execLimitScript, []string{key}, nowUnix, maxEvents, cutoff, int(window.Seconds())).Result()
 	if err != nil {
-		return true, 0, maxEvents // Fail open
+		return false, window, 0 // Fail closed — deny execution when Redis is unavailable
 	}
 	arr, ok := result.([]interface{})
 	if !ok || len(arr) < 2 {
@@ -676,7 +677,8 @@ func (r *PostgresRepository) ListSessions(courseID, status string) []domain.Ment
 
 	if courseID != "" {
 		query += ` WHERE (course_id = $1 OR course_ids @> $2)`
-		args = append(args, courseID, "[\""+courseID+"\"]")
+		jsonCourseID, _ := json.Marshal([]string{courseID})
+		args = append(args, courseID, string(jsonCourseID))
 		whereCount++
 	}
 

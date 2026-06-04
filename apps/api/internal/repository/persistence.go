@@ -12,13 +12,13 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 )
 
-func NewPostgresRepositoryWithPersistence(databaseURL, redisAddr, migrationsPath string) *PostgresRepository {
+func NewPostgresRepositoryWithPersistence(databaseURL, redisAddr, redisPassword, migrationsPath string) *PostgresRepository {
 	db, err := sql.Open("pgx", databaseURL)
 	if err != nil {
 		log.Fatalf("failed to open database: %v", err)
 	}
 
-	db.SetMaxOpenConns(25)
+	db.SetMaxOpenConns(50)
 	db.SetMaxIdleConns(10)
 	db.SetConnMaxLifetime(30 * time.Minute)
 	db.SetConnMaxIdleTime(2 * time.Minute)
@@ -27,7 +27,7 @@ func NewPostgresRepositoryWithPersistence(databaseURL, redisAddr, migrationsPath
 		log.Fatalf("failed to migrate database: %v", err)
 	}
 
-	return NewPostgresRepository(db, redisAddr)
+	return NewPostgresRepository(db, redisAddr, redisPassword)
 }
 
 func waitAndMigrate(db *sql.DB, databaseURL, migrationsPath string) error {

@@ -165,6 +165,44 @@ func (h *Handler) RequireRoles(roles ...domain.Role) func(http.Handler) http.Han
 	}
 }
 
+// CommunityRateLimit limits GET requests to community endpoints (60 req/min per IP).
+func (h *Handler) CommunityRateLimit(next http.Handler) http.Handler {
+	return h.rateLimitMiddleware("community_read", 60, 1*time.Minute)(next)
+}
+
+// PostRateLimit limits post creation (3 req/min per user).
+func (h *Handler) PostRateLimit(next http.Handler) http.Handler {
+	return h.rateLimitMiddleware("post", 3, 1*time.Minute)(next)
+}
+
+// ReplyRateLimit limits reply creation (5 req/min per user).
+func (h *Handler) ReplyRateLimit(next http.Handler) http.Handler {
+	return h.rateLimitMiddleware("reply", 5, 1*time.Minute)(next)
+}
+
+func (h *Handler) rateLimitMiddleware(prefix string, limit int, window time.Duration) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			identifier := clientIP(r)
+			if user, ok := currentUser(r); ok {
+				identifier = user.ID
+			}
+			key := prefix + ":" + identifier
+			allowed, retryAfter, err := h.service.CheckAuthRateLimit(key, limit, window)
+			if err != nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if !allowed {
+				w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
+				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiadas peticiones"})
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // RequirePlan blocks requests from users without an active subscription plan.
 // Admins and instructors are exempt so they can always manage the platform.
 func (h *Handler) RequirePlan(next http.Handler) http.Handler {

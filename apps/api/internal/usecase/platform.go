@@ -89,6 +89,7 @@ type PlatformService struct {
 	repo           repository.Repository
 	jwtSecret      []byte
 	executorURL    string
+	executorToken  string
 	googleClientID string
 	httpClient     *http.Client
 	mailer         mail.Mailer
@@ -239,7 +240,6 @@ type MonitorPerformance struct {
 	MonitorID                 string   `json:"monitorId"`
 	Name                      string   `json:"name"`
 	Username                  string   `json:"username"`
-	Email                     string   `json:"email"`
 	Plan                      string   `json:"plan"`
 	HoursTaught               float64  `json:"hoursTaught"`
 	CourseIDs                 []string `json:"courseIds"`
@@ -279,11 +279,12 @@ type googleTokenInfo struct {
 	Exp           string `json:"exp"`
 }
 
-func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, googleClientID string, mailer mail.Mailer, pc PaymentConfig) *PlatformService {
+func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, executorToken, googleClientID string, mailer mail.Mailer, pc PaymentConfig) *PlatformService {
 	return &PlatformService{
 		repo:           repo,
 		jwtSecret:      []byte(jwtSecret),
 		executorURL:    strings.TrimRight(executorURL, "/"),
+		executorToken:  executorToken,
 		googleClientID: strings.TrimSpace(googleClientID),
 		httpClient:     &http.Client{Timeout: 20 * time.Second},
 		mailer:         mailer,
@@ -292,7 +293,7 @@ func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, goog
 }
 
 func HashPassword(password string) (string, error) {
-	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), 12)
 	return string(hashed), err
 }
 
@@ -330,7 +331,7 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 		return "", domain.User{}, false, err
 	}
 
-	hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), 12)
 	if err != nil {
 		return "", domain.User{}, false, err
 	}
@@ -2339,7 +2340,7 @@ func (s *PlatformService) UpdateMonitorAccount(actorID, monitorID string, req Ad
 		if password == "" {
 			return domain.User{}, errors.New("password cannot be empty")
 		}
-		hashed, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+		hashed, err := bcrypt.GenerateFromPassword([]byte(password), 12)
 		if err != nil {
 			return domain.User{}, err
 		}
@@ -2556,7 +2557,6 @@ func (s *PlatformService) ListMonitorPerformance() []MonitorPerformance {
 			MonitorID:                 monitor.ID,
 			Name:                      monitor.Name,
 			Username:                  monitor.Username,
-			Email:                     monitor.Email,
 			Plan:                      string(monitor.Plan),
 			HoursTaught:               hoursTaught,
 			CourseIDs:                 courseIDs,
@@ -3018,7 +3018,7 @@ func (s *PlatformService) CreatePayment(actorID string, req domain.CreatePayment
 	providerConfig := make(map[string]any)
 	if s.paymentConfig.Provider != "" {
 		providerConfig["provider"] = s.paymentConfig.Provider
-		providerConfig["publicKey"] = s.paymentConfig.ProviderKey
+		providerConfig["publicKey"] = s.paymentConfig.ProviderKey // Public key only — safe for frontend exposure
 		providerConfig["currency"] = "COP"
 		providerConfig["amountInCents"] = amount * 100
 	}
@@ -3044,20 +3044,20 @@ func (s *PlatformService) ProcessPaymentWebhook(req domain.PaymentWebhookRequest
 		return errors.New("reference is required")
 	}
 
-	// 1. Verify signature if secret is configured
-	if s.paymentConfig.WebhookSecret != "" {
-		sig := strings.TrimSpace(req.Signature)
-		if sig == "" {
-			return errors.New("webhook signature is required")
-		}
-		// Recreate the payload the provider signed: reference + status + amount
-		payloadStr := ref + req.Status + fmt.Sprintf("%d", req.Amount)
-		mac := hmac.New(sha256.New, []byte(s.paymentConfig.WebhookSecret))
-		mac.Write([]byte(payloadStr))
-		expectedSig := hex.EncodeToString(mac.Sum(nil))
-		if !hmac.Equal([]byte(expectedSig), []byte(sig)) {
-			return errors.New("invalid webhook signature")
-		}
+	// 1. Verify webhook signature (mandatory)
+	if s.paymentConfig.WebhookSecret == "" {
+		return errors.New("webhook secret not configured")
+	}
+	sig := strings.TrimSpace(req.Signature)
+	if sig == "" {
+		return errors.New("webhook signature is required")
+	}
+	payloadStr := ref + req.Status + fmt.Sprintf("%d", req.Amount)
+	mac := hmac.New(sha256.New, []byte(s.paymentConfig.WebhookSecret))
+	mac.Write([]byte(payloadStr))
+	expectedSig := hex.EncodeToString(mac.Sum(nil))
+	if !hmac.Equal([]byte(expectedSig), []byte(sig)) {
+		return errors.New("invalid webhook signature")
 	}
 
 	// 2. Map provider status to our status
@@ -3451,6 +3451,9 @@ func (s *PlatformService) execute(language string, runtimeProfile domain.Runtime
 		return "", err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if s.executorToken != "" {
+		req.Header.Set("Authorization", "Bearer "+s.executorToken)
+	}
 
 	resp, err := s.httpClient.Do(req)
 	if err != nil {

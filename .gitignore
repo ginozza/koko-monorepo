@@ -12,6 +12,8 @@ coverage.out
 # Env
 .env
 .env.local
+apps/web/.env
+apps/api/.env
 
 # Editor / OS
 .vscode/

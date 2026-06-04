@@ -181,10 +181,10 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	token, user, requiresBilling, err := h.service.Register(username, email, password)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "already") {
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "email already registered"})
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "ya existe una cuenta con este correo"})
 			return
 		}
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "register failed"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no se pudo completar el registro"})
 		return
 	}
 
@@ -229,7 +229,7 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 		"message": "Si el correo existe, te enviaremos instrucciones para restablecer la contraseÃ±a.",
 	}
 
-	if os.Getenv("DEBUG_AUTH") == "true" && resetToken != "" {
+	if appEnv != "production" && os.Getenv("DEBUG_AUTH") == "true" && resetToken != "" {
 		response["resetToken"] = resetToken
 		response["resetUrl"] = "/reset-password?token=" + resetToken
 	}
@@ -397,10 +397,10 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		errText := strings.ToLower(err.Error())
 		if strings.Contains(errText, "already") {
 			if strings.Contains(errText, "email") {
-				writeJSON(w, http.StatusConflict, map[string]string{"error": "email already in use"})
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "el email ya esta en uso"})
 				return
 			}
-			writeJSON(w, http.StatusConflict, map[string]string{"error": "username already in use"})
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "el nombre de usuario ya esta en uso"})
 			return
 		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -1771,6 +1771,11 @@ func (h *Handler) ListExpiringSubscriptions(w http.ResponseWriter, _ *http.Reque
 	writeJSON(w, http.StatusOK, users)
 }
 
+// BunnyStatus checks if Bunny CDN credentials are configured server-side.
+func (h *Handler) BunnyStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]bool{"connected": os.Getenv("BUNNY_STORAGE_ACCESS_KEY") != "" && os.Getenv("BUNNY_STORAGE_ZONE") != ""})
+}
+
 func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -1807,7 +1812,7 @@ func setAuthCookie(w http.ResponseWriter, token string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     authCookieName,
 		Value:    token,
-		Path:     "/api",
+		Path:     "/",
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
@@ -1819,7 +1824,7 @@ func setAuthCookie(w http.ResponseWriter, token string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     "__Host-csrf_token",
 		Value:    csrfToken,
-		Path:     "/api",
+		Path:     "/",
 		HttpOnly: false,
 		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
@@ -1831,7 +1836,7 @@ func clearAuthCookie(w http.ResponseWriter, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     authCookieName,
 		Value:    "",
-		Path:     "/api",
+		Path:     "/",
 		HttpOnly: true,
 		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
@@ -1841,7 +1846,7 @@ func clearAuthCookie(w http.ResponseWriter, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     "__Host-csrf_token",
 		Value:    "",
-		Path:     "/api",
+		Path:     "/",
 		HttpOnly: false,
 		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,

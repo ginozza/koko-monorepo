@@ -24,6 +24,8 @@ func main() {
 	executorURL := envOrDefault("EXECUTOR_URL", "http://localhost:8081")
 	databaseURL := envOrDefault("DATABASE_URL", "postgres://koko:koko@localhost:5432/koko?sslmode=disable")
 	redisAddr := envOrDefault("REDIS_ADDR", "localhost:6379")
+	redisPassword := os.Getenv("REDIS_PASSWORD")
+	executorToken := envOrDefault("EXECUTOR_TOKEN", "")
 	googleClientID := envOrDefault("GOOGLE_CLIENT_ID", "")
 	allowedOrigin := envOrDefault("ALLOWED_ORIGIN", "http://localhost:3000")
 	migrationsPath := envOrDefault("MIGRATIONS_PATH", "/migrations")
@@ -39,7 +41,7 @@ func main() {
 	paymentProviderSecret := envOrDefault("PAYMENT_PROVIDER_SECRET", "")
 	paymentWebhookSecret := envOrDefault("PAYMENT_WEBHOOK_SECRET", "")
 
-	repo := repository.NewPostgresRepositoryWithPersistence(databaseURL, redisAddr, migrationsPath)
+	repo := repository.NewPostgresRepositoryWithPersistence(databaseURL, redisAddr, redisPassword, migrationsPath)
 	mailer := mail.NewMailer(smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom)
 	paymentConfig := usecase.PaymentConfig{
 		Provider:       paymentProvider,
@@ -47,13 +49,21 @@ func main() {
 		ProviderSecret: paymentProviderSecret,
 		WebhookSecret:  paymentWebhookSecret,
 	}
-	service := usecase.NewPlatformService(repo, jwtSecret, executorURL, googleClientID, mailer, paymentConfig)
+	service := usecase.NewPlatformService(repo, jwtSecret, executorURL, executorToken, googleClientID, mailer, paymentConfig)
 
 	handler := httpdelivery.NewHandler(service, allowedOrigin)
 
+	// Production safety warnings
+	if paymentWebhookSecret == "" && os.Getenv("APP_ENV") == "production" {
+		log.Printf("WARNING: PAYMENT_WEBHOOK_SECRET is empty — webhooks will be accepted without signature verification")
+	}
+
 	server := &http.Server{
-		Addr:    ":" + port,
-		Handler: handler.Router(),
+		Addr:         ":" + port,
+		Handler:      handler.Router(),
+		ReadTimeout:  10 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  60 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

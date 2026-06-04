@@ -400,9 +400,9 @@ const ContentManagement = () => {
   const [courseError, setCourseError] = useState("");
   const [courseSuccess, setCourseSuccess] = useState("");
 
-  const bunnyLibraryID = import.meta.env.VITE_BUNNY_LIBRARY_ID?.trim() || "";
-  const bunnyApiKey = import.meta.env.VITE_BUNNY_API_KEY?.trim() || "";
-  const bunnyStorageZone = import.meta.env.VITE_BUNNY_STORAGE_ZONE?.trim() || "";
+  // Bunny CDN connectivity is checked server-side. API keys are never exposed to the frontend.
+  // Video uploads flow through POST /api/instructor/upload to keep credentials secure.
+  const [bunnyConnected, setBunnyConnected] = useState(false);
 
   useEffect(() => {
     const checkAccess = async () => {
@@ -736,7 +736,8 @@ const ContentManagement = () => {
     }));
   };
 
-  const bunnyConnected = Boolean(bunnyApiKey && bunnyLibraryID && bunnyStorageZone);
+  // Check Bunny connectivity via backend (never exposes API keys to client)
+  useEffect(() => { fetch(`${API_URL}/instructor/bunny/status`, { credentials: "include" }).then(r => r.ok && r.json().then((d: any) => setBunnyConnected(d.connected || false))).catch(() => {}) }, []);
   const readingPreviewBlocks = editingActivity?.type === "reading"
     ? parseMarkdownPreviewBlocks(editingActivity.readingContent)
     : [];
@@ -772,7 +773,7 @@ const ContentManagement = () => {
 
         {editingCourse?.tier === "pro" && !bunnyConnected ? (
           <div className="mb-5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
-            Para subir videos guiados a Bunny falta configurar: VITE_BUNNY_LIBRARY_ID, VITE_BUNNY_API_KEY y VITE_BUNNY_STORAGE_ZONE.
+            Para subir videos guiados a Bunny falta configurar las credenciales en el servidor (BUNNY_STORAGE_ACCESS_KEY, BUNNY_STORAGE_ZONE).
           </div>
         ) : null}
 

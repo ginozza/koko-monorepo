@@ -30,11 +30,9 @@ func (s *SMTPSender) Send(to, subject, htmlBody string) error {
 
 	msg := buildMessage(s.From, to, subject, htmlBody)
 
-	// Try STARTTLS first; fall back to plain SMTP for local dev.
+	// Require STARTTLS for all SMTP connections. No plaintext fallback.
 	if err := sendTLS(addr, auth, s.From, to, msg); err != nil {
-		if err2 := smtp.SendMail(addr, auth, s.From, []string{to}, []byte(msg)); err2 != nil {
-			return fmt.Errorf("smtp send failed (tls: %w, fallback: %w)", err, err2)
-		}
+		return fmt.Errorf("smtp send failed: %w", err)
 	}
 	return nil
 }

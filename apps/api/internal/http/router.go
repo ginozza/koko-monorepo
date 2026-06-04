@@ -52,11 +52,11 @@ func (h *Handler) Router() http.Handler {
 	r.Get("/public/courses/{courseID}/monitors", h.ListCourseMonitorsPublic)
 
 	r.Route("/community", func(r chi.Router) {
-		r.Get("/posts", h.ListPosts)
-		r.With(h.RequireAuth).Post("/posts", h.CreatePost)
-		r.Get("/posts/{id}", h.GetPost)
-		r.Get("/posts/{id}/replies", h.ListPostReplies)
-		r.With(h.RequireAuth).Post("/posts/{id}/replies", h.CreatePostReply)
+		r.With(h.CommunityRateLimit).Get("/posts", h.ListPosts)
+		r.With(h.RequireAuth, h.PostRateLimit).Post("/posts", h.CreatePost)
+		r.With(h.CommunityRateLimit).Get("/posts/{id}", h.GetPost)
+		r.With(h.CommunityRateLimit).Get("/posts/{id}/replies", h.ListPostReplies)
+		r.With(h.RequireAuth, h.ReplyRateLimit).Post("/posts/{id}/replies", h.CreatePostReply)
 		r.With(h.RequireAuth).Post("/posts/{id}/report", h.ReportPost)
 		r.With(h.RequireAuth).Post("/replies/{id}/report", h.ReportReply)
 		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/replies/{id}/verify", h.VerifyReply)
@@ -151,7 +151,10 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Post("/payments/{id}/refund-check", h.CheckRefund)
 	r.Post("/payments/webhook", h.PaymentWebhook)
 
-	// Admin subscription routes
+		// Bunny CDN status (no keys exposed to client)
+		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/bunny/status", h.BunnyStatus)
+
+		// Admin subscription routes
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Get("/admin/subscriptions/expiring", h.ListExpiringSubscriptions)
 
 	return r
