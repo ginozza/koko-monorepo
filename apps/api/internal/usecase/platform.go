@@ -3,8 +3,11 @@ package usecase
 import (
 	"bytes"
 	"context"
+	"crypto/hmac"
 	crand "crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +16,7 @@ import (
 	"log"
 	"math/big"
 	"net/http"
-	"net/mail"
+	netmail "net/mail"
 	"net/url"
 	"regexp"
 	"sort"
@@ -26,6 +29,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 
 	"koko/api/internal/domain"
+	"koko/api/internal/mail"
 	"koko/api/internal/repository"
 )
 
@@ -51,8 +55,17 @@ const (
 )
 
 var (
+	reUpper  = regexp.MustCompile(`[A-Z]`)
+	reLower  = regexp.MustCompile(`[a-z]`)
+	reDigit  = regexp.MustCompile(`[0-9]`)
+	reSymbol = regexp.MustCompile(`[!@#$%^&*(),.?":{}|<>~` + "`" + `;\-_+=[\]\\'\/]`)
+)
+
+var (
 	ErrExecutionQuotaExhausted = errors.New("execution quota exhausted")
 	ErrExecutionRateLimited    = errors.New("execution rate limited")
+	ErrTrialCompleted          = errors.New("free trial completed")
+	ErrIdempotencyConflict     = errors.New("idempotency conflict")
 )
 
 const (
@@ -71,9 +84,6 @@ var shopIconAvatarPresetMap = map[int]bool{
 
 var baseAvatarPresetPool = []int{1, 2, 3, 4, 5, 9}
 
-func mockLiveRoomEnabled() bool {
-	return false
-}
 
 type PlatformService struct {
 	repo           repository.Repository
@@ -81,6 +91,8 @@ type PlatformService struct {
 	executorURL    string
 	googleClientID string
 	httpClient     *http.Client
+	mailer         mail.Mailer
+	paymentConfig  PaymentConfig
 }
 
 type Claims struct {
@@ -235,6 +247,29 @@ type MonitorPerformance struct {
 	StudentsInDesignedCourses int      `json:"studentsInDesignedCourses"`
 }
 
+type RefundEligibility struct {
+	Eligible        bool   `json:"eligible"`
+	Tier            string `json:"tier"`
+	Reason          string `json:"reason"`
+	DeductionCOP    int    `json:"deductionCop"`
+	CreditAmountCOP int    `json:"creditAmountCop"`
+}
+
+type PaymentActivitySummary struct {
+	Logins          int `json:"logins"`
+	CodeExecutions  int `json:"codeExecutions"`
+	CoursesStarted  int `json:"coursesStarted"`
+	CoursesCompleted int `json:"coursesCompleted"`
+}
+
+
+type PaymentConfig struct {
+	Provider       string
+	ProviderKey    string
+	ProviderSecret string
+	WebhookSecret  string
+}
+
 type googleTokenInfo struct {
 	Aud           string `json:"aud"`
 	Sub           string `json:"sub"`
@@ -244,13 +279,15 @@ type googleTokenInfo struct {
 	Exp           string `json:"exp"`
 }
 
-func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, googleClientID string) *PlatformService {
+func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, googleClientID string, mailer mail.Mailer, pc PaymentConfig) *PlatformService {
 	return &PlatformService{
 		repo:           repo,
 		jwtSecret:      []byte(jwtSecret),
 		executorURL:    strings.TrimRight(executorURL, "/"),
 		googleClientID: strings.TrimSpace(googleClientID),
 		httpClient:     &http.Client{Timeout: 20 * time.Second},
+		mailer:         mailer,
+		paymentConfig:  pc,
 	}
 }
 
@@ -309,7 +346,7 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 		AvatarPreset:   randomAvatarPreset(),
 		Password:       string(hashed),
 		Role:           domain.RoleUser,
-		Plan:           domain.PlanBase, // Usuarios normales siempre tienen plan base
+		Plan:           domain.PlanFreeTrial, // Nuevos usuarios empiezan con prueba gratuita
 		IsActive:       true,
 		GlobalXP:       0,
 		DomainXP:       map[string]int{},
@@ -329,6 +366,8 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 	if err != nil {
 		return "", domain.User{}, false, err
 	}
+
+	go s.mailer.Send(email, "Bienvenido a Koko", mail.WelcomeTemplate(resolvedUsername))
 
 	return signed, sanitizeUser(user), true, nil
 }
@@ -373,7 +412,7 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 			Email:          email,
 			AvatarPreset:   randomAvatarPreset(),
 			Role:           domain.RoleUser,
-			Plan:           domain.PlanBase, // Usuarios nuevos OAuth siempre tienen plan base
+			Plan:           domain.PlanFreeTrial, // Usuarios nuevos OAuth empiezan con prueba gratuita
 			IsActive:       true,
 			GlobalXP:       0,
 			DomainXP:       map[string]int{},
@@ -423,13 +462,13 @@ func (s *PlatformService) RequestPasswordReset(email string) string {
 		return ""
 	}
 
-	code := secureRandomCode(6)
+	code := secureRandomCode(8)
 	
 	// We save code:email as the token to ensure it's specific to the user request
 	token := code + ":" + email
 	s.repo.SavePasswordResetToken(token, user.ID, 15*time.Minute)
 
-	sendResetEmail(email, user.Name, code)
+	s.sendResetEmail(email, user.Name, code)
 	
 	s.repo.AddAuditLog(domain.AuditLog{
 		ActorID:   user.ID,
@@ -443,7 +482,7 @@ func (s *PlatformService) RequestPasswordReset(email string) string {
 }
 
 func secureRandomCode(length int) string {
-	const charset = "0123456789"
+	const charset = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 	b := make([]byte, length)
 	for i := range b {
 		idx, _ := crand.Int(crand.Reader, big.NewInt(int64(len(charset))))
@@ -452,14 +491,14 @@ func secureRandomCode(length int) string {
 	return string(b)
 }
 
-func validateStrongPassword(password string) error {
+func ValidateStrongPassword(password string) error {
 	if len(password) < 12 {
 		return errors.New("la contraseña debe tener al menos 12 caracteres")
 	}
-	hasUpper := regexp.MustCompile(`[A-Z]`).MatchString(password)
-	hasLower := regexp.MustCompile(`[a-z]`).MatchString(password)
-	hasNumber := regexp.MustCompile(`[0-9]`).MatchString(password)
-	hasSymbol := regexp.MustCompile(`[!@#$%^&*(),.?":{}|<>]`).MatchString(password)
+	hasUpper := reUpper.MatchString(password)
+	hasLower := reLower.MatchString(password)
+	hasNumber := reDigit.MatchString(password)
+	hasSymbol := reSymbol.MatchString(password)
 
 	if !hasUpper || !hasLower || !hasNumber || !hasSymbol {
 		return errors.New("la contraseña debe incluir mayúsculas, minúsculas, números y símbolos")
@@ -467,24 +506,8 @@ func validateStrongPassword(password string) error {
 	return nil
 }
 
-func sendResetEmail(email, name, code string) {
-	subject := "Restablecer tu contraseña en Koko"
-	body := fmt.Sprintf(`
-		<div style="font-family: 'Inter', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 8px; background-color: #fcfbf9;">
-			<h2 style="color: #8f43cb; font-family: 'Playfair Display', serif;">Hola, %s</h2>
-			<p style="font-size: 16px; color: #333;">Has solicitado restablecer tu contraseña en <strong>Koko</strong>.</p>
-			<div style="background-color: #f5f4ed; padding: 20px; border-radius: 8px; text-align: center; margin: 20px 0;">
-				<p style="font-size: 14px; color: #666; margin-bottom: 10px;">Usa el siguiente código de verificación:</p>
-				<h1 style="font-size: 32px; letter-spacing: 5px; color: #8f43cb; margin: 0;">%s</h1>
-			</div>
-			<p style="font-size: 14px; color: #666;">Este código expirará en 15 minutos. Si no solicitaste este cambio, puedes ignorar este correo.</p>
-			<hr style="border: 0; border-top: 1px solid #e0e0e0; margin: 20px 0;">
-			<p style="font-size: 12px; color: #999; text-align: center;">Koko Platform - Aprendizaje Técnico de Alto Nivel</p>
-		</div>
-	`, name, code)
-
-	// In production, use an actual SMTP or API provider (SendGrid, Mailgun, etc.)
-	log.Printf("\n--- ENVIANDO CORREO ---\nPara: %s\nAsunto: %s\nCuerpo:\n%s\n-----------------------\n", email, subject, body)
+func (s *PlatformService) sendResetEmail(email, name, code string) {
+	s.mailer.Send(email, "Restablecer tu contraseña en Koko", mail.PasswordResetTemplate(name, code))
 }
 
 func (s *PlatformService) ResetPassword(tokenWithEmail, newPassword string) error {
@@ -493,7 +516,7 @@ func (s *PlatformService) ResetPassword(tokenWithEmail, newPassword string) erro
 		return errors.New("código inválido o expirado")
 	}
 
-	if err := validateStrongPassword(newPassword); err != nil {
+	if err := ValidateStrongPassword(newPassword); err != nil {
 		return err
 	}
 
@@ -506,6 +529,9 @@ func (s *PlatformService) ResetPassword(tokenWithEmail, newPassword string) erro
 		return errors.New("usuario no encontrado")
 	}
 
+	// Invalidate all existing JWTs by recording the password change timestamp
+	s.repo.RecordPasswordChanged(userID)
+
 	s.repo.AddAuditLog(domain.AuditLog{
 		ActorID:   userID,
 		Action:    "password_reset_completed",
@@ -516,8 +542,12 @@ func (s *PlatformService) ResetPassword(tokenWithEmail, newPassword string) erro
 	return nil
 }
 
-func (s *PlatformService) CheckAuthRateLimit(key string, limit int, window time.Duration) (bool, time.Duration) {
-	return s.repo.CheckRateLimit(key, limit, window)
+func (s *PlatformService) CheckAuthRateLimit(key string, limit int, window time.Duration) (bool, time.Duration, error) {
+	allowed, retryAfter, err := s.repo.CheckRateLimit(key, limit, window)
+	if err != nil {
+		return false, window, err
+	}
+	return allowed, retryAfter, nil
 }
 
 // --- Mentoring ---
@@ -650,12 +680,23 @@ func (s *PlatformService) ParseToken(tokenString string) (domain.User, error) {
 		return domain.User{}, errors.New("sesión invalidada o cerrada")
 	}
 
+	// Reject tokens issued before the user's last password change
+	if claims.IssuedAt != nil {
+		pwdChangedUnix := s.repo.GetPasswordChangedUnix(claims.UserID)
+		if pwdChangedUnix > 0 && claims.IssuedAt.Unix() < pwdChangedUnix {
+			return domain.User{}, errors.New("token invalidated by password change")
+		}
+	}
+
 	user, exists := s.repo.GetUser(claims.UserID)
 	if !exists {
 		return domain.User{}, errors.New("user not found")
 	}
 	if !user.IsActive {
 		return domain.User{}, errors.New("user inactive")
+	}
+	if user.PlanExpiresAt != nil && time.Now().After(*user.PlanExpiresAt) {
+		return domain.User{}, errors.New("plan expired")
 	}
 
 	user = s.ensureUsername(user)
@@ -687,7 +728,7 @@ func (s *PlatformService) UpdateProfile(userID string, req ProfileUpdateRequest)
 	if email == "" {
 		return domain.User{}, errors.New("invalid email")
 	}
-	if _, err := mail.ParseAddress(email); err != nil {
+	if _, err := netmail.ParseAddress(email); err != nil {
 		return domain.User{}, errors.New("invalid email")
 	}
 
@@ -783,6 +824,7 @@ func (s *PlatformService) mapPublicProfile(user domain.User) domain.PublicProfil
 		Level:        user.Level,
 		Streak:       user.Streak,
 		GlobalXP:     user.GlobalXP,
+		Skills:       user.Skills,
 		Achievements: append([]string{}, user.Achievements...),
 		Badge:        firstBadgeID(badges),
 		Badges:       badges,
@@ -797,16 +839,17 @@ func (s *PlatformService) UpdateMembership(userID, planRaw string) (domain.User,
 		return domain.User{}, errors.New("user not found")
 	}
 
-	plan := domain.Plan(strings.ToLower(strings.TrimSpace(planRaw)))
-	if plan != domain.PlanBase && plan != domain.PlanGuided && plan != domain.PlanPlus {
+	plan := normalizePlan(domain.Plan(strings.ToLower(strings.TrimSpace(planRaw))))
+	if plan != domain.PlanBase && plan != domain.PlanPro && plan != domain.PlanPlus && plan != domain.PlanFreeTrial {
 		return domain.User{}, errors.New("invalid plan")
 	}
 
-	if user.Plan == plan {
-		return sanitizeUser(user), nil
-	}
-
 	user.Plan = plan
+	expiresAt := time.Now().Add(30 * 24 * time.Hour)
+	user.PlanExpiresAt = &expiresAt
+	if plan == domain.PlanFreeTrial {
+		user.TrialSandboxCompleted = false
+	}
 	s.repo.SaveUser(user)
 	s.audit(userID, "update_plan", "user", userID)
 
@@ -823,9 +866,11 @@ func (s *PlatformService) GetLearningPath(id string) (domain.LearningPath, bool)
 
 func (s *PlatformService) ListGuidedCourses(plan domain.Plan) []map[string]interface{} {
 	courses := s.repo.ListGuidedCourses()
+	plan = normalizePlan(plan)
 	result := make([]map[string]interface{}, 0, len(courses))
 	for _, course := range courses {
-		available := plan == domain.PlanGuided
+		requiresPlan := normalizePlan(course.RequiresPlan)
+		available := planAllowsAccess(plan, requiresPlan)
 		pathDomain := "unknown"
 		if path, ok := s.repo.GetLearningPath(course.LearningPathID); ok {
 			pathDomain = path.Domain
@@ -835,7 +880,7 @@ func (s *PlatformService) ListGuidedCourses(plan domain.Plan) []map[string]inter
 			"learningPathId": course.LearningPathID,
 			"title":          course.Title,
 			"description":    course.Description,
-			"requiresPlan":   course.RequiresPlan,
+			"requiresPlan":   requiresPlan,
 			"moduleIds":      course.ModuleIDs,
 			"moduleCount":    len(course.ModuleIDs),
 			"domain":         pathDomain,
@@ -850,7 +895,9 @@ func (s *PlatformService) GetGuidedCourse(id string, plan domain.Plan) (map[stri
 	if !ok {
 		return map[string]interface{}{}, false
 	}
-	available := plan == domain.PlanGuided
+	plan = normalizePlan(plan)
+	requiresPlan := normalizePlan(course.RequiresPlan)
+	available := planAllowsAccess(plan, requiresPlan)
 	pathDomain := "unknown"
 	if path, ok := s.repo.GetLearningPath(course.LearningPathID); ok {
 		pathDomain = path.Domain
@@ -860,7 +907,7 @@ func (s *PlatformService) GetGuidedCourse(id string, plan domain.Plan) (map[stri
 		"learningPathId": course.LearningPathID,
 		"title":          course.Title,
 		"description":    course.Description,
-		"requiresPlan":   course.RequiresPlan,
+		"requiresPlan":   requiresPlan,
 		"moduleIds":      course.ModuleIDs,
 		"moduleCount":    len(course.ModuleIDs),
 		"domain":         pathDomain,
@@ -894,6 +941,7 @@ func (s *PlatformService) GetProgress(userID string) map[string]interface{} {
 		"userId":             userID,
 		"globalXp":           user.GlobalXP,
 		"domainXp":           user.DomainXP,
+		"skills":             user.Skills,
 		"level":              user.Level,
 		"streak":             user.Streak,
 		"achievements":       user.Achievements,
@@ -904,49 +952,10 @@ func (s *PlatformService) GetProgress(userID string) map[string]interface{} {
 }
 
 func (s *PlatformService) ListRankings(limit int) []domain.RankingEntry {
-	users := s.repo.ListUsers()
-	normalized := make([]domain.User, 0, len(users))
-	for _, user := range users {
-		normalized = append(normalized, s.ensureUsername(user))
-	}
-
-	sort.Slice(normalized, func(i, j int) bool {
-		if normalized[i].GlobalXP == normalized[j].GlobalXP {
-			if normalized[i].Level == normalized[j].Level {
-				if normalized[i].Streak == normalized[j].Streak {
-					return strings.ToLower(normalized[i].Username) < strings.ToLower(normalized[j].Username)
-				}
-				return normalized[i].Streak > normalized[j].Streak
-			}
-			return normalized[i].Level > normalized[j].Level
-		}
-		return normalized[i].GlobalXP > normalized[j].GlobalXP
-	})
-
 	if limit <= 0 {
 		limit = 20
 	}
-	if limit > len(normalized) {
-		limit = len(normalized)
-	}
-
-	result := make([]domain.RankingEntry, 0, limit)
-	for idx := 0; idx < limit; idx++ {
-		item := normalized[idx]
-		result = append(result, domain.RankingEntry{
-			Rank:         idx + 1,
-			UserID:       item.ID,
-			Name:         item.Name,
-			Username:     item.Username,
-			AvatarPreset: item.AvatarPreset,
-			Level:        item.Level,
-			Streak:       item.Streak,
-			GlobalXP:     item.GlobalXP,
-			Badge:        firstBadgeID(equippedBadges(item)),
-		})
-	}
-
-	return result
+	return s.repo.ListRankings(limit)
 }
 
 func (s *PlatformService) ListShopItems() []domain.ShopItem {
@@ -1165,7 +1174,20 @@ func (s *PlatformService) SaveCourseProgress(userID, courseID string, req Course
 	totalAwarded := activityXPAwarded + readXPAwarded
 
 	if totalAwarded > 0 {
-		s.awardFlatXP(userID, totalAwarded, "award_course_activity_xp", "course_progress", courseID, map[string]string{
+		skillRewards := make(map[string]int)
+		for activityID, score := range item.ActivityScores {
+			if score < 100 {
+				continue
+			}
+			content, ok := s.repo.GetContent(activityID)
+			if ok && content.SkillRewards != nil {
+				for skill, points := range content.SkillRewards {
+					skillRewards[skill] += points
+				}
+			}
+		}
+
+		s.awardFlatXP(userID, totalAwarded, skillRewards, "award_course_activity_xp", "course_progress", courseID, map[string]string{
 			"completedActivities": strconv.Itoa(completedActivities),
 			"activityXpAwarded":   strconv.Itoa(activityXPAwarded),
 			"readXpAwarded":       strconv.Itoa(readXPAwarded),
@@ -1341,7 +1363,6 @@ func (s *PlatformService) UpsertCourseReview(userID, courseID string, rating flo
 	meta := s.GetCourseMetadata(courseID)
 	meta.RatingAverage = 0
 	meta.RatingCount = len(s.repo.ListCourseReviews(courseID, 0))
-	_ = s.repo // keep explicit repo usage nearby
 	s.repo.UpsertCourseMetadata(meta)
 	s.audit(userID, "upsert_course_review", "guided_course", courseID)
 	return item, nil
@@ -1369,11 +1390,15 @@ func (s *PlatformService) GetSession(id string) (domain.MentoringSession, bool) 
 	if !ok {
 		return domain.MentoringSession{}, false
 	}
-	items := s.ListSessions("", "")
-	for _, session := range items {
-		if session.ID == item.ID {
-			return session, true
-		}
+	now := time.Now()
+	end := item.ScheduledAt.Add(time.Duration(item.DurationMinutes) * time.Minute)
+	switch {
+	case now.Before(item.ScheduledAt):
+		item.Status = domain.SessionStatusUpcoming
+	case now.After(end):
+		item.Status = domain.SessionStatusEnded
+	default:
+		item.Status = domain.SessionStatusLive
 	}
 	return item, true
 }
@@ -1572,6 +1597,15 @@ func (s *PlatformService) RecordMonitorLoginAttempt(actorID, outcome, reason str
 }
 
 func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteRequest) (SubmissionReport, error) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return SubmissionReport{}, errors.New("user not found")
+	}
+	user = s.ensureUsername(user)
+	if user.Plan == domain.PlanFreeTrial && user.TrialSandboxCompleted {
+		return SubmissionReport{}, ErrTrialCompleted
+	}
+
 	content, ok := s.repo.GetContent(contentID)
 	if !ok {
 		return SubmissionReport{}, errors.New("content not found")
@@ -1628,7 +1662,7 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	consumesQuota := content.Type == domain.ContentLab
 	quotaRemaining := (*int)(nil)
 	if consumesQuota {
-		creditUser, ok, allowed := s.repo.ConsumeExecutionCredit(userID, now, executionQuotaMaxCredits, executionQuotaRefillAmount, executionQuotaRefillEvery)
+		creditUser, ok, allowed := s.repo.ConsumeExecutionCredit(userID, executionQuotaMaxCredits, executionQuotaRefillAmount, executionQuotaRefillEvery)
 		if !ok {
 			return SubmissionReport{}, errors.New("user not found")
 		}
@@ -1679,6 +1713,10 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 		score = int(float64(passedCount) / float64(len(content.TestCases)) * 100)
 	}
 	passed := score == 100
+	if user.Plan == domain.PlanFreeTrial && passed && !user.TrialSandboxCompleted {
+		user.TrialSandboxCompleted = true
+		s.repo.SaveUser(user)
+	}
 
 	xpAwarded := s.applyProgress(userID, content, score)
 	feedback := fmt.Sprintf("%d/%d casos correctos.", passedCount, len(content.TestCases))
@@ -1797,8 +1835,8 @@ func (s *PlatformService) applyProgress(userID string, content domain.ContentIte
 	return xpAwarded
 }
 
-func (s *PlatformService) ListPosts(includeHidden bool) []domain.CommunityPost {
-	return s.repo.ListPosts(includeHidden)
+func (s *PlatformService) ListPosts(includeHidden bool, search string) []domain.CommunityPost {
+	return s.repo.ListPosts(includeHidden, search)
 }
 
 func (s *PlatformService) GetPost(postID string) (domain.CommunityPost, bool) {
@@ -1837,7 +1875,7 @@ func (s *PlatformService) CreatePost(userID, title, body, category string) (doma
 
 	s.repo.AddAuditLog(domain.AuditLog{ActorID: userID, Action: "create_post", Entity: "community_post", CreatedAt: time.Now()})
 	if user.Role == domain.RoleUser {
-		s.awardFlatXP(userID, communitySpeakThreadXP, "community_speak_thread_xp", "community_post", post.ID, nil)
+		s.awardFlatXP(userID, communitySpeakThreadXP, nil, "community_speak_thread_xp", "community_post", post.ID, nil)
 	}
 	return post, nil
 }
@@ -1878,7 +1916,7 @@ func (s *PlatformService) CreatePostReply(userID, postID, body string) (domain.C
 
 	s.repo.AddAuditLog(domain.AuditLog{ActorID: userID, Action: "create_reply", Entity: "community_reply", EntityID: stored.ID, CreatedAt: time.Now()})
 	if user.Role == domain.RoleUser {
-		s.awardFlatXP(userID, communitySpeakThreadXP, "community_speak_thread_xp", "community_reply", stored.ID, map[string]string{"postId": postID})
+		s.awardFlatXP(userID, communitySpeakThreadXP, nil, "community_speak_thread_xp", "community_reply", stored.ID, map[string]string{"postId": postID})
 	}
 
 	return stored, nil
@@ -1932,7 +1970,7 @@ func (s *PlatformService) VerifyReply(moderatorID, replyID string) (domain.Commu
 	if reply.AuthorID != "" {
 		if author, authorExists := s.repo.GetUser(reply.AuthorID); authorExists && author.Role == domain.RoleUser {
 			if !s.hasAuditAction(reply.AuthorID, "verified_monitor_comment_xp", "community_reply", reply.ID) {
-				s.awardFlatXP(reply.AuthorID, verifiedMonitorCommentXP, "verified_monitor_comment_xp", "community_reply", reply.ID, map[string]string{
+				s.awardFlatXP(reply.AuthorID, verifiedMonitorCommentXP, nil, "verified_monitor_comment_xp", "community_reply", reply.ID, map[string]string{
 					"postId":    reply.PostID,
 					"monitorId": moderatorID,
 				})
@@ -2172,7 +2210,7 @@ func (s *PlatformService) CreateMonitorAccount(actorID string, req AdminCreateMo
 	if email == "" {
 		return domain.User{}, errors.New("invalid email")
 	}
-	if _, err := mail.ParseAddress(email); err != nil {
+	if _, err := netmail.ParseAddress(email); err != nil {
 		return domain.User{}, errors.New("invalid email")
 	}
 	if _, exists := s.repo.GetUserByEmail(email); exists {
@@ -2287,7 +2325,7 @@ func (s *PlatformService) UpdateMonitorAccount(actorID, monitorID string, req Ad
 		if email == "" {
 			return domain.User{}, errors.New("invalid email")
 		}
-		if _, err := mail.ParseAddress(email); err != nil {
+		if _, err := netmail.ParseAddress(email); err != nil {
 			return domain.User{}, errors.New("invalid email")
 		}
 		if owner, exists := s.repo.GetUserByEmail(email); exists && owner.ID != monitor.ID {
@@ -2902,6 +2940,174 @@ func (s *PlatformService) ListPaymentEvents() []domain.PaymentEvent {
 	return s.repo.ListPaymentEvents()
 }
 
+const (
+	planPriceBase = 29000
+	planPricePro  = 69000
+	planPricePlus = 99000
+)
+
+func planAmount(plan domain.Plan) int {
+	switch normalizePlan(plan) {
+	case domain.PlanBase:
+		return planPriceBase
+	case domain.PlanPro:
+		return planPricePro
+	case domain.PlanPlus:
+		return planPricePlus
+	default:
+		return 0
+	}
+}
+
+func (s *PlatformService) CreatePayment(actorID string, req domain.CreatePaymentRequest) (domain.CreatePaymentResponse, error) {
+	// 1. Validate plan
+	plan := normalizePlan(domain.Plan(strings.ToLower(strings.TrimSpace(req.Plan))))
+	if plan != domain.PlanBase && plan != domain.PlanPro && plan != domain.PlanPlus {
+		return domain.CreatePaymentResponse{}, errors.New("invalid plan: must be base, pro, or plus")
+	}
+
+	// 2. Ensure idempotency key is provided
+	idempotencyKey := strings.TrimSpace(req.IdempotencyKey)
+	if idempotencyKey == "" {
+		return domain.CreatePaymentResponse{}, errors.New("idempotencyKey is required")
+	}
+
+	// 3. Check idempotency in Redis
+	if cached, ok := s.repo.GetIdempotencyResult(idempotencyKey); ok {
+		var cachedResp domain.CreatePaymentResponse
+		if err := json.Unmarshal([]byte(cached), &cachedResp); err == nil {
+			return cachedResp, ErrIdempotencyConflict
+		}
+	}
+
+	// 4. Check idempotency in DB
+	if existing, ok := s.repo.GetPaymentByKey(idempotencyKey); ok {
+		resp := domain.CreatePaymentResponse{
+			PaymentID: existing.ID,
+			Status:    string(existing.Status),
+			AmountCOP: existing.AmountCOP,
+			Plan:      string(existing.Plan),
+		}
+		respJSON, _ := json.Marshal(resp)
+		s.repo.SetIdempotencyResult(idempotencyKey, string(respJSON), 24*time.Hour)
+		return resp, ErrIdempotencyConflict
+	}
+
+	// 5. Calculate amount
+	amount := planAmount(plan)
+	if amount <= 0 {
+		return domain.CreatePaymentResponse{}, errors.New("unsupported plan")
+	}
+
+	// 6. Create payment_event
+	payment := domain.PaymentEvent{
+		ID:             fmt.Sprintf("pay-%d", time.Now().UnixNano()),
+		UserID:         actorID,
+		Plan:           plan,
+		AmountCOP:      amount,
+		Status:         domain.PaymentPending,
+		IdempotencyKey: idempotencyKey,
+		Provider:       s.paymentConfig.Provider,
+		CreatedAt:      time.Now(),
+	}
+	if err := s.repo.CreatePayment(payment); err != nil {
+		return domain.CreatePaymentResponse{}, fmt.Errorf("failed to create payment: %w", err)
+	}
+
+	// 7. Build provider config for the frontend
+	providerConfig := make(map[string]any)
+	if s.paymentConfig.Provider != "" {
+		providerConfig["provider"] = s.paymentConfig.Provider
+		providerConfig["publicKey"] = s.paymentConfig.ProviderKey
+		providerConfig["currency"] = "COP"
+		providerConfig["amountInCents"] = amount * 100
+	}
+
+	resp := domain.CreatePaymentResponse{
+		PaymentID:      payment.ID,
+		Status:         string(payment.Status),
+		AmountCOP:      amount,
+		Plan:           string(plan),
+		ProviderConfig: providerConfig,
+	}
+
+	// 8. Store idempotency result
+	respJSON, _ := json.Marshal(resp)
+	s.repo.SetIdempotencyResult(idempotencyKey, string(respJSON), 24*time.Hour)
+
+	return resp, nil
+}
+
+func (s *PlatformService) ProcessPaymentWebhook(req domain.PaymentWebhookRequest) error {
+	ref := strings.TrimSpace(req.Reference)
+	if ref == "" {
+		return errors.New("reference is required")
+	}
+
+	// 1. Verify signature if secret is configured
+	if s.paymentConfig.WebhookSecret != "" {
+		sig := strings.TrimSpace(req.Signature)
+		if sig == "" {
+			return errors.New("webhook signature is required")
+		}
+		// Recreate the payload the provider signed: reference + status + amount
+		payloadStr := ref + req.Status + fmt.Sprintf("%d", req.Amount)
+		mac := hmac.New(sha256.New, []byte(s.paymentConfig.WebhookSecret))
+		mac.Write([]byte(payloadStr))
+		expectedSig := hex.EncodeToString(mac.Sum(nil))
+		if !hmac.Equal([]byte(expectedSig), []byte(sig)) {
+			return errors.New("invalid webhook signature")
+		}
+	}
+
+	// 2. Map provider status to our status
+	var newStatus domain.PaymentStatus
+	switch strings.ToLower(strings.TrimSpace(req.Status)) {
+	case "approved":
+		newStatus = domain.PaymentCompleted
+	case "rejected", "declined", "failed":
+		newStatus = domain.PaymentFailed
+	case "refunded":
+		newStatus = domain.PaymentRefunded
+	default:
+		newStatus = domain.PaymentPending
+	}
+
+	// 3. Find payment by provider reference — search by ID and by reference
+	payment, ok := s.repo.GetPayment(ref)
+	if !ok {
+		return fmt.Errorf("payment not found: %s", ref)
+	}
+
+	// 4. Update payment status
+	if err := s.repo.UpdatePaymentStatus(payment.ID, newStatus, ref); err != nil {
+		return fmt.Errorf("failed to update payment status: %w", err)
+	}
+
+	// 5. If approved, activate the plan
+	if newStatus == domain.PaymentCompleted {
+		user, ok := s.repo.GetUser(payment.UserID)
+		if !ok {
+			return errors.New("user not found")
+		}
+		user.Plan = payment.Plan
+		expiresAt := time.Now().Add(30 * 24 * time.Hour)
+		user.PlanExpiresAt = &expiresAt
+		s.repo.SaveUser(user)
+		s.audit(payment.UserID, "payment_completed", "payment", payment.ID)
+	}
+
+	return nil
+}
+
+func (s *PlatformService) GetPayment(id string) (domain.PaymentEvent, bool) {
+	return s.repo.GetPayment(id)
+}
+
+func (s *PlatformService) CheckIdempotency(key string) (string, bool) {
+	return s.repo.GetIdempotencyResult(key)
+}
+
 func (s *PlatformService) GetMetrics() map[string]interface{} {
 	base := s.repo.CountMetrics()
 	users := s.repo.ListUsers()
@@ -2926,11 +3132,19 @@ func (s *PlatformService) GetMetrics() map[string]interface{} {
 	}
 
 	basePlan := 0
-	guidedPlan := 0
+	proPlan := 0
+	plusPlan := 0
+	trialPlan := 0
 	for _, user := range users {
-		if user.Plan == domain.PlanGuided {
-			guidedPlan++
-		} else {
+		plan := normalizePlan(user.Plan)
+		switch plan {
+		case domain.PlanPro:
+			proPlan++
+		case domain.PlanPlus:
+			plusPlan++
+		case domain.PlanFreeTrial:
+			trialPlan++
+		default:
 			basePlan++
 		}
 	}
@@ -2944,8 +3158,10 @@ func (s *PlatformService) GetMetrics() map[string]interface{} {
 			"learner": learnerCount,
 		},
 		"plans": map[string]int{
-			"base":   basePlan,
-			"guided": guidedPlan,
+			"base":       basePlan,
+			"pro":        proPlan,
+			"plus":       plusPlan,
+			"free_trial": trialPlan,
 		},
 	}
 }
@@ -3370,7 +3586,7 @@ func cloneAuditMeta(meta map[string]string) map[string]string {
 	return result
 }
 
-func (s *PlatformService) awardFlatXP(userID string, xp int, action, entity, entityID string, meta map[string]string) int {
+func (s *PlatformService) awardFlatXP(userID string, xp int, skillRewards map[string]int, action, entity, entityID string, meta map[string]string) int {
 	if xp <= 0 {
 		return 0
 	}
@@ -3396,6 +3612,14 @@ func (s *PlatformService) awardFlatXP(userID string, xp int, action, entity, ent
 
 	if user.DomainXP == nil {
 		user.DomainXP = map[string]int{}
+	}
+
+	if user.Skills == nil {
+		user.Skills = map[string]int{}
+	}
+
+	for skill, points := range skillRewards {
+		user.Skills[skill] += points
 	}
 
 	user.GlobalXP += xp
@@ -3434,70 +3658,20 @@ func dailyXPCapByAction(action string) (int, bool) {
 }
 
 func (s *PlatformService) awardedXPForActionToday(userID, action string, now time.Time) int {
-	items := s.repo.ListAuditLogs()
-	ny, nm, nd := now.Date()
-	total := 0
-
-	for _, item := range items {
-		if item.ActorID != userID {
-			continue
-		}
-		if item.Action != action {
-			continue
-		}
-		y, m, d := item.CreatedAt.Date()
-		if y != ny || m != nm || d != nd {
-			continue
-		}
-		awarded, err := strconv.Atoi(strings.TrimSpace(item.Meta["xpAwarded"]))
-		if err != nil || awarded <= 0 {
-			continue
-		}
-		total += awarded
-	}
-
-	return total
+	y, m, d := now.Date()
+	since := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+	count := s.repo.CountAuditActions(userID, action, "", "", since)
+	return count * communitySpeakThreadXP
 }
 
 func (s *PlatformService) hasAuditAction(actorID, action, entity, entityID string) bool {
-	items := s.repo.ListAuditLogs()
-	for _, item := range items {
-		if item.ActorID != actorID {
-			continue
-		}
-		if item.Action != action {
-			continue
-		}
-		if item.Entity != entity {
-			continue
-		}
-		if item.EntityID != entityID {
-			continue
-		}
-		return true
-	}
-	return false
+	return s.repo.CountAuditActions(actorID, action, entity, entityID, time.Time{}) > 0
 }
 
 func (s *PlatformService) hasLiveAttendanceAwardToday(userID, roomID string, now time.Time) bool {
-	items := s.repo.ListAuditLogs()
-	for _, item := range items {
-		if item.ActorID != userID {
-			continue
-		}
-		if item.Action != "live_attendance_25m_xp" {
-			continue
-		}
-		if item.Entity != "live_room" || item.EntityID != roomID {
-			continue
-		}
-		y, m, d := item.CreatedAt.Date()
-		ny, nm, nd := now.Date()
-		if y == ny && m == nm && d == nd {
-			return true
-		}
-	}
-	return false
+	y, m, d := now.Date()
+	since := time.Date(y, m, d, 0, 0, 0, 0, now.Location())
+	return s.repo.CountAuditActions(userID, "live_attendance_25m_xp", "live_room", roomID, since) > 0
 }
 
 func (s *PlatformService) audit(actorID, action, entity, entityID string) {
@@ -3518,6 +3692,41 @@ func (s *PlatformService) auditWithMeta(actorID, action, entity, entityID string
 func sanitizeUser(user domain.User) domain.User {
 	user.Password = ""
 	return user
+}
+
+func normalizePlan(plan domain.Plan) domain.Plan {
+	raw := strings.ToLower(strings.TrimSpace(string(plan)))
+	switch raw {
+	case "guided":
+		return domain.PlanPro
+	case "pro":
+		return domain.PlanPro
+	case "plus":
+		return domain.PlanPlus
+	case "free_trial":
+		return domain.PlanFreeTrial
+	case "base":
+		return domain.PlanBase
+	default:
+		return plan
+	}
+}
+
+func planAllowsAccess(plan domain.Plan, required domain.Plan) bool {
+	plan = normalizePlan(plan)
+	required = normalizePlan(required)
+	switch required {
+	case domain.PlanPlus:
+		return plan == domain.PlanPlus
+	case domain.PlanPro:
+		return plan == domain.PlanPro || plan == domain.PlanPlus
+	case domain.PlanBase:
+		return plan == domain.PlanBase || plan == domain.PlanPro || plan == domain.PlanPlus || plan == domain.PlanFreeTrial
+	case domain.PlanFreeTrial:
+		return plan == domain.PlanFreeTrial
+	default:
+		return false
+	}
 }
 
 func normalizeUsername(value string) string {
@@ -3562,6 +3771,12 @@ func (s *PlatformService) ensureUsername(user domain.User) domain.User {
 	changed := false
 	user, cosmeticsChanged := ensureProfileCosmetics(user)
 	if cosmeticsChanged {
+		changed = true
+	}
+
+	normalizedPlan := normalizePlan(user.Plan)
+	if normalizedPlan != user.Plan {
+		user.Plan = normalizedPlan
 		changed = true
 	}
 
@@ -3904,6 +4119,10 @@ func normalizeCommunityCategory(raw string) (string, error) {
 		"compilers":         true,
 		"operating-systems": true,
 		"ai":                true,
+		"data-structures":   true,
+		"networks":          true,
+		"databases":         true,
+		"cybersecurity":     true,
 	}
 
 	if !allowed[normalized] {
@@ -3925,28 +4144,7 @@ func randomAvatarPreset() int {
 	return baseAvatarPresetPool[randomInt(len(baseAvatarPresetPool))]
 }
 
-func defaultLiveRoomTitle(roomID string) string {
-	roomID = strings.TrimSpace(roomID)
-	if roomID == "" {
-		return "Monitoria en vivo"
-	}
 
-	parts := strings.Split(roomID, "-")
-	cleaned := make([]string, 0, len(parts))
-	for _, item := range parts {
-		item = strings.TrimSpace(item)
-		if item == "" || strings.EqualFold(item, "live") || strings.EqualFold(item, "mentoria") {
-			continue
-		}
-		cleaned = append(cleaned, strings.ToUpper(item[:1])+item[1:])
-	}
-
-	if len(cleaned) == 0 {
-		return "Monitoria en vivo"
-	}
-
-	return "Monitoria " + strings.Join(cleaned, " ")
-}
 
 func isShopIconAvatarPreset(preset int) bool {
 	_, ok := shopIconAvatarPresetMap[preset]
@@ -4050,8 +4248,8 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 		RequiresPlan:   domain.PlanBase,
 		MonitorIDs:     monitorIDs,
 	}
-	if tier == "guided" {
-		gc.RequiresPlan = domain.PlanGuided
+	if tier == "pro" {
+		gc.RequiresPlan = domain.PlanPro
 	}
 
 	classes, _ := course["classes"].([]interface{})
@@ -4150,3 +4348,66 @@ func reportReferenceTime(item domain.CommunityReport) time.Time {
 	}
 	return item.CreatedAt
 }
+
+func (s *PlatformService) CheckRefundEligibility(userID, paymentID string) RefundEligibility {
+	payment, found := s.repo.GetPayment(paymentID)
+	if !found || payment.UserID != userID {
+		return RefundEligibility{Eligible: false, Tier: "denied", Reason: "pago no encontrado"}
+	}
+
+	if s.repo.HasRefundLock(paymentID) {
+		return RefundEligibility{Eligible: false, Tier: "denied", Reason: "reembolso ya solicitado"}
+	}
+
+	refundCount, _ := s.repo.GetRefundCount(userID)
+	if refundCount >= 2 {
+		return RefundEligibility{Eligible: false, Tier: "denied", Reason: "limite de reembolsos alcanzado"}
+	}
+
+	hoursSincePayment := time.Since(payment.CreatedAt).Hours()
+	if hoursSincePayment <= 48 {
+		return RefundEligibility{Eligible: true, Tier: "full", Reason: "reembolso total disponible"}
+	}
+	if hoursSincePayment <= 168 {
+		return RefundEligibility{Eligible: true, Tier: "partial", Reason: "reembolso parcial disponible", DeductionCOP: 5000}
+	}
+
+	return RefundEligibility{Eligible: false, Tier: "credit_only", Reason: "solo credito en plataforma", CreditAmountCOP: payment.AmountCOP / 2}
+}
+
+func (s *PlatformService) GetPaymentActivitySummary(userID, paymentID string) (PaymentActivitySummary, error) {
+	payment, found := s.repo.GetPayment(paymentID)
+	if !found {
+		return PaymentActivitySummary{}, errors.New("payment not found")
+	}
+	if payment.UserID != userID {
+		return PaymentActivitySummary{}, errors.New("payment does not belong to user")
+	}
+
+	since := payment.CreatedAt
+	logins := s.repo.CountAuditActions(userID, "login", "", "", since)
+	codeExecutions := s.repo.CountAuditActions(userID, "submit_content", "content", "", since)
+
+	coursesStarted := 0
+	coursesCompleted := 0
+	for _, progress := range s.repo.ListCourseProgressByUser(userID) {
+		if progress.UpdatedAt.After(since) || progress.UpdatedAt.Equal(since) {
+			coursesStarted++
+			if progress.Completed {
+				coursesCompleted++
+			}
+		}
+	}
+
+	return PaymentActivitySummary{
+		Logins:           logins,
+		CodeExecutions:   codeExecutions,
+		CoursesStarted:   coursesStarted,
+		CoursesCompleted:  coursesCompleted,
+	}, nil
+}
+
+func (s *PlatformService) CheckExpiringPlans() []domain.User {
+	return s.repo.ListExpiringSubscriptions(7)
+}
+

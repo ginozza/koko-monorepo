@@ -18,5 +18,14 @@ coverage.out
 .DS_Store
 Thumbs.db
 
+# Dev credentials (private, not commitable)
+DEV_CREDENTIALS.md
+
+# Build artifacts
+tmp_build
+
+# Planning documents (private, not commitable)
+_planning/
+
 # Quality
 .unlighthouse/

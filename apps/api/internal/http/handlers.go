@@ -2,34 +2,42 @@ package http
 
 import (
 	"crypto/sha256"
+	crand "crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/go-chi/chi/v5"
 	"io"
+	"log"
+	"math/big"
 	"net/http"
 	"net/mail"
 	"os"
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-
-	"github.com/go-chi/chi/v5"
 
 	"koko/api/internal/domain"
 	"koko/api/internal/usecase"
 )
 
 type Handler struct {
-	service       *usecase.PlatformService
-	allowedOrigin string
+	service              *usecase.PlatformService
+	allowedOrigin        string
+	parsedAllowedOrigins []string
 }
 
 func NewHandler(service *usecase.PlatformService, allowedOrigin string) *Handler {
+	trimmedOrigin := strings.TrimSpace(allowedOrigin)
 	return &Handler{
-		service:       service,
-		allowedOrigin: strings.TrimSpace(allowedOrigin),
+		service:              service,
+		allowedOrigin:        trimmedOrigin,
+		parsedAllowedOrigins: parseAllowedOrigins(trimmedOrigin),
 	}
+}
+
+func (h *Handler) allowedOriginsList() []string {
+	return h.parsedAllowedOrigins
 }
 
 func (h *Handler) Health(w http.ResponseWriter, _ *http.Request) {
@@ -43,15 +51,20 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if ok, ttl := h.service.CheckAuthRateLimit("login:"+email, 5, 1*time.Minute); !ok {
+	if ok, ttl, err := h.service.CheckAuthRateLimit("login:"+email, 5, 1*time.Minute); err != nil {
+		log.Printf("rate limit check error (fail-closed): %v", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "servicio no disponible"})
+		return
+	} else if !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos, intenta mÃƒÂ¡s tarde"})
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos, intenta mÃ¡s tarde"})
 		return
 	}
 
@@ -69,7 +82,15 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 
 	setAuthCookie(w, token, shouldUseSecureCookies())
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{"token": token, "user": user, "authMethod": "password"})
+	response := map[string]interface{}{
+		"token":      token,
+		"user":       user,
+		"authMethod": "password",
+	}
+	if user.PlanExpiresAt != nil && time.Now().After(*user.PlanExpiresAt) {
+		response["planExpired"] = true
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (h *Handler) MonitorLogin(w http.ResponseWriter, r *http.Request) {
@@ -79,6 +100,7 @@ func (h *Handler) MonitorLogin(w http.ResponseWriter, r *http.Request) {
 		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -118,6 +140,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		Password string `json:"password"`
 		Username string `json:"username"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -128,7 +151,11 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	if identifier == "" {
 		identifier = r.RemoteAddr
 	}
-	if ok, ttl := h.service.CheckAuthRateLimit("register:"+identifier, 3, 5*time.Minute); !ok {
+	if ok, ttl, err := h.service.CheckAuthRateLimit("register:"+identifier, 3, 5*time.Minute); err != nil {
+		log.Printf("rate limit check error (fail-closed): %v", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "servicio no disponible"})
+		return
+	} else if !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos de registro"})
 		return
@@ -146,7 +173,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid credentials"})
 		return
 	}
-	if err := validateStrongPassword(password); err != nil {
+	if err := usecase.ValidateStrongPassword(password); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -176,15 +203,20 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Email string `json:"email"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
 	}
 
 	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if ok, ttl := h.service.CheckAuthRateLimit("forgot:"+email, 2, 10*time.Minute); !ok {
+	if ok, ttl, err := h.service.CheckAuthRateLimit("forgot:"+email, 2, 10*time.Minute); err != nil {
+		log.Printf("rate limit check error (fail-closed): %v", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "servicio no disponible"})
+		return
+	} else if !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "ya has solicitado un cÃƒÂ³digo recientemente"})
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "ya has solicitado un cÃ³digo recientemente"})
 		return
 	}
 
@@ -194,10 +226,10 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response := map[string]string{
-		"message": "Si el correo existe, te enviaremos instrucciones para restablecer la contraseÃƒÂ±a.",
+		"message": "Si el correo existe, te enviaremos instrucciones para restablecer la contraseÃ±a.",
 	}
 
-	if !isProductionEnv() && resetToken != "" {
+	if os.Getenv("DEBUG_AUTH") == "true" && resetToken != "" {
 		response["resetToken"] = resetToken
 		response["resetUrl"] = "/reset-password?token=" + resetToken
 	}
@@ -213,6 +245,7 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		Token       string `json:"token"` // This is the 6-digit code
 		NewPassword string `json:"newPassword"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -225,6 +258,17 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Rate limit by email: max 5 attempts per 15 minutes
+	if ok, ttl, err := h.service.CheckAuthRateLimit("reset:"+email, 5, 15*time.Minute); err != nil {
+		log.Printf("rate limit check error for reset password: %v", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "servicio no disponible"})
+		return
+	} else if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados intentos, intenta mÃ¡s tarde"})
+		return
+	}
+
 	// We reconstruct the token format used in PlatformService
 	fullToken := code + ":" + email
 	if err := h.service.ResetPassword(fullToken, req.NewPassword); err != nil {
@@ -232,7 +276,7 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{"message": "ContraseÃƒÂ±a restablecida con ÃƒÂ©xito."})
+	writeJSON(w, http.StatusOK, map[string]string{"message": "ContraseÃ±a restablecida con Ã©xito."})
 }
 
 func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
@@ -241,6 +285,7 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IDToken string `json:"idToken"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -293,6 +338,7 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 		Links        *[]string `json:"links"`
 		AvatarPreset *int      `json:"avatarPreset"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -427,6 +473,7 @@ func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Plan string `json:"plan"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -561,6 +608,7 @@ func (h *Handler) UnlockShopItem(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ItemID string `json:"itemId"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -585,6 +633,7 @@ func (h *Handler) EquipShopItem(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ItemID string `json:"itemId"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -655,6 +704,7 @@ func (h *Handler) SaveMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req usecase.CourseProgressUpsertRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -740,6 +790,7 @@ func (h *Handler) UpsertCourseMetadata(w http.ResponseWriter, r *http.Request) {
 		EstimatedDurationHours int      `json:"estimatedDurationHours"`
 		Level                  string   `json:"level"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -778,6 +829,7 @@ func (h *Handler) UpsertCourseReview(w http.ResponseWriter, r *http.Request) {
 		Rating  float64 `json:"rating"`
 		Comment string  `json:"comment"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -798,6 +850,7 @@ func (h *Handler) ReportClientError(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req usecase.ClientErrorTelemetryRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -819,6 +872,7 @@ func (h *Handler) ReportAccessAttempt(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req usecase.AccessAttemptAuditRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -840,6 +894,7 @@ func (h *Handler) SubmitContent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req usecase.ExecuteRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<18) // 256KB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -851,6 +906,13 @@ func (h *Handler) SubmitContent(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusTooManyRequests, map[string]interface{}{"error": err.Error(), "quota": report.Quota})
 			return
 		}
+		if errors.Is(err, usecase.ErrTrialCompleted) {
+			writeJSON(w, http.StatusForbidden, map[string]string{
+				"error":    "tu prueba gratuita ha finalizado",
+				"redirect": "/billing",
+			})
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -858,8 +920,9 @@ func (h *Handler) SubmitContent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, report)
 }
 
-func (h *Handler) ListPosts(w http.ResponseWriter, _ *http.Request) {
-	writeJSONCached(w, http.StatusOK, h.service.ListPosts(false), 60)
+func (h *Handler) ListPosts(w http.ResponseWriter, r *http.Request) {
+	search := strings.TrimSpace(r.URL.Query().Get("search"))
+	writeJSONCached(w, http.StatusOK, h.service.ListPosts(false, search), 60)
 }
 
 func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
@@ -879,9 +942,11 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if ok, ttl := h.service.CheckAuthRateLimit("post:"+user.ID, 3, 1*time.Minute); !ok {
+	if ok, ttl, err := h.service.CheckAuthRateLimit("post:"+user.ID, 3, 1*time.Minute); err != nil {
+		log.Printf("rate limit check failed (allowing request): %v", err)
+	} else if !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados posts, intenta más tarde"})
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiados posts, intenta mÃ¡s tarde"})
 		return
 	}
 
@@ -890,6 +955,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 		Body     string `json:"body"`
 		Category string `json:"category"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -916,15 +982,18 @@ func (h *Handler) CreatePostReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if ok, ttl := h.service.CheckAuthRateLimit("reply:"+user.ID, 5, 1*time.Minute); !ok {
+	if ok, ttl, err := h.service.CheckAuthRateLimit("reply:"+user.ID, 5, 1*time.Minute); err != nil {
+		log.Printf("rate limit check failed (allowing request): %v", err)
+	} else if !ok {
 		w.Header().Set("Retry-After", strconv.Itoa(int(ttl.Seconds())))
-		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiadas respuestas, intenta más tarde"})
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "demasiadas respuestas, intenta mÃ¡s tarde"})
 		return
 	}
 
 	var req struct {
 		Body string `json:"body"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -949,6 +1018,7 @@ func (h *Handler) ReportPost(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Reason string `json:"reason"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -973,6 +1043,7 @@ func (h *Handler) ReportReply(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Reason string `json:"reason"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1025,7 +1096,7 @@ func (h *Handler) InstructorQueue(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	posts := h.service.ListPosts(false)
+	posts := h.service.ListPosts(false, "")
 	reports := h.service.ListOpenPostReports()
 	queue := make([]map[string]interface{}, 0, len(posts)+len(reports))
 
@@ -1088,35 +1159,20 @@ func (h *Handler) InstructorDismissReport(w http.ResponseWriter, r *http.Request
 
 func (h *Handler) InstructorReportHistory(w http.ResponseWriter, r *http.Request) {
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
-	days := 30
-	page := 1
-	pageSize := 12
-
-	if rawPage := strings.TrimSpace(r.URL.Query().Get("page")); rawPage != "" {
-		parsed, err := strconv.Atoi(rawPage)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid page"})
-			return
-		}
-		page = parsed
+	page, err := queryIntDefault(r, "page", 1)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid page"})
+		return
 	}
-
-	if rawPageSize := strings.TrimSpace(r.URL.Query().Get("pageSize")); rawPageSize != "" {
-		parsed, err := strconv.Atoi(rawPageSize)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid page size"})
-			return
-		}
-		pageSize = parsed
+	pageSize, err := queryIntDefault(r, "pageSize", 12)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid page size"})
+		return
 	}
-
-	if rawDays := strings.TrimSpace(r.URL.Query().Get("days")); rawDays != "" {
-		parsed, err := strconv.Atoi(rawDays)
-		if err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid days"})
-			return
-		}
-		days = parsed
+	days, err := queryIntDefault(r, "days", 30)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid days"})
+		return
 	}
 
 	history, err := h.service.ListReportHistory(status, days)
@@ -1141,6 +1197,7 @@ func (h *Handler) InstructorSubmitProposal(w http.ResponseWriter, r *http.Reques
 	}
 
 	var req usecase.ProposalSubmissionRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1169,6 +1226,7 @@ func (h *Handler) InstructorMyProposals(w http.ResponseWriter, r *http.Request) 
 func (h *Handler) AdminUpsertLearningPath(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 	var item domain.LearningPath
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1180,6 +1238,7 @@ func (h *Handler) AdminUpsertLearningPath(w http.ResponseWriter, r *http.Request
 func (h *Handler) AdminUpsertGuidedCourse(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 	var item domain.GuidedCourse
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1191,6 +1250,7 @@ func (h *Handler) AdminUpsertGuidedCourse(w http.ResponseWriter, r *http.Request
 func (h *Handler) AdminUpsertModule(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 	var item domain.Module
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1202,6 +1262,7 @@ func (h *Handler) AdminUpsertModule(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) AdminUpsertLesson(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 	var item domain.Lesson
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1213,6 +1274,7 @@ func (h *Handler) AdminUpsertLesson(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) AdminUpsertContent(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 	var item domain.ContentItem
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1228,6 +1290,8 @@ func (h *Handler) GetContentCatalog(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	w.Header().Set("ETag", fmt.Sprintf(`"%x"`, sha256OfBytes(catalog)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(catalog)
 }
@@ -1284,6 +1348,7 @@ func (h *Handler) AdminPublishContentCatalogVersion(w http.ResponseWriter, r *ht
 		Reason                   string `json:"reason"`
 		Confirm                  string `json:"confirm"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1312,6 +1377,7 @@ func (h *Handler) AdminRollbackContentCatalogVersion(w http.ResponseWriter, r *h
 		Reason                   string `json:"reason"`
 		Confirm                  string `json:"confirm"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1351,6 +1417,7 @@ func (h *Handler) AdminCompareContentCatalogVersions(w http.ResponseWriter, r *h
 func (h *Handler) AdminUpdateXPConfig(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 	var cfg domain.XPConfig
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1371,12 +1438,13 @@ func (h *Handler) AdminCreateMonitor(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 
 	var req usecase.AdminCreateMonitorRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
 	}
 
-	if err := validateStrongPassword(strings.TrimSpace(req.Password)); err != nil {
+	if err := usecase.ValidateStrongPassword(strings.TrimSpace(req.Password)); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -1400,13 +1468,14 @@ func (h *Handler) AdminUpdateMonitor(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 
 	var req usecase.AdminUpdateMonitorRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
 	}
 
 	if req.Password != nil {
-		if err := validateStrongPassword(strings.TrimSpace(*req.Password)); err != nil {
+		if err := usecase.ValidateStrongPassword(strings.TrimSpace(*req.Password)); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
@@ -1455,6 +1524,7 @@ func (h *Handler) AdminSetUserStatus(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IsActive bool `json:"isActive"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1533,6 +1603,7 @@ func (h *Handler) AdminApproveProposal(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Note string `json:"note"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
 	proposal, err := h.service.ReviewProposal(user.ID, chi.URLParam(r, "id"), "approved", req.Note)
@@ -1549,6 +1620,7 @@ func (h *Handler) AdminRejectProposal(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Note string `json:"note"`
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
 	proposal, err := h.service.ReviewProposal(user.ID, chi.URLParam(r, "id"), "rejected", req.Note)
@@ -1567,6 +1639,7 @@ func (h *Handler) AdminGetAuthRateLimit(w http.ResponseWriter, _ *http.Request) 
 func (h *Handler) AdminUpdateAuthRateLimit(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 	var req domain.AuthRateLimitConfig
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
 		return
@@ -1581,6 +1654,123 @@ func (h *Handler) AdminUpdateAuthRateLimit(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, cfg)
 }
 
+// --- Payment Handlers ---
+
+func (h *Handler) CreatePayment(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	var req domain.CreatePaymentRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+
+	if strings.TrimSpace(req.IdempotencyKey) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "idempotencyKey is required"})
+		return
+	}
+
+	resp, err := h.service.CreatePayment(user.ID, req)
+	if err != nil {
+		if errors.Is(err, usecase.ErrIdempotencyConflict) {
+			writeJSON(w, http.StatusConflict, resp)
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, resp)
+}
+
+func (h *Handler) PaymentWebhook(w http.ResponseWriter, r *http.Request) {
+	var req domain.PaymentWebhookRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+
+	if err := h.service.ProcessPaymentWebhook(req); err != nil {
+		log.Printf("payment webhook error: %v", err)
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *Handler) GetPayment(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	paymentID := chi.URLParam(r, "id")
+	payment, found := h.service.GetPayment(paymentID)
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "payment not found"})
+		return
+	}
+
+	if payment.UserID != user.ID && user.Role != domain.RoleAdmin {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, payment)
+}
+
+func (h *Handler) CheckRefund(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	paymentID := chi.URLParam(r, "id")
+	if paymentID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "payment id is required"})
+		return
+	}
+
+	eligibility := h.service.CheckRefundEligibility(user.ID, paymentID)
+	writeJSON(w, http.StatusOK, eligibility)
+}
+
+func (h *Handler) GetPaymentActivitySummary(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		return
+	}
+
+	paymentID := chi.URLParam(r, "id")
+	if paymentID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "payment id is required"})
+		return
+	}
+
+	summary, err := h.service.GetPaymentActivitySummary(user.ID, paymentID)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, summary)
+}
+
+func (h *Handler) ListExpiringSubscriptions(w http.ResponseWriter, _ *http.Request) {
+	users := h.service.CheckExpiringPlans()
+	writeJSON(w, http.StatusOK, users)
+}
+
 func writeJSON(w http.ResponseWriter, status int, payload interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -1592,28 +1782,6 @@ func writeJSONCached(w http.ResponseWriter, status int, payload interface{}, max
 	w.Header().Set("Cache-Control", fmt.Sprintf("public, max-age=%d", maxAgeSeconds))
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(payload)
-}
-
-func writeETag(w http.ResponseWriter, r *http.Request, payload interface{}) bool {
-	data, err := json.Marshal(payload)
-	if err != nil {
-		return false
-	}
-	hash := fmt.Sprintf("%x", sha256.Sum256(data))
-	etag := `"` + hash[:16] + `"`
-	w.Header().Set("ETag", etag)
-	if match := r.Header.Get("If-None-Match"); match == etag {
-		w.WriteHeader(http.StatusNotModified)
-		return true
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(data)
-	return true
-}
-
-func nowISO() string {
-	return time.Now().Format(time.RFC3339)
 }
 
 func isValidUsername(value string) bool {
@@ -1632,60 +1800,29 @@ func isValidUsername(value string) bool {
 }
 
 func shouldUseSecureCookies() bool {
-	appEnv := strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
-	cookieSecure := strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SECURE")))
 	return appEnv == "production" || cookieSecure == "true" || cookieSecure == "1"
-}
-
-func isProductionEnv() bool {
-	appEnv := strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
-	return appEnv == "production"
-}
-
-func validateStrongPassword(password string) error {
-	if len(password) < 12 {
-		return httpError("La contraseÃƒÂ±a debe tener al menos 12 caracteres.")
-	}
-
-	hasUpper := false
-	hasLower := false
-	hasDigit := false
-	hasSymbol := false
-
-	for _, r := range password {
-		switch {
-		case unicode.IsUpper(r):
-			hasUpper = true
-		case unicode.IsLower(r):
-			hasLower = true
-		case unicode.IsDigit(r):
-			hasDigit = true
-		default:
-			hasSymbol = true
-		}
-	}
-
-	if !hasUpper || !hasLower || !hasDigit || !hasSymbol {
-		return httpError("La contraseÃƒÂ±a debe incluir mayÃƒÂºscula, minÃƒÂºscula, nÃƒÂºmero y sÃƒÂ­mbolo.")
-	}
-
-	return nil
-}
-
-type httpError string
-
-func (e httpError) Error() string {
-	return string(e)
 }
 
 func setAuthCookie(w http.ResponseWriter, token string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     authCookieName,
 		Value:    token,
-		Path:     "/",
+		Path:     "/api",
 		HttpOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   24 * 60 * 60,
+		Expires:  time.Now().Add(24 * time.Hour),
+	})
+	// CSRF token cookie (readable by JS for double-submit cookie pattern)
+	csrfToken := generateCSRFToken()
+	http.SetCookie(w, &http.Cookie{
+		Name:     "__Host-csrf_token",
+		Value:    csrfToken,
+		Path:     "/api",
+		HttpOnly: false,
+		Secure:   secure,
+		SameSite: http.SameSiteStrictMode,
 		MaxAge:   24 * 60 * 60,
 	})
 }
@@ -1694,10 +1831,20 @@ func clearAuthCookie(w http.ResponseWriter, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     authCookieName,
 		Value:    "",
-		Path:     "/",
+		Path:     "/api",
 		HttpOnly: true,
 		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
+		SameSite: http.SameSiteStrictMode,
+		MaxAge:   -1,
+		Expires:  time.Unix(0, 0),
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name:     "__Host-csrf_token",
+		Value:    "",
+		Path:     "/api",
+		HttpOnly: false,
+		Secure:   secure,
+		SameSite: http.SameSiteStrictMode,
 		MaxAge:   -1,
 		Expires:  time.Unix(0, 0),
 	})
@@ -1737,6 +1884,21 @@ func paginateBounds(total, page, pageSize int) (int, int, int, int) {
 	}
 
 	return page, pageSize, start, end
+}
+
+func generateCSRFToken() string {
+	const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	b := make([]byte, 32)
+	for i := range b {
+		idx, _ := crand.Int(crand.Reader, big.NewInt(int64(len(charset))))
+		b[i] = charset[idx.Int64()]
+	}
+	return string(b)
+}
+
+func sha256OfBytes(data []byte) string {
+	h := sha256.Sum256(data)
+	return fmt.Sprintf("%x", h)
 }
 
 func (h *Handler) ScheduleMentoring(w http.ResponseWriter, r *http.Request) {

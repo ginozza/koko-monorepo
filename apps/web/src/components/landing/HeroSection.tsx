@@ -134,7 +134,7 @@ const HeroSection = () => {
             </p>
             <Button asChild size="lg" className="bg-terracotta text-white hover:bg-terracotta-hover gap-2 shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0 px-8 h-12">
               <Link to="/register">
-                Comenzar tu ruta
+                Prueba gratis ahora
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>

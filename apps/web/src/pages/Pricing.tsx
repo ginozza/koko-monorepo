@@ -4,7 +4,7 @@ import PricingSection from "@/components/landing/PricingSection";
 
 const Pricing = () => {
   return (
-    <div className="min-h-screen bg-parchment">
+    <div className="min-h-screen bg-parchment force-light">
       <LandingHeader />
       <main className="py-20">
         <div className="container mx-auto px-4 text-center mb-16">

@@ -49,6 +49,7 @@ type SessionUser = {
 type ProgressMe = {
   globalXp: number;
   domainXp: Record<string, number>;
+  skills: Record<string, number>;
   level: number;
   streak: number;
   achievements: string[];
@@ -212,21 +213,18 @@ const Profile = () => {
   const isStaffProfile = user?.role === "instructor" || user?.role === "admin";
 
   const skillPoints = useMemo(() => {
-    const domainXp = progress?.domainXp || {};
-    const compilers = Math.min(100, Math.round((domainXp.compilers || 0) / 5));
-    const os = Math.min(100, Math.round((domainXp["operating-systems"] || 0) / 5));
-    const ai = Math.min(100, Math.round((domainXp.ai || 0) / 5));
-    const consistency = Math.min(100, (progress?.streak || 0) * 8);
-    const depth = Math.min(100, (progress?.achievements?.length || 0) * 14);
-    const progression = Math.min(100, (progress?.level || 1) * 12);
+    const rawSkills = progress?.skills || {};
+
+    // Asymptotic progression formula for 0-100 scale: Final = min(100, floor(100 * (1 - exp(-XP / 1000))))
+    const calc = (xp: number) => Math.min(100, Math.floor(100 * (1 - Math.exp(-(xp || 0) / 1000))));
 
     return [
-      { label: "Compilers", value: compilers },
-      { label: "Sistemas", value: os },
-      { label: "IA", value: ai },
-      { label: "Racha", value: consistency },
-      { label: "Logros", value: depth },
-      { label: "Nivel", value: progression },
+      { label: "Fundamentos Teóricos", value: calc(rawSkills["theory"]) },
+      { label: "Implementación Práctica", value: calc(rawSkills["implementation"]) },
+      { label: "Resolución de Problemas", value: calc(rawSkills["problem_solving"]) },
+      { label: "Diseño y Arquitectura", value: calc(rawSkills["architecture"]) },
+      { label: "Rendimiento y Optimización", value: calc(rawSkills["performance"]) },
+      { label: "Buenas Prácticas", value: calc(rawSkills["best_practices"]) },
     ];
   }, [progress]);
 
@@ -363,10 +361,13 @@ const Profile = () => {
   };
 
   const onUpgradeMembership = () => {
-    if (user?.plan === "base") {
-      setSelectedBillingPlan("guided");
-      navigate("/billing?plan=guided");
-    } else if (user?.plan === "guided") {
+    if (user?.plan === "free_trial") {
+      setSelectedBillingPlan("base");
+      navigate("/billing?plan=base");
+    } else if (user?.plan === "base") {
+      setSelectedBillingPlan("pro");
+      navigate("/billing?plan=pro");
+    } else if (user?.plan === "pro") {
       setSelectedBillingPlan("plus");
       navigate("/billing?plan=plus");
     }
@@ -667,9 +668,6 @@ const Profile = () => {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="destructive" onClick={() => void onLogout()}>
-                    Cerrar sesión
-                  </Button>
                   <Button type="submit" disabled={saving}>{saving ? "Guardando..." : "Guardar"}</Button>
                 </div>
               </form>
@@ -681,22 +679,24 @@ const Profile = () => {
                   <h2 className="mb-1 text-xl font-bold text-foreground">Membresía</h2>
                   <p className="text-sm text-muted-foreground">
                     {user?.plan === "plus"
-                      ? "Estás en el plan máximo. Disfruta de mentorías 1:1 y soporte total."
-                      : user?.plan === "guided"
-                      ? "Tienes acceso a laboratorios ampliados, monitorías y revisiones."
+                      ? "Estás en el plan máximo. Disfruta de revisiones prioritarias y rutas personalizadas."
+                      : user?.plan === "pro"
+                      ? "Tienes acceso a laboratorios, monitorías grupales y grabaciones."
+                      : user?.plan === "free_trial"
+                      ? "Estás en la prueba gratuita. Suscríbete para acceder a todo el contenido."
                       : "Actualmente estás en Plan Base. Puedes mejorar cuando quieras."}
                   </p>
 
                   <div className="mt-4 rounded-xl bg-background/55 p-3 text-sm">
                     <p className="text-muted-foreground">Plan actual</p>
                     <p className="text-base font-semibold text-foreground">
-                      {user?.plan === "plus" ? "Plan Plus" : user?.plan === "guided" ? "Plan Guiado" : "Plan Base"}
+                      {user?.plan === "plus" ? "Plan Plus" : user?.plan === "pro" ? "Plan Pro" : user?.plan === "free_trial" ? "Prueba Gratis" : "Plan Base"}
                     </p>
                   </div>
 
                   <div className="mt-4 flex flex-wrap gap-2">
                     <Button type="button" onClick={onUpgradeMembership} disabled={user?.plan === "plus"}>
-                      {user?.plan === "plus" ? "Plan Plus activo" : user?.plan === "guided" ? "Mejorar a Plus" : "Mejorar membresía"}
+                      {user?.plan === "plus" ? "Plan Plus activo" : user?.plan === "pro" ? "Mejorar a Plus" : user?.plan === "free_trial" ? "Elegir plan" : "Mejorar membresía"}
                     </Button>
 
                     <AlertDialog>
@@ -779,6 +779,14 @@ const Profile = () => {
                 </article>
               </>
             ) : null}
+
+            {!isStaffProfile && (
+              <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+                <Button type="button" variant="destructive" onClick={() => void onLogout()}>
+                  Cerrar sesión
+                </Button>
+              </article>
+            )}
           </section>
         )}
       </main>

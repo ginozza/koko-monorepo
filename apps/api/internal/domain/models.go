@@ -16,9 +16,10 @@ const (
 type Plan string
 
 const (
-	PlanBase   Plan = "base"
-	PlanGuided Plan = "guided"
-	PlanPlus   Plan = "plus"
+	PlanBase      Plan = "base"
+	PlanPro       Plan = "pro"
+	PlanPlus      Plan = "plus"
+	PlanFreeTrial Plan = "free_trial"
 )
 
 type ContentType string
@@ -56,6 +57,7 @@ type User struct {
 	HoursTaught           float64        `json:"hoursTaught"`
 	GlobalXP              int            `json:"globalXp"`
 	DomainXP              map[string]int `json:"-"`
+	Skills                map[string]int `json:"skills"`
 	Level                 int            `json:"level"`
 	Streak                int            `json:"streak"`
 	Achievements          []string       `json:"achievements"`
@@ -65,6 +67,8 @@ type User struct {
 	EquippedBadges        []string       `json:"equippedBadges"`
 	EquippedIcon          string         `json:"equippedIcon"`
 	MentoringSessionsUsed int            `json:"mentoringSessionsUsed"`
+	PlanExpiresAt         *time.Time     `json:"-"`
+	TrialSandboxCompleted bool           `json:"-"`
 	ExecutionCredits      int            `json:"executionCredits"`
 	ExecutionCreditsAt    time.Time      `json:"executionCreditsAt"`
 }
@@ -77,10 +81,11 @@ type PublicProfile struct {
 	Bio          string   `json:"bio"`
 	Links        []string `json:"links"`
 	AvatarPreset int      `json:"avatarPreset"`
-	Level        int      `json:"level"`
-	Streak       int      `json:"streak"`
-	GlobalXP     int      `json:"globalXp"`
-	Achievements []string `json:"achievements"`
+	Level        int            `json:"level"`
+	Streak       int            `json:"streak"`
+	GlobalXP     int            `json:"globalXp"`
+	Skills       map[string]int `json:"skills"`
+	Achievements []string       `json:"achievements"`
 	Badge        string   `json:"badge"`
 	Badges       []string `json:"badges"`
 	Frame        string   `json:"frame"`
@@ -172,6 +177,7 @@ type ContentItem struct {
 	MonitorIDs              []string       `json:"monitorIds"`
 	TestCases               []TestCase     `json:"testCases"`
 	XPReward                int            `json:"xpReward"`
+	SkillRewards            map[string]int `json:"skillRewards,omitempty"`
 	ExecutionTimeoutSeconds int            `json:"executionTimeoutSeconds,omitempty"`
 	ConsumesExecutionQuota  bool           `json:"consumesExecutionQuota,omitempty"`
 	CreatedAt               time.Time      `json:"createdAt"`
@@ -263,22 +269,24 @@ const (
 // Monitors create sessions with an external meeting link; after the session
 // ends they can attach a recording link.
 type MentoringSession struct {
-	ID              string          `json:"id"`
-	MonitorID       string          `json:"monitorId"`
-	MonitorName     string          `json:"monitorName"`
-	MonitorUsername string          `json:"monitorUsername"`
-	CourseID        string          `json:"courseId,omitempty"`
-	CourseIDs       []string        `json:"courseIds,omitempty"`
-	Title           string          `json:"title"`
-	Description     string          `json:"description"`
-	Platform        SessionPlatform `json:"platform"`
-	SessionURL      string          `json:"sessionUrl"`
-	RecordingURL    string          `json:"recordingUrl,omitempty"`
-	ScheduledAt     time.Time       `json:"scheduledAt"`
-	DurationMinutes int             `json:"durationMinutes"`
-	Status          SessionStatus   `json:"status"`
-	CreatedAt       time.Time       `json:"createdAt"`
-	UpdatedAt       time.Time       `json:"updatedAt"`
+	ID               string          `json:"id"`
+	MonitorID        string          `json:"monitorId"`
+	MonitorName      string          `json:"monitorName"`
+	MonitorUsername  string          `json:"monitorUsername"`
+	CourseID         string          `json:"courseId,omitempty"`
+	CourseIDs        []string        `json:"courseIds,omitempty"`
+	Title            string          `json:"title"`
+	Description      string          `json:"description"`
+	Platform         SessionPlatform `json:"platform"`
+	SessionURL       string          `json:"sessionUrl"`
+	RecordingURL     string          `json:"recordingUrl,omitempty"`
+	ScheduledAt      time.Time       `json:"scheduledAt"`
+	DurationMinutes  int             `json:"durationMinutes"`
+	Status           SessionStatus   `json:"status"`
+	MaxAttendees     int             `json:"maxAttendees"`
+	CurrentAttendees int             `json:"currentAttendees"`
+	CreatedAt        time.Time       `json:"createdAt"`
+	UpdatedAt        time.Time       `json:"updatedAt"`
 }
 
 type CommunityPost struct {
@@ -328,13 +336,49 @@ type AuditLog struct {
 	CreatedAt time.Time         `json:"createdAt"`
 }
 
+type PaymentStatus string
+
+const (
+	PaymentPending   PaymentStatus = "pending"
+	PaymentCompleted PaymentStatus = "completed"
+	PaymentFailed    PaymentStatus = "failed"
+	PaymentRefunded  PaymentStatus = "refunded"
+)
+
 type PaymentEvent struct {
-	ID        string    `json:"id"`
-	UserID    string    `json:"userId"`
-	Plan      Plan      `json:"plan"`
-	AmountCOP int       `json:"amountCop"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"createdAt"`
+	ID                string         `json:"id"`
+	UserID            string         `json:"userId"`
+	Plan              Plan           `json:"plan"`
+	AmountCOP         int            `json:"amountCop"`
+	Status            PaymentStatus  `json:"status"`
+	IdempotencyKey    string         `json:"idempotencyKey,omitempty"`
+	Provider          string         `json:"provider"`
+	ProviderReference string         `json:"providerReference,omitempty"`
+	Description       string         `json:"description,omitempty"`
+	ProviderPayload   map[string]any `json:"-"`
+	ConfirmedAt       *time.Time     `json:"confirmedAt,omitempty"`
+	CreatedAt         time.Time      `json:"createdAt"`
+}
+
+type CreatePaymentRequest struct {
+	Plan           string `json:"plan"`
+	IdempotencyKey string `json:"idempotencyKey"`
+}
+
+type CreatePaymentResponse struct {
+	PaymentID      string         `json:"paymentId"`
+	Status         string         `json:"status"`
+	AmountCOP      int            `json:"amountCop"`
+	Plan           string         `json:"plan"`
+	Description    string         `json:"description,omitempty"`
+	ProviderConfig map[string]any `json:"providerConfig,omitempty"`
+}
+
+type PaymentWebhookRequest struct {
+	Reference string `json:"reference"`
+	Status    string `json:"status"`
+	Signature string `json:"signature,omitempty"`
+	Amount    int    `json:"amount,omitempty"`
 }
 
 type XPConfig struct {

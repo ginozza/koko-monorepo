@@ -3,7 +3,7 @@ import LandingFooter from "@/components/landing/LandingFooter";
 
 const Terms = () => {
   return (
-    <div className="min-h-screen bg-parchment">
+    <div className="min-h-screen bg-parchment force-light">
       <LandingHeader />
       <main className="container mx-auto px-4 py-20 max-w-4xl">
         <div className="mb-10 rounded-2xl border border-cream-border bg-ivory px-6 py-8 shadow-sm md:px-8">
@@ -46,10 +46,25 @@ const Terms = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">6. Reembolsos.</h2>
-            <p>Salvo disposición legal imperativa o política específica publicada, los pagos son en principio no reembolsables.</p>
-            <p>No obstante, Koko podrá evaluar solicitudes de buena fe dentro de siete (7) días calendario desde la compra, sujeto al uso realizado.</p>
-            <p>Servicios personalizados ya prestados no son reembolsables.</p>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">6. Reembolsos y Cancelaciones.</h2>
+
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.1 Derecho de Arrepentimiento.</h3>
+            <p>El usuario tiene hasta cuarenta y ocho (48) horas desde la confirmación del pago para solicitar el reembolso total de su suscripción, siempre que no haya hecho uso de los recursos de ejecución de código (sandbox) ni haya agendado mentorías. Koko reembolsará el 100% del valor pagado, asumiendo el costo de la comisión de la pasarela de pago.</p>
+
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.2 Reembolso Parcial.</h3>
+            <p>Entre las 48 horas y los siete (7) días calendario desde el pago, el usuario podrá solicitar reembolso parcial. Se deducirá la comisión de la pasarela de pago y un proporcional correspondiente al uso efectivo de la plataforma (ejecuciones de código, mentorías agendadas, cursos iniciados).</p>
+
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.3 Crédito en Plataforma.</h3>
+            <p>Transcurridos siete (7) días, o cuando el uso de la plataforma sea sustancial, Koko podrá ofrecer exclusivamente crédito para renovación o cambio de plan, sin reembolso monetario.</p>
+
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.4 No Reembolsable.</h3>
+            <p>No se otorgarán reembolsos después de treinta (30) días del pago, ni cuando se haya hecho uso intensivo de los recursos (ejecuciones ilimitadas, mentorías agendadas, o contenido descargado).</p>
+
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.5 Prevención de Abuso.</h3>
+            <p>Koko se reserva el derecho de denegar solicitudes de reembolso cuando detecte patrones de abuso. Se considerará abuso la solicitud de más de dos (2) reembolsos en un período de noventa (90) días.</p>
+
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.6 Procesamiento.</h3>
+            <p>Las solicitudes de reembolso se procesarán en un plazo máximo de diez (10) días hábiles. El reembolso se realizará a través del mismo medio de pago utilizado en la compra, cuando la pasarela lo permita.</p>
           </section>
 
           <section>

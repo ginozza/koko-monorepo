@@ -13,6 +13,7 @@ import (
 
 	"koko/api/internal/domain"
 	"koko/api/internal/repository"
+	"koko/api/internal/mail"
 	"koko/api/internal/usecase"
 )
 
@@ -46,7 +47,7 @@ func newTestFixture() *testFixture {
 	store.SaveUser(domain.User{ID: "u-admin", Email: "admin@koko.dev", Password: hashedAdmin, Username: "admin", Role: domain.RoleAdmin, IsActive: true})
 
 	hashedGuided, _ := usecase.HashPassword("guided123")
-	store.SaveUser(domain.User{ID: "u-guided", Email: "guided@koko.dev", Password: hashedGuided, Username: "guided", Role: domain.RoleUser, Plan: domain.PlanGuided, IsActive: true})
+	store.SaveUser(domain.User{ID: "u-guided", Email: "guided@koko.dev", Password: hashedGuided, Username: "guided", Role: domain.RoleUser, Plan: domain.PlanPro, IsActive: true})
 
 	hashedJuan, _ := usecase.HashPassword("juan123")
 	store.SaveUser(domain.User{ID: "u-juan", Email: "juansimancas007@koko.dev", Password: hashedJuan, Username: "juan", Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 500, IsActive: true})
@@ -54,8 +55,9 @@ func newTestFixture() *testFixture {
 	// Seed some content
 	store.UpsertSession(domain.MentoringSession{ID: "session-1", Title: "Sesión Test", Status: domain.SessionStatusUpcoming, ScheduledAt: time.Now().Add(24 * time.Hour)})
 	store.AddPost(domain.CommunityPost{ID: "post-1", Title: "Post 1", Body: "Cuerpo 1"})
+	store.AddPostReply(domain.CommunityReply{ID: "reply-1", PostID: "post-1", Body: "Respuesta de prueba", AuthorID: "u-juan"})
 
-	service := usecase.NewPlatformService(store, "test-secret", "http://executor.invalid", "")
+	service := usecase.NewPlatformService(store, "test-secret", "http://executor.invalid", "", mail.NewMailer("", "", "", "", ""), usecase.PaymentConfig{})
 	handler := NewHandler(service, "http://localhost:3000")
 
 	return &testFixture{
@@ -397,7 +399,7 @@ func TestUpdateProfileRejectsDuplicateUsername(t *testing.T) {
 	fx := newTestFixture()
 	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
 
-	resp := performRequest(fx.router, http.MethodPatch, "/auth/profile", auth, []byte(`{"username":"pinguinodinamico"}`))
+	resp := performRequest(fx.router, http.MethodPatch, "/auth/profile", auth, []byte(`{"username":"guided"}`))
 	if resp.Code != http.StatusConflict {
 		t.Fatalf("expected 409 for duplicate username, got %d", resp.Code)
 	}

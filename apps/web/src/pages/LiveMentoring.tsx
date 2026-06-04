@@ -239,7 +239,7 @@ const LiveMentoring = () => {
   if (loading) return <LiveMentoringSkeleton />;
 
   const isMonitor = user?.role === "admin" || user?.role === "instructor";
-  const isGuided = user?.plan === "guided" || isMonitor;
+  const isProOrHigher = user?.plan === "pro" || user?.plan === "plus" || isMonitor;
   const upcoming = sessions.filter(s => s.status === "upcoming" || s.status === "live");
   const past = sessions.filter(s => s.status === "ended");
 
@@ -253,7 +253,7 @@ const LiveMentoring = () => {
         />
       )}
 
-      {!isGuided && (
+      {!isProOrHigher && (
         <div className="border-b border-primary/20 bg-primary/5 px-4 py-2.5">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
             <p className="text-sm text-foreground/80">
@@ -296,7 +296,7 @@ const LiveMentoring = () => {
           ) : (
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {upcoming.map(s => (
-                <SessionCard key={s.id} session={s} user={user} isGuided={isGuided}
+                <SessionCard key={s.id} session={s} user={user} isProOrHigher={isProOrHigher}
                   onEdit={() => setModalSession(s)} onDelete={() => handleDelete(s.id)} />
               ))}
             </div>
@@ -310,7 +310,7 @@ const LiveMentoring = () => {
           ) : (
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {past.map(s => (
-                <SessionCard key={s.id} session={s} user={user} isPast isGuided={isGuided}
+                <SessionCard key={s.id} session={s} user={user} isPast isProOrHigher={isProOrHigher}
                   onEdit={() => setModalSession(s)} onDelete={() => handleDelete(s.id)} />
               ))}
             </div>
@@ -357,12 +357,12 @@ const getPlatformLabel = (p: SessionPlatform) => {
 };
 
 const SessionCard = ({
-  session, user, isPast = false, isGuided = false, onEdit, onDelete,
+  session, user, isPast = false, isProOrHigher = false, onEdit, onDelete,
 }: {
   session: MentoringSession;
   user: User | null;
   isPast?: boolean;
-  isGuided?: boolean;
+  isProOrHigher?: boolean;
   onEdit: () => void;
   onDelete: () => void;
 }) => {
@@ -415,7 +415,7 @@ const SessionCard = ({
               Grabación no disponible
             </Button>
           )
-        ) : isGuided ? (
+        ) : isProOrHigher ? (
           <Button asChild className="w-full">
             <a href={session.sessionUrl} target="_blank" rel="noreferrer">
               Unirse a sesión <ExternalLink className="ml-2 h-4 w-4" />

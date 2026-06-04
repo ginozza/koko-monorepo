@@ -1,0 +1,14 @@
+DROP INDEX IF EXISTS idx_guided_courses_learning_path;
+DROP INDEX IF EXISTS idx_modules_learning_path;
+DROP INDEX IF EXISTS idx_modules_guided_course;
+DROP INDEX IF EXISTS idx_lessons_module;
+DROP INDEX IF EXISTS idx_content_items_lesson;
+DROP INDEX IF EXISTS idx_course_enrollments_course;
+DROP INDEX IF EXISTS idx_mentoring_sessions_monitor;
+DROP INDEX IF EXISTS idx_mentoring_bookings_session;
+DROP INDEX IF EXISTS idx_community_posts_author;
+DROP INDEX IF EXISTS idx_community_replies_post;
+DROP INDEX IF EXISTS idx_community_replies_author;
+DROP INDEX IF EXISTS idx_content_proposals_author;
+DROP INDEX IF EXISTS idx_audit_logs_created_at;
+DROP INDEX IF EXISTS idx_audit_logs_actor_action;

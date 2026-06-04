@@ -38,30 +38,32 @@ func NewPostgresRepository(db *sql.DB, redisAddr string) *PostgresRepository {
 
 func (r *PostgresRepository) GetUser(id string) (domain.User, bool) {
 	row := r.db.QueryRow(`
-		SELECT id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used
-		FROM users WHERE id = $1`, id)
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed
+		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.id = $1`, id)
 	return r.scanUser(row)
 }
 
 func (r *PostgresRepository) GetUserByEmail(email string) (domain.User, bool) {
 	row := r.db.QueryRow(`
-		SELECT id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used
-		FROM users WHERE email = $1`, email)
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed
+		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.email = $1`, email)
 	return r.scanUser(row)
 }
 
 func (r *PostgresRepository) GetUserByUsername(username string) (domain.User, bool) {
 	row := r.db.QueryRow(`
-		SELECT id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used
-		FROM users WHERE username = $1`, username)
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed
+		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.username = $1`, username)
 	return r.scanUser(row)
 }
 
 func (r *PostgresRepository) scanUser(row *sql.Row) (domain.User, bool) {
 	var u domain.User
-	var domainXP, links, monitorCourseIDs, achievements, unlockedItems, equippedBadges []byte
+	var domainXP, skillsXP, links, monitorCourseIDs, achievements, unlockedItems, equippedBadges []byte
+	var planExpiresAt sql.NullTime
+	var trialSandboxCompleted sql.NullBool
 	err := row.Scan(
-		&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed,
+		&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -69,32 +71,72 @@ func (r *PostgresRepository) scanUser(row *sql.Row) (domain.User, bool) {
 		}
 		return u, false
 	}
+	if planExpiresAt.Valid {
+		u.PlanExpiresAt = &planExpiresAt.Time
+	}
+	if trialSandboxCompleted.Valid {
+		u.TrialSandboxCompleted = trialSandboxCompleted.Bool
+	}
 	json.Unmarshal(domainXP, &u.DomainXP)
 	json.Unmarshal(links, &u.Links)
 	json.Unmarshal(monitorCourseIDs, &u.MonitorCourseIDs)
 	json.Unmarshal(achievements, &u.Achievements)
 	json.Unmarshal(unlockedItems, &u.UnlockedItems)
 	json.Unmarshal(equippedBadges, &u.EquippedBadges)
+	json.Unmarshal(skillsXP, &u.Skills)
 	return u, true
 }
 
 func (r *PostgresRepository) SaveUser(u domain.User) {
 	domainXP, _ := json.Marshal(u.DomainXP)
 	links, _ := json.Marshal(u.Links)
+	skillsXP, _ := json.Marshal(u.Skills)
 	monitorCourseIDs, _ := json.Marshal(u.MonitorCourseIDs)
 	achievements, _ := json.Marshal(u.Achievements)
 	unlockedItems, _ := json.Marshal(u.UnlockedItems)
 	equippedBadges, _ := json.Marshal(u.EquippedBadges)
 
-	_, err := r.db.Exec(`
-		INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
+	tx, err := r.db.Begin()
+	if err != nil {
+		fmt.Printf("Error starting transaction: %v\n", err)
+		return
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(`
+		INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, skills, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
 		ON CONFLICT (id) DO UPDATE SET
-			name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, plan = EXCLUDED.plan, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()`,
-		u.ID, u.Name, u.Username, u.University, u.Bio, links, u.Email, u.AvatarPreset, u.Password, u.Role, u.Plan, u.IsActive, monitorCourseIDs, u.HoursTaught, u.GlobalXP, domainXP, u.Level, u.Streak, achievements, unlockedItems, u.EquippedFrame, u.EquippedBadge, equippedBadges, u.EquippedIcon, u.MentoringSessionsUsed,
+			name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, skills = EXCLUDED.skills, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()`,
+		u.ID, u.Name, u.Username, u.University, u.Bio, links, u.Email, u.AvatarPreset, u.Password, u.Role, u.IsActive, monitorCourseIDs, u.HoursTaught, u.GlobalXP, domainXP, skillsXP, u.Level, u.Streak, achievements, unlockedItems, u.EquippedFrame, u.EquippedBadge, equippedBadges, u.EquippedIcon, u.MentoringSessionsUsed,
 	)
 	if err != nil {
 		fmt.Printf("Error saving user: %v\n", err)
+		return
+	}
+
+	// Subscriptions are only for regular users. Admin/instructor accounts skip.
+	if u.Plan != "" && u.Role != domain.RoleAdmin && u.Role != domain.RoleInstructor {
+		_, err = tx.Exec(`
+			INSERT INTO user_subscriptions (user_id, plan, plan_expires_at, trial_sandbox_completed, updated_at)
+			VALUES ($1, $2, $3, $4, NOW())
+			ON CONFLICT (user_id) DO UPDATE SET
+				plan = EXCLUDED.plan,
+				plan_expires_at = EXCLUDED.plan_expires_at,
+				trial_sandbox_completed = EXCLUDED.trial_sandbox_completed,
+				updated_at = NOW()`,
+			u.ID, u.Plan, u.PlanExpiresAt, u.TrialSandboxCompleted,
+		)
+	} else {
+		_, err = tx.Exec(`DELETE FROM user_subscriptions WHERE user_id = $1`, u.ID)
+	}
+	if err != nil {
+		fmt.Printf("Error saving user subscription: %v\n", err)
+		return
+	}
+
+	if err := tx.Commit(); err != nil {
+		fmt.Printf("Error committing transaction: %v\n", err)
 	}
 }
 
@@ -108,7 +150,7 @@ func (r *PostgresRepository) SetUserPassword(userID, hashedPassword string) bool
 }
 
 func (r *PostgresRepository) ListUsers() []domain.User {
-	rows, err := r.db.Query(`SELECT id, name, username, university, bio, links, email, avatar_preset, password_hash, role, plan, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used FROM users`)
+	rows, err := r.db.Query(`SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id`)
 	if err != nil {
 		return nil
 	}
@@ -117,10 +159,19 @@ func (r *PostgresRepository) ListUsers() []domain.User {
 	var users []domain.User
 	for rows.Next() {
 		var u domain.User
-		var domainXP, links, monitorCourseIDs, achievements, unlockedItems, equippedBadges []byte
-		rows.Scan(&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed)
+		var domainXP, skillsXP, links, monitorCourseIDs, achievements, unlockedItems, equippedBadges []byte
+		var planExpiresAt sql.NullTime
+		var trialSandboxCompleted sql.NullBool
+		rows.Scan(&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted)
+		if planExpiresAt.Valid {
+			u.PlanExpiresAt = &planExpiresAt.Time
+		}
+		if trialSandboxCompleted.Valid {
+			u.TrialSandboxCompleted = trialSandboxCompleted.Bool
+		}
 		json.Unmarshal(domainXP, &u.DomainXP)
 		json.Unmarshal(links, &u.Links)
+		json.Unmarshal(skillsXP, &u.Skills)
 		json.Unmarshal(monitorCourseIDs, &u.MonitorCourseIDs)
 		json.Unmarshal(achievements, &u.Achievements)
 		json.Unmarshal(unlockedItems, &u.UnlockedItems)
@@ -148,31 +199,93 @@ func (r *PostgresRepository) SetUserActive(id string, active bool) (domain.User,
 	return u, ok
 }
 
+func (r *PostgresRepository) AddUserXP(userID string, amount int) error {
+	_, err := r.db.Exec(`UPDATE users SET global_xp = global_xp + $1, updated_at = NOW() WHERE id = $2`, amount, userID)
+	return err
+}
+
+func (r *PostgresRepository) SetNXWithTTL(key string, value string, ttl time.Duration) bool {
+	ok, err := r.redis.SetNX(context.Background(), key, value, ttl).Result()
+	return ok && err == nil
+}
+
+func (r *PostgresRepository) ListRankings(limit int) []domain.RankingEntry {
+	if limit <= 0 {
+		limit = 20
+	}
+	rows, err := r.db.Query(`
+		SELECT u.id, u.name, u.username, u.avatar_preset, u.level, u.streak, u.global_xp, u.equipped_badge
+		FROM users u
+		WHERE u.is_active = true
+		ORDER BY u.global_xp DESC, u.level DESC, u.streak DESC, u.username ASC
+		LIMIT $1`, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var entries []domain.RankingEntry
+	rank := 1
+	for rows.Next() {
+		var e domain.RankingEntry
+		err := rows.Scan(&e.UserID, &e.Name, &e.Username, &e.AvatarPreset, &e.Level, &e.Streak, &e.GlobalXP, &e.Badge)
+		if err != nil {
+			continue
+		}
+		e.Rank = rank
+		rank++
+		entries = append(entries, e)
+	}
+	return entries
+}
+
 // --- Auth & Security (Redis Based) ---
 
 func (r *PostgresRepository) SavePasswordResetToken(token string, userID string, duration time.Duration) {
 	r.redis.Set(context.Background(), "reset_token:"+token, userID, duration)
 }
 
-func (r *PostgresRepository) CheckRateLimit(key string, limit int, window time.Duration) (bool, time.Duration) {
+const rateLimitScript = `
+local key = KEYS[1]
+local limit = tonumber(ARGV[1])
+local window = tonumber(ARGV[2])
+
+local current = redis.call('INCR', key)
+if current == 1 then
+    redis.call('EXPIRE', key, window)
+end
+local ttl = redis.call('TTL', key)
+if ttl < 0 then ttl = window end
+
+if current > limit then
+    return {0, ttl}
+end
+return {1, ttl}
+`
+
+func (r *PostgresRepository) CheckRateLimit(key string, limit int, window time.Duration) (bool, time.Duration, error) {
 	ctx := context.Background()
 	k := "rl:" + key
-	
-	count, err := r.redis.Incr(ctx, k).Result()
+
+	result, err := r.redis.Eval(ctx, rateLimitScript, []string{k}, limit, int(window.Seconds())).Result()
 	if err != nil {
-		return true, 0 // Fail open
+		return false, 0, err // Fail closed — return error so middleware can respond 503
 	}
-	
-	if count == 1 {
-		r.redis.Expire(ctx, k, window)
+	arr, ok := result.([]interface{})
+	if !ok || len(arr) < 2 {
+		return false, 0, fmt.Errorf("unexpected rate limit result type: %T", result)
 	}
-	
-	if int(count) > limit {
-		ttl, _ := r.redis.TTL(ctx, k).Result()
-		return false, ttl
+
+	allowed, _ := arr[0].(int64)
+	ttl, _ := arr[1].(int64)
+
+	if allowed == 0 {
+		if ttl < 0 {
+			ttl = int64(window.Seconds())
+		}
+		return false, time.Duration(ttl) * time.Second, nil
 	}
-	
-	return true, 0
+	return true, 0, nil
 }
 
 func (r *PostgresRepository) BlacklistToken(tokenID string, duration time.Duration) {
@@ -183,6 +296,18 @@ func (r *PostgresRepository) IsTokenBlacklisted(tokenID string) bool {
 	ctx := context.Background()
 	exists, _ := r.redis.Exists(ctx, "bl_token:"+tokenID).Result()
 	return exists > 0
+}
+
+func (r *PostgresRepository) RecordPasswordChanged(userID string) {
+	r.redis.Set(context.Background(), "pwd_changed:"+userID, time.Now().Unix(), 365*24*time.Hour)
+}
+
+func (r *PostgresRepository) GetPasswordChangedUnix(userID string) int64 {
+	val, err := r.redis.Get(context.Background(), "pwd_changed:"+userID).Int64()
+	if err != nil {
+		return 0
+	}
+	return val
 }
 
 func (r *PostgresRepository) ConsumePasswordResetToken(token string) (string, bool) {
@@ -196,51 +321,83 @@ func (r *PostgresRepository) ConsumePasswordResetToken(token string) (string, bo
 	return userID, true
 }
 
+const execLimitScript = `
+local key = KEYS[1]
+local now = tonumber(ARGV[1])
+local maxEvents = tonumber(ARGV[2])
+local cutoff = tonumber(ARGV[3])
+local expireSec = tonumber(ARGV[4])
+
+redis.call('LPUSH', key, now)
+redis.call('LTRIM', key, 0, maxEvents - 1)
+redis.call('EXPIRE', key, expireSec)
+
+local attempts = redis.call('LRANGE', key, 0, -1)
+local count = 0
+local oldest = now
+for _, ts in ipairs(attempts) do
+    if tonumber(ts) > cutoff then
+        count = count + 1
+        oldest = tonumber(ts)
+    end
+end
+
+return {count, oldest}
+`
+
 func (r *PostgresRepository) RegisterExecutionAttempt(userID string, now time.Time, window time.Duration, maxEvents int) (bool, time.Duration, int) {
 	ctx := context.Background()
 	key := "exec_limit:" + userID
-	
-	// Use Redis List for sliding window rate limiting
+
 	nowUnix := now.Unix()
 	cutoff := now.Add(-window).Unix()
-	
-	// Add current attempt
-	r.redis.LPush(ctx, key, nowUnix)
-	r.redis.LTrim(ctx, key, 0, int64(maxEvents)) // Keep only maxEvents
-	r.redis.Expire(ctx, key, window)
 
-	// Get all attempts
-	attempts, _ := r.redis.LRange(ctx, key, 0, -1).Result()
-	
-	count := 0
-	var oldest string
-	for _, a := range attempts {
-		var ts int64
-		fmt.Sscanf(a, "%d", &ts)
-		if ts > cutoff {
-			count++
-			oldest = a
-		}
+	result, err := r.redis.Eval(ctx, execLimitScript, []string{key}, nowUnix, maxEvents, cutoff, int(window.Seconds())).Result()
+	if err != nil {
+		return true, 0, maxEvents // Fail open
+	}
+	arr, ok := result.([]interface{})
+	if !ok || len(arr) < 2 {
+		return true, 0, maxEvents
 	}
 
-	if count > maxEvents {
-		var oldestTs int64
-		fmt.Sscanf(oldest, "%d", &oldestTs)
-		retryAfter := window - now.Sub(time.Unix(oldestTs, 0))
+	count, _ := arr[0].(int64)
+	oldest, _ := arr[1].(int64)
+
+	events := int(count)
+	if events > maxEvents {
+		retryAfter := window - now.Sub(time.Unix(oldest, 0))
 		return false, retryAfter, 0
 	}
 
-	return true, 0, maxEvents - count
+	return true, 0, maxEvents - events
 }
 
-func (r *PostgresRepository) ConsumeExecutionCredit(userID string, now time.Time, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool) {
-	// For execution credits, we use the DB to persist them
+func (r *PostgresRepository) ConsumeExecutionCredit(userID string, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool) {
+	// Try atomic decrement first (TOCTOU safe)
+	res, err := r.db.Exec(`UPDATE users SET execution_credits = execution_credits - 1, updated_at = NOW() WHERE id = $1 AND execution_credits > 0`, userID)
+	if err != nil {
+		return domain.User{}, false, false
+	}
+	rows, _ := res.RowsAffected()
+	if rows == 0 {
+		// No credits available — try refill (read-modify-write is acceptable since this is a cold path)
+		return r.refillExecutionCredits(userID, maxCredits, refillAmount, refillEvery)
+	}
+	u, ok := r.GetUser(userID)
+	if !ok {
+		return domain.User{}, false, false
+	}
+	return u, true, true
+}
+
+func (r *PostgresRepository) refillExecutionCredits(userID string, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool) {
 	u, ok := r.GetUser(userID)
 	if !ok {
 		return u, false, false
 	}
 
-	// Refill logic
+	now := time.Now()
 	if u.ExecutionCreditsAt.IsZero() {
 		u.ExecutionCreditsAt = now
 		u.ExecutionCredits = maxCredits
@@ -261,21 +418,52 @@ func (r *PostgresRepository) ConsumeExecutionCredit(userID string, now time.Time
 		return u, true, false
 	}
 
-	u.ExecutionCredits--
-	r.SaveUser(u)
+	// Try atomic decrement again after refill
+	res, err := r.db.Exec(`UPDATE users SET execution_credits = execution_credits - 1, updated_at = NOW() WHERE id = $1 AND execution_credits > 0`, userID)
+	if err != nil {
+		r.SaveUser(u)
+		return u, true, false
+	}
+	rows, _ := res.RowsAffected()
+	if rows == 0 {
+		r.SaveUser(u)
+		return u, true, false
+	}
+
+	u, ok = r.GetUser(userID)
+	if !ok {
+		return domain.User{}, false, false
+	}
 	return u, true, true
 }
 
 // --- Community ---
 
-func (r *PostgresRepository) ListPosts(includeHidden bool) []domain.CommunityPost {
+func (r *PostgresRepository) ListPosts(includeHidden bool, search string) []domain.CommunityPost {
 	query := `SELECT id, author_id, author_name, category, title, body, hidden, created_at FROM community_posts`
-	if !includeHidden {
-		query += ` WHERE hidden = false`
-	}
-	query += ` ORDER BY created_at DESC`
+	var conditions []string
+	var args []interface{}
+	paramIdx := 0
 
-	rows, err := r.db.Query(query)
+	if !includeHidden {
+		paramIdx++
+		conditions = append(conditions, fmt.Sprintf("hidden = $%d", paramIdx))
+		args = append(args, false)
+	}
+
+	if search != "" {
+		paramIdx++
+		pattern := "%" + search + "%"
+		conditions = append(conditions, fmt.Sprintf("(title ILIKE $%d OR body ILIKE $%d)", paramIdx, paramIdx))
+		args = append(args, pattern)
+	}
+
+	if len(conditions) > 0 {
+		query += " WHERE " + strings.Join(conditions, " AND ")
+	}
+	query += " ORDER BY created_at DESC"
+
+	rows, err := r.db.Query(query, args...)
 	if err != nil {
 		return nil
 	}
@@ -343,7 +531,13 @@ func (r *PostgresRepository) ListPostReplies(postID string) []domain.CommunityRe
 	return replies
 }
 func (r *PostgresRepository) GetXPConfig() domain.XPConfig {
-	// For now, return default XP config. In production this could be in DB.
+	val, err := r.redis.Get(context.Background(), "config:xp").Bytes()
+	if err == nil {
+		var cfg domain.XPConfig
+		if json.Unmarshal(val, &cfg) == nil {
+			return cfg
+		}
+	}
 	return domain.XPConfig{
 		Exercise: 5,
 		Exam:     100,
@@ -353,12 +547,17 @@ func (r *PostgresRepository) GetXPConfig() domain.XPConfig {
 }
 
 func (r *PostgresRepository) ResolvePathDomainByContent(contentID string) string {
-	// Simple heuristic or join query. 
-	// For now, we assume everything is "compilers" or "os" based on ID prefix.
-	if strings.HasPrefix(contentID, "os") {
-		return "os"
+	var domain string
+	err := r.db.QueryRow(`
+		SELECT lp.domain FROM content_items ci
+		JOIN lessons l ON ci.lesson_id = l.id
+		JOIN modules m ON l.module_id = m.id
+		LEFT JOIN learning_paths lp ON m.learning_path_id = lp.id
+		WHERE ci.id = $1`, contentID).Scan(&domain)
+	if err != nil || domain == "" {
+		return "compilers"
 	}
-	return "compilers"
+	return domain
 }
 func (r *PostgresRepository) AddPostReply(reply domain.CommunityReply) (domain.CommunityReply, bool) {
 	_, err := r.db.Exec(`
@@ -471,7 +670,7 @@ func (r *PostgresRepository) UpdatePostReport(report domain.CommunityReport) boo
 // --- Mentoring ---
 
 func (r *PostgresRepository) ListSessions(courseID, status string) []domain.MentoringSession {
-	query := `SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, created_at, updated_at FROM mentoring_sessions`
+	query := `SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, created_at, updated_at FROM mentoring_sessions`
 	var args []interface{}
 	whereCount := 0
 
@@ -502,7 +701,7 @@ func (r *PostgresRepository) ListSessions(courseID, status string) []domain.Ment
 	for rows.Next() {
 		var s domain.MentoringSession
 		var courseIDs []byte
-		rows.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.CreatedAt, &s.UpdatedAt)
+		rows.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.CreatedAt, &s.UpdatedAt)
 		json.Unmarshal(courseIDs, &s.CourseIDs)
 		sessions = append(sessions, s)
 	}
@@ -510,10 +709,10 @@ func (r *PostgresRepository) ListSessions(courseID, status string) []domain.Ment
 }
 
 func (r *PostgresRepository) GetSession(id string) (domain.MentoringSession, bool) {
-	row := r.db.QueryRow(`SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, created_at, updated_at FROM mentoring_sessions WHERE id = $1`, id)
+	row := r.db.QueryRow(`SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, created_at, updated_at FROM mentoring_sessions WHERE id = $1`, id)
 	var s domain.MentoringSession
 	var courseIDs []byte
-	err := row.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.CreatedAt, &s.UpdatedAt)
+	err := row.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.CreatedAt, &s.UpdatedAt)
 	if err != nil {
 		return s, false
 	}
@@ -524,11 +723,11 @@ func (r *PostgresRepository) GetSession(id string) (domain.MentoringSession, boo
 func (r *PostgresRepository) UpsertSession(s domain.MentoringSession) {
 	courseIDs, _ := json.Marshal(s.CourseIDs)
 	_, err := r.db.Exec(`
-		INSERT INTO mentoring_sessions (id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
+		INSERT INTO mentoring_sessions (id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())
 		ON CONFLICT (id) DO UPDATE SET
-			monitor_name = EXCLUDED.monitor_name, monitor_username = EXCLUDED.monitor_username, course_id = EXCLUDED.course_id, course_ids = EXCLUDED.course_ids, title = EXCLUDED.title, description = EXCLUDED.description, platform = EXCLUDED.platform, session_url = EXCLUDED.session_url, recording_url = EXCLUDED.recording_url, scheduled_at = EXCLUDED.scheduled_at, duration_minutes = EXCLUDED.duration_minutes, status = EXCLUDED.status, updated_at = NOW()`,
-		s.ID, s.MonitorID, s.MonitorName, s.MonitorUsername, s.CourseID, courseIDs, s.Title, s.Description, s.Platform, s.SessionURL, s.RecordingURL, s.ScheduledAt, s.DurationMinutes, s.Status,
+			monitor_name = EXCLUDED.monitor_name, monitor_username = EXCLUDED.monitor_username, course_id = EXCLUDED.course_id, course_ids = EXCLUDED.course_ids, title = EXCLUDED.title, description = EXCLUDED.description, platform = EXCLUDED.platform, session_url = EXCLUDED.session_url, recording_url = EXCLUDED.recording_url, scheduled_at = EXCLUDED.scheduled_at, duration_minutes = EXCLUDED.duration_minutes, status = EXCLUDED.status, max_attendees = EXCLUDED.max_attendees, updated_at = NOW()`,
+		s.ID, s.MonitorID, s.MonitorName, s.MonitorUsername, s.CourseID, courseIDs, s.Title, s.Description, s.Platform, s.SessionURL, s.RecordingURL, s.ScheduledAt, s.DurationMinutes, s.Status, s.MaxAttendees, s.CurrentAttendees,
 	)
 	if err != nil {
 		fmt.Printf("Error upserting session: %v\n", err)
@@ -545,13 +744,32 @@ func (r *PostgresRepository) DeleteSession(id string) bool {
 }
 
 func (r *PostgresRepository) BookSession(userID, sessionID string) error {
-	_, err := r.db.Exec(`INSERT INTO mentoring_bookings (user_id, session_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, userID, sessionID)
+	// Atomic: only insert if capacity not exceeded and user not already booked
+	res, err := r.db.Exec(`
+		INSERT INTO mentoring_bookings (user_id, session_id)
+		SELECT $1, $2
+		WHERE EXISTS (
+			SELECT 1 FROM mentoring_sessions
+			WHERE id = $2 AND current_attendees < max_attendees
+		)
+		AND NOT EXISTS (
+			SELECT 1 FROM mentoring_bookings WHERE user_id = $1 AND session_id = $2
+		)`, userID, sessionID)
+	if err != nil {
+		return err
+	}
+	rows, _ := res.RowsAffected()
+	if rows == 0 {
+		return fmt.Errorf("session is full or already booked")
+	}
+	// Increment counter
+	_, err = r.db.Exec(`UPDATE mentoring_sessions SET current_attendees = current_attendees + 1 WHERE id = $1`, sessionID)
 	return err
 }
 
 func (r *PostgresRepository) ListUserBookings(userID string) []domain.MentoringSession {
 	rows, err := r.db.Query(`
-		SELECT s.id, s.monitor_id, s.monitor_name, s.monitor_username, s.course_id, s.course_ids, s.title, s.description, s.platform, s.session_url, s.recording_url, s.scheduled_at, s.duration_minutes, s.status, s.created_at, s.updated_at 
+		SELECT s.id, s.monitor_id, s.monitor_name, s.monitor_username, s.course_id, s.course_ids, s.title, s.description, s.platform, s.session_url, s.recording_url, s.scheduled_at, s.duration_minutes, s.status, s.max_attendees, s.current_attendees, s.created_at, s.updated_at 
 		FROM mentoring_sessions s
 		JOIN mentoring_bookings b ON s.id = b.session_id
 		WHERE b.user_id = $1
@@ -565,7 +783,7 @@ func (r *PostgresRepository) ListUserBookings(userID string) []domain.MentoringS
 	for rows.Next() {
 		var s domain.MentoringSession
 		var courseIDs []byte
-		rows.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.CreatedAt, &s.UpdatedAt)
+		rows.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.CreatedAt, &s.UpdatedAt)
 		json.Unmarshal(courseIDs, &s.CourseIDs)
 		sessions = append(sessions, s)
 	}
@@ -765,6 +983,32 @@ func (r *PostgresRepository) ListContentCatalogVersions(limit int) []domain.Cont
 	return list
 }
 
+func (r *PostgresRepository) CountAuditActions(userID, action, entity, entityID string, since time.Time) int {
+	query := `SELECT COUNT(*) FROM audit_logs WHERE actor_id = $1 AND action = $2`
+	args := []interface{}{userID, action}
+	paramIdx := 2
+
+	if entity != "" {
+		paramIdx++
+		query += fmt.Sprintf(` AND entity = $%d`, paramIdx)
+		args = append(args, entity)
+	}
+	if entityID != "" {
+		paramIdx++
+		query += fmt.Sprintf(` AND entity_id = $%d`, paramIdx)
+		args = append(args, entityID)
+	}
+	if !since.IsZero() {
+		paramIdx++
+		query += fmt.Sprintf(` AND created_at >= $%d`, paramIdx)
+		args = append(args, since)
+	}
+
+	var count int
+	r.db.QueryRow(query, args...).Scan(&count)
+	return count
+}
+
 func (r *PostgresRepository) AddAuditLog(log domain.AuditLog) {
 	meta, _ := json.Marshal(log.Meta)
 	_, err := r.db.Exec(`
@@ -809,6 +1053,20 @@ func (r *PostgresRepository) CountMetrics() map[string]int {
 	return m
 }
 
+func (r *PostgresRepository) ExistsAuditAction(userID, action, entity, entityID string) bool {
+	return r.CountAuditActions(userID, action, entity, entityID, time.Time{}) > 0
+}
+
+func (r *PostgresRepository) InvalidateRankingsCache() {
+	// Rankings are already served fresh from the DB — no cache to invalidate.
+}
+
+func (r *PostgresRepository) CountCourseReviews(courseID string) int {
+	var count int
+	r.db.QueryRow(`SELECT COUNT(*) FROM course_reviews WHERE course_id = $1`, courseID).Scan(&count)
+	return count
+}
+
 // --- Shop, Metadata & Reviews ---
 
 func (r *PostgresRepository) ListShopItems() []domain.ShopItem {
@@ -837,7 +1095,11 @@ func (r *PostgresRepository) UnlockShopItem(userID, itemID string) (domain.User,
 	}
 	defer tx.Rollback()
 
-	u, ok := r.GetUser(userID)
+	// Read user from the transaction
+	row := tx.QueryRow(`
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed
+		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.id = $1`, userID)
+	u, ok := r.scanUser(row)
 	if !ok {
 		return u, errors.New("user not found")
 	}
@@ -1232,14 +1494,17 @@ func (r *PostgresRepository) GetLesson(id string) (domain.Lesson, bool) {
 }
 
 func (r *PostgresRepository) GetContent(id string) (domain.ContentItem, bool) {
-	row := r.db.QueryRow(`SELECT id, lesson_id, type, title, statement, language, runtime_profile, test_cases, xp_reward, execution_timeout_seconds, consumes_execution_quota, created_at, updated_at FROM content_items WHERE id = $1`, id)
+	row := r.db.QueryRow(`SELECT id, lesson_id, type, title, statement, language, runtime_profile, test_cases, xp_reward, skill_rewards, execution_timeout_seconds, consumes_execution_quota, created_at, updated_at FROM content_items WHERE id = $1`, id)
 	var c domain.ContentItem
-	var testCases []byte
-	err := row.Scan(&c.ID, &c.LessonID, &c.Type, &c.Title, &c.Statement, &c.Language, &c.RuntimeProfile, &testCases, &c.XPReward, &c.ExecutionTimeoutSeconds, &c.ConsumesExecutionQuota, &c.CreatedAt, &c.UpdatedAt)
+	var testCases, skillRewards []byte
+	err := row.Scan(&c.ID, &c.LessonID, &c.Type, &c.Title, &c.Statement, &c.Language, &c.RuntimeProfile, &testCases, &c.XPReward, &skillRewards, &c.ExecutionTimeoutSeconds, &c.ConsumesExecutionQuota, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		return c, false
 	}
 	json.Unmarshal(testCases, &c.TestCases)
+	if len(skillRewards) > 0 {
+		json.Unmarshal(skillRewards, &c.SkillRewards)
+	}
 	return c, true
 }
 func (r *PostgresRepository) HardDeleteUser(id string) bool {
@@ -1252,12 +1517,23 @@ func (r *PostgresRepository) HardDeleteUser(id string) bool {
 }
 
 func (r *PostgresRepository) GetAuthRateLimitConfig() domain.AuthRateLimitConfig {
-	// For now, hardcoded. Could be in a table.
-	return domain.AuthRateLimitConfig{WindowSeconds: 60, MaxEvents: 5}
+	val, err := r.redis.Get(context.Background(), "config:auth_rate_limit").Bytes()
+	if err == nil {
+		var cfg domain.AuthRateLimitConfig
+		if json.Unmarshal(val, &cfg) == nil {
+			return cfg
+		}
+	}
+	return domain.AuthRateLimitConfig{WindowSeconds: 300, MaxEvents: 20}
 }
 
 func (r *PostgresRepository) SetAuthRateLimitConfig(config domain.AuthRateLimitConfig) {
-	// Implementation pending (save to Redis or DB)
+	jsonBytes, err := json.Marshal(config)
+	if err != nil {
+		fmt.Printf("Error marshaling auth rate limit config: %v\n", err)
+		return
+	}
+	r.redis.Set(context.Background(), "config:auth_rate_limit", jsonBytes, 0)
 }
 
 func (r *PostgresRepository) UpsertLearningPath(lp domain.LearningPath) {
@@ -1316,13 +1592,14 @@ func (r *PostgresRepository) UpsertLesson(l domain.Lesson) {
 
 func (r *PostgresRepository) UpsertContent(c domain.ContentItem) {
 	testCases, _ := json.Marshal(c.TestCases)
+	skillRewards, _ := json.Marshal(c.SkillRewards)
 	monitors, _ := json.Marshal(c.MonitorIDs)
 	_, err := r.db.Exec(`
-		INSERT INTO content_items (id, lesson_id, type, title, statement, language, runtime_profile, monitor_ids, test_cases, xp_reward, execution_timeout_seconds, consumes_execution_quota, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
+		INSERT INTO content_items (id, lesson_id, type, title, statement, language, runtime_profile, monitor_ids, test_cases, xp_reward, skill_rewards, execution_timeout_seconds, consumes_execution_quota, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
 		ON CONFLICT (id) DO UPDATE SET
-			lesson_id = EXCLUDED.lesson_id, type = EXCLUDED.type, title = EXCLUDED.title, statement = EXCLUDED.statement, language = EXCLUDED.language, runtime_profile = EXCLUDED.runtime_profile, monitor_ids = EXCLUDED.monitor_ids, test_cases = EXCLUDED.test_cases, xp_reward = EXCLUDED.xp_reward, execution_timeout_seconds = EXCLUDED.execution_timeout_seconds, consumes_execution_quota = EXCLUDED.consumes_execution_quota, updated_at = NOW()`,
-		c.ID, c.LessonID, c.Type, c.Title, c.Statement, c.Language, c.RuntimeProfile, monitors, testCases, c.XPReward, c.ExecutionTimeoutSeconds, c.ConsumesExecutionQuota,
+			lesson_id = EXCLUDED.lesson_id, type = EXCLUDED.type, title = EXCLUDED.title, statement = EXCLUDED.statement, language = EXCLUDED.language, runtime_profile = EXCLUDED.runtime_profile, monitor_ids = EXCLUDED.monitor_ids, test_cases = EXCLUDED.test_cases, xp_reward = EXCLUDED.xp_reward, skill_rewards = EXCLUDED.skill_rewards, execution_timeout_seconds = EXCLUDED.execution_timeout_seconds, consumes_execution_quota = EXCLUDED.consumes_execution_quota, updated_at = NOW()`,
+		c.ID, c.LessonID, c.Type, c.Title, c.Statement, c.Language, c.RuntimeProfile, monitors, testCases, c.XPReward, skillRewards, c.ExecutionTimeoutSeconds, c.ConsumesExecutionQuota,
 	)
 	if err != nil {
 		fmt.Printf("Error upserting content item: %v\n", err)
@@ -1330,7 +1607,7 @@ func (r *PostgresRepository) UpsertContent(c domain.ContentItem) {
 }
 
 func (r *PostgresRepository) UpdateXPConfig(config domain.XPConfig) {
-	// Implementation pending (save to Redis or DB)
+	r.SetXPConfig(config)
 }
 
 func (r *PostgresRepository) DeleteLearningPath(id string) bool {
@@ -1364,7 +1641,12 @@ func (r *PostgresRepository) DeleteContent(id string) bool {
 }
 
 func (r *PostgresRepository) SetXPConfig(config domain.XPConfig) {
-	// Implementation pending (save to Redis or DB)
+	jsonBytes, err := json.Marshal(config)
+	if err != nil {
+		fmt.Printf("Error marshaling XP config: %v\n", err)
+		return
+	}
+	r.redis.Set(context.Background(), "config:xp", jsonBytes, 0)
 }
 
 func (r *PostgresRepository) GetContentCatalogVersion(version int) (domain.ContentCatalogVersion, bool) {
@@ -1377,7 +1659,9 @@ func (r *PostgresRepository) GetContentCatalogVersion(version int) (domain.Conte
 }
 
 func (r *PostgresRepository) ListPaymentEvents() []domain.PaymentEvent {
-	rows, err := r.db.Query(`SELECT id, user_id, plan, amount_cop, status, created_at FROM payment_events ORDER BY created_at DESC`)
+	rows, err := r.db.Query(`
+		SELECT id, user_id, plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at
+		FROM payment_events ORDER BY created_at DESC`)
 	if err != nil {
 		return nil
 	}
@@ -1385,9 +1669,192 @@ func (r *PostgresRepository) ListPaymentEvents() []domain.PaymentEvent {
 
 	var list []domain.PaymentEvent
 	for rows.Next() {
-		var e domain.PaymentEvent
-		rows.Scan(&e.ID, &e.UserID, &e.Plan, &e.AmountCOP, &e.Status, &e.CreatedAt)
-		list = append(list, e)
+		list = append(list, scanPaymentEvent(rows))
 	}
 	return list
+}
+
+func (r *PostgresRepository) ListExpiringSubscriptions(days int) []domain.User {
+	rows, err := r.db.Query(`
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed
+		FROM users u
+		JOIN user_subscriptions s ON u.id = s.user_id
+		WHERE s.plan_expires_at BETWEEN NOW() AND NOW() + $1::interval
+		AND u.role = 'user'`, fmt.Sprintf("%d days", days))
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var users []domain.User
+	for rows.Next() {
+		var u domain.User
+		var domainXP, skillsXP, links, monitorCourseIDs, achievements, unlockedItems, equippedBadges []byte
+		var planExpiresAt sql.NullTime
+		var trialSandboxCompleted sql.NullBool
+		rows.Scan(&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted)
+		if planExpiresAt.Valid {
+			u.PlanExpiresAt = &planExpiresAt.Time
+		}
+		if trialSandboxCompleted.Valid {
+			u.TrialSandboxCompleted = trialSandboxCompleted.Bool
+		}
+		json.Unmarshal(domainXP, &u.DomainXP)
+		json.Unmarshal(links, &u.Links)
+		json.Unmarshal(skillsXP, &u.Skills)
+		json.Unmarshal(monitorCourseIDs, &u.MonitorCourseIDs)
+		json.Unmarshal(achievements, &u.Achievements)
+		json.Unmarshal(unlockedItems, &u.UnlockedItems)
+		json.Unmarshal(equippedBadges, &u.EquippedBadges)
+		users = append(users, u)
+	}
+	return users
+}
+
+func (r *PostgresRepository) CreatePayment(payment domain.PaymentEvent) error {
+	payload, _ := json.Marshal(payment.ProviderPayload)
+	_, err := r.db.Exec(`
+		INSERT INTO payment_events (id, user_id, plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+		payment.ID, payment.UserID, payment.Plan, payment.AmountCOP, payment.Status, payment.IdempotencyKey,
+		payment.Provider, payment.ProviderReference, payload, payment.ConfirmedAt, payment.CreatedAt,
+	)
+	return err
+}
+
+func (r *PostgresRepository) GetPaymentByKey(idempotencyKey string) (domain.PaymentEvent, bool) {
+	row := r.db.QueryRow(`
+		SELECT id, user_id, plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at
+		FROM payment_events WHERE idempotency_key = $1`, idempotencyKey)
+	e := scanPaymentEventFromRow(row)
+	if e.ID == "" {
+		return e, false
+	}
+	return e, true
+}
+
+func (r *PostgresRepository) GetPayment(id string) (domain.PaymentEvent, bool) {
+	row := r.db.QueryRow(`
+		SELECT id, user_id, plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at
+		FROM payment_events WHERE id = $1`, id)
+	e := scanPaymentEventFromRow(row)
+	if e.ID == "" {
+		return e, false
+	}
+	return e, true
+}
+
+func (r *PostgresRepository) UpdatePaymentStatus(id string, status domain.PaymentStatus, providerRef string) error {
+	_, err := r.db.Exec(`
+		UPDATE payment_events SET status = $1, provider_reference = $2, confirmed_at = $3 WHERE id = $4`,
+		status, providerRef, time.Now(), id)
+	return err
+}
+
+func (r *PostgresRepository) SetIdempotencyResult(key string, resultJSON string, ttl time.Duration) {
+	r.redis.Set(context.Background(), "idempotency:"+key, resultJSON, ttl)
+}
+
+func (r *PostgresRepository) GetIdempotencyResult(key string) (string, bool) {
+	val, err := r.redis.Get(context.Background(), "idempotency:"+key).Result()
+	if err != nil {
+		return "", false
+	}
+	return val, true
+}
+
+type paymentEventScanner interface {
+	Scan(dest ...interface{}) error
+}
+
+func scanPaymentEventFromRow(row *sql.Row) domain.PaymentEvent {
+	var e domain.PaymentEvent
+	var providerPayload []byte
+	var confirmedAt sql.NullTime
+	err := row.Scan(&e.ID, &e.UserID, &e.Plan, &e.AmountCOP, &e.Status, &e.IdempotencyKey, &e.Provider, &e.ProviderReference, &providerPayload, &confirmedAt, &e.CreatedAt)
+	if err != nil {
+		return domain.PaymentEvent{}
+	}
+	if confirmedAt.Valid {
+		e.ConfirmedAt = &confirmedAt.Time
+	}
+	if len(providerPayload) > 0 {
+		json.Unmarshal(providerPayload, &e.ProviderPayload)
+	}
+	if e.ProviderPayload == nil {
+		e.ProviderPayload = make(map[string]any)
+	}
+	return e
+}
+
+// --- Refund Tracking (Redis-backed) ---
+
+func (r *PostgresRepository) IncrRefundCount(userID string) (int, error) {
+	ctx := context.Background()
+	key := "refund_count:" + userID
+	count, err := r.redis.Incr(ctx, key).Result()
+	if err != nil {
+		return 0, err
+	}
+	// Set TTL on first increment
+	if count == 1 {
+		r.redis.Expire(ctx, key, 90*24*time.Hour)
+	}
+	return int(count), nil
+}
+
+func (r *PostgresRepository) GetRefundCount(userID string) (int, error) {
+	ctx := context.Background()
+	key := "refund_count:" + userID
+	count, err := r.redis.Get(ctx, key).Int()
+	if err != nil {
+		return 0, nil // key doesn't exist = 0
+	}
+	return count, nil
+}
+
+func (r *PostgresRepository) SetRefundLock(paymentID string) bool {
+	ctx := context.Background()
+	key := "refund_lock:" + paymentID
+	ok, err := r.redis.SetNX(ctx, key, "1", 30*24*time.Hour).Result()
+	return ok && err == nil
+}
+
+func (r *PostgresRepository) HasRefundLock(paymentID string) bool {
+	ctx := context.Background()
+	key := "refund_lock:" + paymentID
+	exists, err := r.redis.Exists(ctx, key).Result()
+	return exists > 0 && err == nil
+}
+
+func (r *PostgresRepository) SetRefundEligibilityCache(paymentID string, resultJSON string, ttl time.Duration) {
+	r.redis.Set(context.Background(), "refund_eligibility:"+paymentID, resultJSON, ttl)
+}
+
+func (r *PostgresRepository) GetRefundEligibilityCache(paymentID string) (string, bool) {
+	val, err := r.redis.Get(context.Background(), "refund_eligibility:"+paymentID).Result()
+	if err != nil {
+		return "", false
+	}
+	return val, true
+}
+
+func scanPaymentEvent(rows *sql.Rows) domain.PaymentEvent {
+	var e domain.PaymentEvent
+	var providerPayload []byte
+	var confirmedAt sql.NullTime
+	err := rows.Scan(&e.ID, &e.UserID, &e.Plan, &e.AmountCOP, &e.Status, &e.IdempotencyKey, &e.Provider, &e.ProviderReference, &providerPayload, &confirmedAt, &e.CreatedAt)
+	if err != nil {
+		return domain.PaymentEvent{}
+	}
+	if confirmedAt.Valid {
+		e.ConfirmedAt = &confirmedAt.Time
+	}
+	if len(providerPayload) > 0 {
+		json.Unmarshal(providerPayload, &e.ProviderPayload)
+	}
+	if e.ProviderPayload == nil {
+		e.ProviderPayload = make(map[string]any)
+	}
+	return e
 }

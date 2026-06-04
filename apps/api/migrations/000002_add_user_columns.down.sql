@@ -1,0 +1,2 @@
+-- Column removal is intentionally left empty.
+-- Removing columns from production tables is dangerous and should be done manually.

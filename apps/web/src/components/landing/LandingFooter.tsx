@@ -12,14 +12,20 @@ const footerLinks = {
     { label: "Rutas de aprendizaje", href: "/courses" },
     { label: "Precios", href: "/pricing" },
     { label: "Comunidad", href: "/community" },
+    { label: "FAQ", href: "/faq" },
+  ],
+  Conocenos: [
+    { label: "Quienes somos", href: "/about" },
+    { label: "Vision", href: "/vision" },
+    { label: "Mision", href: "/mission" },
   ],
   Legal: [
-    { label: "Términos de servicio", href: "/terms" },
-    { label: "Política de privacidad", href: "/privacy" },
+    { label: "Terminos de servicio", href: "/terms" },
+    { label: "Politica de privacidad", href: "/privacy" },
   ],
   Contacto: [
     { label: "hola@koko.dev", href: "mailto:hola@koko.dev" },
-    { label: "Quiénes somos", href: "/about" },
+    { label: "Contacto", href: "/contact" },
   ],
 };
 

@@ -1,12 +1,16 @@
 package http
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
+	"log"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"koko/api/internal/domain"
@@ -18,22 +22,13 @@ type contextKey string
 const userContextKey contextKey = "requestUser"
 
 const (
-	authCookieName = "bn_session"
+	authCookieName = "__Host-bn_session"
 )
 
-var authRateLimiter = struct {
-	mu      sync.Mutex
-	buckets map[string][]time.Time
-}{
-	buckets: map[string][]time.Time{},
-}
-
-var monitorAuthRateLimiter = struct {
-	mu      sync.Mutex
-	buckets map[string][]time.Time
-}{
-	buckets: map[string][]time.Time{},
-}
+var (
+	appEnv       = strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
+	cookieSecure = strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SECURE")))
+)
 
 func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -78,34 +73,32 @@ func (h *Handler) LoginRateLimit(next http.Handler) http.Handler {
 			maxEvents = 20
 		}
 
-		key := clientIP(r) + "|" + r.URL.Path
-		now := time.Now()
+		// Extract email from request body for a more precise rate limit key.
+		// Re-body the request so downstream handlers can still read it.
+		bodyBytes, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
 
-		authRateLimiter.mu.Lock()
-		entries := authRateLimiter.buckets[key]
-		filtered := entries[:0]
-		for _, ts := range entries {
-			if now.Sub(ts) <= window {
-				filtered = append(filtered, ts)
-			}
+		var body struct {
+			Email string `json:"email"`
 		}
-		if len(filtered) >= maxEvents {
-			retryAfter := int(window.Seconds())
-			if len(filtered) > 0 {
-				remaining := window - now.Sub(filtered[0])
-				if remaining > 0 {
-					retryAfter = int(remaining.Seconds())
-				}
-			}
-			authRateLimiter.buckets[key] = filtered
-			authRateLimiter.mu.Unlock()
-			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		identifier := clientIP(r) // fallback when email is not present
+		if json.Unmarshal(bodyBytes, &body) == nil && body.Email != "" {
+			identifier = body.Email
+		}
+
+		key := "login:" + identifier
+		allowed, retryAfter, err := h.service.CheckAuthRateLimit(key, maxEvents, window)
+		if err != nil {
+			log.Printf("rate limit check failed (fail-closed for auth login): %v", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "servicio no disponible"})
+			return
+		}
+		if !allowed {
+			w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
 			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many requests"})
 			return
 		}
 
-		authRateLimiter.buckets[key] = append(filtered, now)
-		authRateLimiter.mu.Unlock()
 		next.ServeHTTP(w, r)
 	})
 }
@@ -115,34 +108,31 @@ func (h *Handler) MonitorLoginRateLimit(next http.Handler) http.Handler {
 		window := 10 * time.Minute
 		maxEvents := 8
 
-		key := clientIP(r) + "|monitor_login"
-		now := time.Now()
+		// Extract email from request body for a more precise rate limit key.
+		bodyBytes, _ := io.ReadAll(r.Body)
+		r.Body = io.NopCloser(bytes.NewReader(bodyBytes))
 
-		monitorAuthRateLimiter.mu.Lock()
-		entries := monitorAuthRateLimiter.buckets[key]
-		filtered := entries[:0]
-		for _, ts := range entries {
-			if now.Sub(ts) <= window {
-				filtered = append(filtered, ts)
-			}
+		var body struct {
+			Email string `json:"email"`
 		}
-		if len(filtered) >= maxEvents {
-			retryAfter := int(window.Seconds())
-			if len(filtered) > 0 {
-				remaining := window - now.Sub(filtered[0])
-				if remaining > 0 {
-					retryAfter = int(remaining.Seconds())
-				}
-			}
-			monitorAuthRateLimiter.buckets[key] = filtered
-			monitorAuthRateLimiter.mu.Unlock()
-			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+		identifier := clientIP(r) // fallback when email is not present
+		if json.Unmarshal(bodyBytes, &body) == nil && body.Email != "" {
+			identifier = body.Email
+		}
+
+		key := "monitor_login:" + identifier
+		allowed, retryAfter, err := h.service.CheckAuthRateLimit(key, maxEvents, window)
+		if err != nil {
+			log.Printf("rate limit check failed (fail-closed for auth monitor login): %v", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "servicio no disponible"})
+			return
+		}
+		if !allowed {
+			w.Header().Set("Retry-After", strconv.Itoa(int(retryAfter.Seconds())))
 			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many requests"})
 			return
 		}
 
-		monitorAuthRateLimiter.buckets[key] = append(filtered, now)
-		monitorAuthRateLimiter.mu.Unlock()
 		next.ServeHTTP(w, r)
 	})
 }
@@ -179,9 +169,10 @@ func (h *Handler) RequireRoles(roles ...domain.Role) func(http.Handler) http.Han
 // Admins and instructors are exempt so they can always manage the platform.
 func (h *Handler) RequirePlan(next http.Handler) http.Handler {
 	validPlans := map[domain.Plan]bool{
-		domain.PlanBase:   true,
-		domain.PlanGuided: true,
-		domain.PlanPlus:   true,
+		domain.PlanBase:      true,
+		domain.PlanPro:       true,
+		domain.PlanPlus:      true,
+		domain.PlanFreeTrial: true,
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -194,6 +185,34 @@ func (h *Handler) RequirePlan(next http.Handler) http.Handler {
 		// Admins and instructors always pass — they need platform access to manage content.
 		if user.Role == domain.RoleAdmin || user.Role == domain.RoleInstructor {
 			next.ServeHTTP(w, r)
+			return
+		}
+
+		if user.PlanExpiresAt != nil && time.Now().After(*user.PlanExpiresAt) {
+			_ = h.service.RecordAccessAttempt(user.ID, usecase.AccessAttemptAuditRequest{
+				Target:  r.Method + " " + r.URL.Path,
+				Outcome: "denied",
+				Source:  "api_plan_guard",
+				Reason:  "plan_expired",
+			})
+			writeJSON(w, http.StatusForbidden, map[string]string{
+				"error":    "tu suscripcion ha expirado",
+				"redirect": "/billing",
+			})
+			return
+		}
+
+		if user.Plan == domain.PlanFreeTrial && user.TrialSandboxCompleted {
+			_ = h.service.RecordAccessAttempt(user.ID, usecase.AccessAttemptAuditRequest{
+				Target:  r.Method + " " + r.URL.Path,
+				Outcome: "denied",
+				Source:  "api_plan_guard",
+				Reason:  "free_trial_completed",
+			})
+			writeJSON(w, http.StatusForbidden, map[string]string{
+				"error":    "tu prueba gratuita ha finalizado",
+				"redirect": "/billing",
+			})
 			return
 		}
 
@@ -223,7 +242,7 @@ func currentUser(r *http.Request) (domain.User, bool) {
 func (h *Handler) corsMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
-		allowedOrigins := parseAllowedOrigins(h.allowedOrigin)
+		allowedOrigins := h.parsedAllowedOrigins
 
 		if origin == "" {
 			w.Header().Set("Access-Control-Allow-Origin", allowedOrigins[0])
@@ -280,7 +299,18 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://oauth2.googleapis.com https://accounts.google.com")
+
+		isProd := appEnv == "production" || cookieSecure == "true" || cookieSecure == "1"
+
+		if isProd {
+			// Production: strict CSP without 'unsafe-inline'
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://oauth2.googleapis.com https://accounts.google.com")
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+		} else {
+			// Development: allow 'unsafe-inline' for Vite HMR
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://oauth2.googleapis.com https://accounts.google.com")
+		}
+
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		next.ServeHTTP(w, r)
 	})
@@ -334,4 +364,44 @@ func ETagMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-var _ = usecase.ExecuteRequest{}
+// CSRFMiddleware implements the double-submit cookie pattern.
+// It checks the X-CSRF-Token header against the csrf_token cookie
+// for state-changing requests authenticated via session cookie.
+func (h *Handler) CSRFMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Safe methods are exempt from CSRF check
+		if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// If the request uses a Bearer token (not cookies), skip CSRF check.
+		// Bearer token auth is not vulnerable to CSRF.
+		if strings.HasPrefix(strings.TrimSpace(r.Header.Get("Authorization")), "Bearer ") {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// If no auth cookie is present, this is an unauthenticated request (e.g., login, register).
+		// Skip CSRF as there is no session to protect.
+		if _, err := r.Cookie(authCookieName); err != nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// CSRF double-submit cookie check
+		csrfCookie, err := r.Cookie("__Host-csrf_token")
+		if err != nil {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "csrf token missing"})
+			return
+		}
+
+		csrfHeader := r.Header.Get("X-CSRF-Token")
+		if csrfHeader == "" || csrfHeader != csrfCookie.Value {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "csrf token mismatch"})
+			return
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}

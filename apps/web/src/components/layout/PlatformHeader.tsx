@@ -51,7 +51,7 @@ const PlatformHeader = ({ user }: { user?: HeaderUser | null }) => {
   }, [isAnonymous, user?.role]);
 
   return (
-    <header className="sticky top-0 z-40 bg-background/75 backdrop-blur-xl shadow-sm transition-shadow duration-300">
+    <header className="sticky top-0 z-40 bg-background shadow-sm transition-shadow duration-300">
       <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 md:px-8">
         <Link to="/" className="group flex items-center gap-2">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">

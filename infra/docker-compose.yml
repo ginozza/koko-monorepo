@@ -34,7 +34,7 @@ services:
       - CONTAINERS=1
       - IMAGES=1
       - POST=1
-      - AUTH=0
+      - AUTH=1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     restart: always
@@ -79,7 +79,7 @@ services:
     container_name: koko-api
     environment:
       PORT: ${API_PORT:-8080}
-      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}  # PRODUCTION: must override with a strong random secret
       REDIS_ADDR: ${REDIS_ADDR:-redis:6379}
       EXECUTOR_URL: ${API_EXECUTOR_URL:-http://executor:8081}
       DATABASE_URL: ${DATABASE_URL:-postgres://koko:koko@postgres:5432/koko?sslmode=disable}
@@ -106,6 +106,12 @@ services:
       BUNNY_STORAGE_FORCE_PATH_STYLE: ${BUNNY_STORAGE_FORCE_PATH_STYLE:-false}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      # SMTP configuration (uncomment to enable email sending):
+      # SMTP_HOST: ${SMTP_HOST:-}
+      # SMTP_PORT: ${SMTP_PORT:-587}
+      # SMTP_USER: ${SMTP_USER:-}
+      # SMTP_PASS: ${SMTP_PASS:-}
+      # SMTP_FROM: ${SMTP_FROM:-Koko <noreply@koko.dev>}
     ports:
       - "8080:8080"
     depends_on:

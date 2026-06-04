@@ -33,7 +33,7 @@ type MetricsPayload = {
   counts: Record<string, number>;
   averageGlobalXp: number;
   roles?: { admin: number; monitor: number; learner: number };
-  plans: { base: number; guided: number };
+  plans: { base: number; pro: number; plus: number; free_trial: number };
 };
 
 type AdminUser = {

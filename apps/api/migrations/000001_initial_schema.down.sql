@@ -1,0 +1,17 @@
+DROP TABLE IF EXISTS audit_logs;
+DROP TABLE IF EXISTS lms_content_catalog_state;
+DROP TABLE IF EXISTS lms_content_catalog_versions;
+DROP TABLE IF EXISTS lms_content_catalog;
+DROP TABLE IF EXISTS content_proposals;
+DROP TABLE IF EXISTS shop_items;
+DROP TABLE IF EXISTS community_replies;
+DROP TABLE IF EXISTS community_posts;
+DROP TABLE IF EXISTS mentoring_bookings;
+DROP TABLE IF EXISTS mentoring_sessions;
+DROP TABLE IF EXISTS course_enrollments;
+DROP TABLE IF EXISTS content_items;
+DROP TABLE IF EXISTS lessons;
+DROP TABLE IF EXISTS modules;
+DROP TABLE IF EXISTS guided_courses;
+DROP TABLE IF EXISTS learning_paths;
+DROP TABLE IF EXISTS users;

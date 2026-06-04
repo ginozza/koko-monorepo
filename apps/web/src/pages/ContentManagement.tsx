@@ -39,8 +39,8 @@ type SessionUser = {
 };
 
 type CourseStatus = "draft" | "pending" | "published";
-type DomainType = "compilers" | "operating-systems" | "ai";
-type TierType = "base" | "guided";
+type DomainType = "compilers" | "operating-systems" | "ai" | "data-structures" | "networks" | "databases" | "cybersecurity";
+type TierType = "base" | "pro";
 type CodeLanguage = "python" | "c";
 type RuntimeProfile = "minimal" | "posix" | "libs" | "posix-libs";
 
@@ -299,7 +299,7 @@ const activityTypeLabel: Record<ActivityType, string> = {
 };
 
 const allowedTypesByTier = (tier: TierType): ActivityType[] => {
-  if (tier === "guided") {
+  if (tier === "pro") {
     return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab"];
   }
   return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab"];
@@ -770,7 +770,7 @@ const ContentManagement = () => {
           </div>
         </div>
 
-        {editingCourse?.tier === "guided" && !bunnyConnected ? (
+        {editingCourse?.tier === "pro" && !bunnyConnected ? (
           <div className="mb-5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
             Para subir videos guiados a Bunny falta configurar: VITE_BUNNY_LIBRARY_ID, VITE_BUNNY_API_KEY y VITE_BUNNY_STORAGE_ZONE.
           </div>
@@ -831,7 +831,7 @@ const ContentManagement = () => {
                             {course.completionXP} XP
                           </span>
                           <span className="inline-flex items-center gap-1 text-muted-foreground">
-                            {course.tier === "guided" ? "Guiado" : "Base"}
+                            {course.tier === "pro" ? "Pro" : "Base"}
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 ${
@@ -910,6 +910,10 @@ const ContentManagement = () => {
                     <option value="compilers">Compiladores</option>
                     <option value="operating-systems">Sistemas Operativos</option>
                     <option value="ai">IA</option>
+                    <option value="data-structures">Estructuras de Datos</option>
+                    <option value="networks">Redes</option>
+                    <option value="databases">Bases de Datos</option>
+                    <option value="cybersecurity">Ciberseguridad</option>
                   </select>
                 </div>
                 <div>
@@ -920,7 +924,7 @@ const ContentManagement = () => {
                     onChange={(event) => setNewCourse({ ...newCourse, tier: event.target.value as TierType })}
                   >
                     <option value="base">Base</option>
-                    <option value="guided">Guiado</option>
+                    <option value="pro">Pro</option>
                   </select>
                 </div>
               </div>
@@ -1020,7 +1024,7 @@ const ContentManagement = () => {
                     }}
                   >
                     <option value="base">Base</option>
-                    <option value="guided">Guiado</option>
+                    <option value="pro">Pro</option>
                   </select>
                 </div>
                 <div>
@@ -1720,7 +1724,7 @@ const ContentManagement = () => {
                     {editingActivity.type === "video" ? (
                       <>
                         <div className="rounded-xl border border-border/30 bg-background/45 p-3 text-xs text-muted-foreground">
-                          {editingCourse.tier === "guided"
+                          {editingCourse.tier === "pro"
                             ? (bunnyConnected
                               ? "Conexion Bunny detectada. Puedes cargar ID/video URL generado por tu backend de subida."
                               : "Curso guiado: falta configurar credenciales Bunny en variables VITE para habilitar subida real.")

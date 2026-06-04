@@ -105,7 +105,7 @@ describe("Dashboard e2e role flows", () => {
           name: "Monitor",
           username: "monitorbn",
           role: "instructor",
-          plan: "guided",
+          plan: "pro",
           avatarPreset: 2,
         });
       }

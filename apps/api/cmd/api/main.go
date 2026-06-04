@@ -1,27 +1,53 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	httpdelivery "koko/api/internal/http"
+	"koko/api/internal/mail"
 	"koko/api/internal/repository"
 	"koko/api/internal/usecase"
 )
 
 func main() {
 	port := envOrDefault("PORT", "8080")
-	jwtSecret := envOrDefault("JWT_SECRET", "dev-secret-change-me")
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if jwtSecret == "" {
+		log.Fatal("JWT_SECRET environment variable is required")
+	}
 	executorURL := envOrDefault("EXECUTOR_URL", "http://localhost:8081")
 	databaseURL := envOrDefault("DATABASE_URL", "postgres://koko:koko@localhost:5432/koko?sslmode=disable")
 	redisAddr := envOrDefault("REDIS_ADDR", "localhost:6379")
 	googleClientID := envOrDefault("GOOGLE_CLIENT_ID", "")
 	allowedOrigin := envOrDefault("ALLOWED_ORIGIN", "http://localhost:3000")
+	migrationsPath := envOrDefault("MIGRATIONS_PATH", "/migrations")
 
-	// Use PostgresRepository
-	repo := repository.NewPostgresRepositoryWithPersistence(databaseURL, redisAddr)
-	service := usecase.NewPlatformService(repo, jwtSecret, executorURL, googleClientID)
+	smtpHost := envOrDefault("SMTP_HOST", "")
+	smtpPort := envOrDefault("SMTP_PORT", "587")
+	smtpUser := envOrDefault("SMTP_USER", "")
+	smtpPass := envOrDefault("SMTP_PASS", "")
+	smtpFrom := envOrDefault("SMTP_FROM", "Koko <noreply@koko.dev>")
+
+	paymentProvider := envOrDefault("PAYMENT_PROVIDER", "")
+	paymentProviderKey := envOrDefault("PAYMENT_PROVIDER_KEY", "")
+	paymentProviderSecret := envOrDefault("PAYMENT_PROVIDER_SECRET", "")
+	paymentWebhookSecret := envOrDefault("PAYMENT_WEBHOOK_SECRET", "")
+
+	repo := repository.NewPostgresRepositoryWithPersistence(databaseURL, redisAddr, migrationsPath)
+	mailer := mail.NewMailer(smtpHost, smtpPort, smtpUser, smtpPass, smtpFrom)
+	paymentConfig := usecase.PaymentConfig{
+		Provider:       paymentProvider,
+		ProviderKey:    paymentProviderKey,
+		ProviderSecret: paymentProviderSecret,
+		WebhookSecret:  paymentWebhookSecret,
+	}
+	service := usecase.NewPlatformService(repo, jwtSecret, executorURL, googleClientID, mailer, paymentConfig)
 
 	handler := httpdelivery.NewHandler(service, allowedOrigin)
 
@@ -30,9 +56,22 @@ func main() {
 		Handler: handler.Router(),
 	}
 
-	log.Printf("Koko API listening on %s", server.Addr)
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatalf("api server error: %v", err)
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	go func() {
+		log.Printf("Koko API listening on %s", server.Addr)
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatalf("api server error: %v", err)
+		}
+	}()
+
+	<-ctx.Done()
+	log.Println("Shutting down...")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		log.Fatalf("shutdown error: %v", err)
 	}
 }
 

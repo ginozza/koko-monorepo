@@ -1,0 +1,2 @@
+ALTER TABLE mentoring_sessions ADD COLUMN IF NOT EXISTS max_attendees INT NOT NULL DEFAULT 20;
+ALTER TABLE mentoring_sessions ADD COLUMN IF NOT EXISTS current_attendees INT NOT NULL DEFAULT 0;

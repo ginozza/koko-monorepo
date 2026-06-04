@@ -133,7 +133,7 @@ export interface MentoringSession {
   status: string;
 }
 export interface ListMentoringSessionsResponse { items: MentoringSession[]; }
-export type Domain = "compilers" | "operating-systems" | "ai";
+export type Domain = "compilers" | "operating-systems" | "ai" | "data-structures" | "networks" | "databases" | "cybersecurity";
 export type Plan = "base" | "guided";
 export type Role = "admin" | "instructor" | "user";
 export type ContentType = "exercise" | "exam" | "project" | "lab";

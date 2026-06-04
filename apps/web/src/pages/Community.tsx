@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, ArrowUpRight, MessageSquareText, Plus, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, MessageSquareText, Plus, Search, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -52,6 +52,10 @@ const categoryOptions = [
   { value: "compilers", label: "Compiladores" },
   { value: "operating-systems", label: "Sistemas Operativos" },
   { value: "ai", label: "IA" },
+  { value: "data-structures", label: "Estructuras de Datos" },
+  { value: "networks", label: "Redes" },
+  { value: "databases", label: "Bases de Datos" },
+  { value: "cybersecurity", label: "Ciberseguridad" },
 ] as const;
 
 const reportReasonOptions = [
@@ -79,6 +83,7 @@ const Community = () => {
   const [loadingPosts, setLoadingPosts] = useState(true);
 
   const [activeFilter, setActiveFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [createCategory, setCreateCategory] = useState<string>("general");
@@ -111,11 +116,20 @@ const Community = () => {
   const canReportPosts = Boolean(user?.id);
 
   const filteredPosts = useMemo(() => {
-    if (activeFilter === "all") {
-      return posts;
+    const lowerSearch = searchQuery.toLowerCase().trim();
+    let result = posts;
+    if (activeFilter !== "all") {
+      result = result.filter((post) => post.category === activeFilter);
     }
-    return posts.filter((post) => post.category === activeFilter);
-  }, [activeFilter, posts]);
+    if (lowerSearch) {
+      result = result.filter(
+        (post) =>
+          post.title.toLowerCase().includes(lowerSearch) ||
+          post.body.toLowerCase().includes(lowerSearch),
+      );
+    }
+    return result;
+  }, [activeFilter, searchQuery, posts]);
 
   const canCreatePost = createTitle.trim().length >= 4 && createBody.trim().length >= 8;
 
@@ -467,6 +481,16 @@ const Community = () => {
             </div>
           </section>
         ) : null}
+
+        <div className="relative mb-4">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar por título o contenido..."
+            className="pl-9"
+          />
+        </div>
 
         <section className="mb-4 flex flex-wrap gap-2">
           <Button

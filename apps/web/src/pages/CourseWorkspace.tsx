@@ -7,12 +7,13 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 const ActivityRenderer = lazy(() => import("@/components/courses/ActivityRenderer"));
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
+import PlatformHeader from "@/components/layout/PlatformHeader";
 
 interface GuidedCourse {
   id: string;
   title: string;
   description: string;
-  requiresPlan: "base" | "guided";
+  requiresPlan: "base" | "pro" | "plus" | "free_trial";
   moduleIds: string[];
 }
 
@@ -226,7 +227,7 @@ const CourseWorkspace = () => {
   }, [activeStepIndex, steps.length]);
 
   const activeStep = steps[activeStepIndex];
-  const isGuidedLocked = course?.requiresPlan === "guided" && user?.plan !== "guided";
+  const isProLocked = course?.requiresPlan === "pro" && user?.plan !== "pro" && user?.plan !== "plus";
 
   const progressValue = useMemo(() => {
     if (!steps.length) return 0;
@@ -292,7 +293,7 @@ const CourseWorkspace = () => {
     );
   }
 
-  if (isGuidedLocked) {
+  if (isProLocked) {
     return (
       <div className="bn-page">
         <PlatformHeader user={user} />

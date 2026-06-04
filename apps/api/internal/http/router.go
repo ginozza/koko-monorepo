@@ -17,6 +17,7 @@ func (h *Handler) Router() http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(h.corsMiddleware)
 	r.Use(securityHeadersMiddleware)
+	r.Use(h.CSRFMiddleware)
 	r.Use(ETagMiddleware)
 
 	r.Get("/health", h.Health)
@@ -142,6 +143,16 @@ func (h *Handler) Router() http.Handler {
 		r.Get("/rate-limit/auth", h.AdminGetAuthRateLimit)
 		r.Patch("/rate-limit/auth", h.AdminUpdateAuthRateLimit)
 	})
+
+	// Payment routes
+	r.With(h.RequireAuth).Post("/payments", h.CreatePayment)
+	r.With(h.RequireAuth).Get("/payments/{id}", h.GetPayment)
+	r.With(h.RequireAuth).Get("/payments/{id}/activity-summary", h.GetPaymentActivitySummary)
+	r.With(h.RequireAuth).Post("/payments/{id}/refund-check", h.CheckRefund)
+	r.Post("/payments/webhook", h.PaymentWebhook)
+
+	// Admin subscription routes
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Get("/admin/subscriptions/expiring", h.ListExpiringSubscriptions)
 
 	return r
 }

@@ -25,6 +25,7 @@ type PublicProfile = {
   level: number;
   streak: number;
   globalXp: number;
+  skills: Record<string, number>;
   achievements: string[];
   badge?: string;
   badges?: string[];
@@ -53,6 +54,23 @@ const PublicProfilePage = () => {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const skillPoints = useMemo(() => {
+    if (!profile) return [];
+    const rawSkills = profile.skills || {};
+    
+    // Asymptotic progression formula for 0-100 scale: Final = min(100, floor(100 * (1 - exp(-XP / 1000))))
+    const calc = (xp: number) => Math.min(100, Math.floor(100 * (1 - Math.exp(-(xp || 0) / 1000))));
+
+    return [
+      { label: "Fundamentos Teóricos", value: calc(rawSkills["theory"]) },
+      { label: "Implementación Práctica", value: calc(rawSkills["implementation"]) },
+      { label: "Resolución de Problemas", value: calc(rawSkills["problem_solving"]) },
+      { label: "Diseño y Arquitectura", value: calc(rawSkills["architecture"]) },
+      { label: "Rendimiento y Optimización", value: calc(rawSkills["performance"]) },
+      { label: "Buenas Prácticas", value: calc(rawSkills["best_practices"]) },
+    ];
+  }, [profile]);
 
   const resolvedBadges = profile?.badges && profile.badges.length > 0
     ? profile.badges

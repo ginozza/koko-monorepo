@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Binary, BookOpen, BrainCircuit, MonitorCog } from "lucide-react";
+import { Binary, BookOpen, BrainCircuit, MonitorCog, TreePine, Network, Database, Search, Shield } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import LandingFooter from "@/components/landing/LandingFooter";
@@ -36,7 +37,7 @@ type CourseProgressMeta = {
   updatedAt: string;
 };
 
-type BranchID = "compilers" | "operating-systems" | "ai";
+type BranchID = "compilers" | "operating-systems" | "ai" | "data-structures" | "networks" | "databases" | "cybersecurity";
 
 const branchMeta: Record<BranchID, { title: string; subtitle: string; shieldClassName: string; icon: typeof Binary }> = {
   compilers: {
@@ -57,21 +58,49 @@ const branchMeta: Record<BranchID, { title: string; subtitle: string; shieldClas
     shieldClassName: "border-amber-400/40 bg-amber-400/15 text-amber-200",
     icon: BrainCircuit,
   },
+  "data-structures": {
+    title: "Estructuras de Datos",
+    subtitle: "Arboles, grafos, hash tables y complejidad algoritmica",
+    shieldClassName: "border-violet-400/40 bg-violet-400/15 text-violet-200",
+    icon: TreePine,
+  },
+  networks: {
+    title: "Redes",
+    subtitle: "Modelos OSI/TCP-IP, protocolos, enrutamiento y seguridad",
+    shieldClassName: "border-sky-400/40 bg-sky-400/15 text-sky-200",
+    icon: Network,
+  },
+  databases: {
+    title: "Bases de Datos",
+    subtitle: "SQL, NoSQL, modelado relacional y optimizacion de consultas",
+    shieldClassName: "border-rose-400/40 bg-rose-400/15 text-rose-200",
+    icon: Database,
+  },
+  cybersecurity: {
+    title: "Ciberseguridad",
+    subtitle: "Criptografia, hardening, analisis forense y ethical hacking",
+    shieldClassName: "border-red-400/40 bg-red-400/15 text-red-200",
+    icon: Shield,
+  },
 };
 
 const domainToBranch: Record<string, BranchID> = {
   compilers: "compilers",
   "operating-systems": "operating-systems",
   ai: "ai",
+  "data-structures": "data-structures",
+  networks: "networks",
+  databases: "databases",
+  cybersecurity: "cybersecurity",
 };
 
 const Courses = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
   const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [courses, setCourses] = useState<GuidedCourse[]>([]);
   const [progressByCourse, setProgressByCourse] = useState<Record<string, CourseProgressMeta>>({});
-  const [openBranch, setOpenBranch] = useState<BranchID | "">("");
+  const [openBranches, setOpenBranches] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     if (authLoading) return;
@@ -115,13 +144,53 @@ const Courses = () => {
       compilers: [],
       "operating-systems": [],
       ai: [],
+      "data-structures": [],
+      networks: [],
+      databases: [],
+      cybersecurity: [],
     };
     courses.forEach((course) => {
       const branch = domainToBranch[course.domain] || ("operating-systems" as BranchID);
-      branches[branch].push(course);
+      if (branches[branch]) {
+        branches[branch].push(course);
+      }
     });
     return branches;
   }, [courses]);
+
+  const filteredCoursesByBranch = useMemo(() => {
+    if (!searchQuery.trim()) return coursesByBranch;
+    const q = searchQuery.toLowerCase().trim();
+    const result: Record<BranchID, GuidedCourse[]> = {
+      compilers: [],
+      "operating-systems": [],
+      ai: [],
+      "data-structures": [],
+      networks: [],
+      databases: [],
+      cybersecurity: [],
+    };
+    for (const branchID of Object.keys(result) as BranchID[]) {
+      result[branchID] = (coursesByBranch[branchID] || []).filter(
+        (course) =>
+          course.title.toLowerCase().includes(q) ||
+          course.description.toLowerCase().includes(q),
+      );
+    }
+    return result;
+  }, [coursesByBranch, searchQuery]);
+
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setOpenBranches([]);
+      return;
+    }
+    const q = searchQuery.toLowerCase().trim();
+    const matchingBranches = (Object.keys(branchMeta) as BranchID[]).filter((branchID) =>
+      filteredCoursesByBranch[branchID].length > 0,
+    );
+    setOpenBranches(matchingBranches);
+  }, [searchQuery, filteredCoursesByBranch]);
 
   const renderCompactCourses = (courseList: GuidedCourse[]) => {
     if (courseList.length === 0) {
@@ -192,18 +261,27 @@ const Courses = () => {
           </p>
         </div>
 
+        <div className="relative mb-4">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar cursos por título o descripción..."
+            className="pl-9"
+          />
+        </div>
+
         <section>
           <Accordion
-            type="single"
-            collapsible
-            value={openBranch}
-            onValueChange={(value) => setOpenBranch(value as BranchID | "")}
+            type="multiple"
+            value={openBranches}
+            onValueChange={setOpenBranches}
             className="rounded-2xl border border-border/30 bg-background/30 px-5"
           >
             {(Object.keys(branchMeta) as BranchID[]).map((branchID) => {
               const meta = branchMeta[branchID];
               const BranchIcon = meta.icon;
-              const branchCourses = coursesByBranch[branchID];
+              const branchCourses = filteredCoursesByBranch[branchID];
               const baseCount = branchCourses.filter((item) => item.requiresPlan === "base").length;
               const premiumCount = branchCourses.filter((item) => item.requiresPlan === "guiado").length;
 

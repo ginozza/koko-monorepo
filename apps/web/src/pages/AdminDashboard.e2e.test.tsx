@@ -12,7 +12,7 @@ const adminUser: User = {
   username: "nucleocatedratico",
   email: "admin@koko.dev",
   role: "admin",
-  plan: "guided",
+  plan: "pro",
   avatarPreset: 0,
 };
 
@@ -57,7 +57,7 @@ describe("AdminDashboard e2e", () => {
           name: "Admin Koko",
           username: "nucleocatedratico",
           role: "admin",
-          plan: "guided",
+          plan: "pro",
           avatarPreset: 0,
         });
       }
@@ -66,7 +66,7 @@ describe("AdminDashboard e2e", () => {
         return apiResponse({
           counts: { users: 5, communityReports: 2 },
           averageGlobalXp: 320,
-          plans: { base: 3, guided: 2 },
+          plans: { base: 3, pro: 2, plus: 0, free_trial: 0 },
         });
       }
 
@@ -78,7 +78,7 @@ describe("AdminDashboard e2e", () => {
             username: "nucleocatedratico",
             email: "admin@koko.dev",
             role: "admin",
-            plan: "guided",
+            plan: "pro",
             globalXp: 1200,
             level: 5,
             streak: 21,
@@ -91,7 +91,7 @@ describe("AdminDashboard e2e", () => {
           {
             id: "pay-1",
             userId: "u-admin",
-            plan: "guided",
+            plan: "pro",
             amountCop: 89000,
             status: "pending",
             createdAt: "2026-04-12T12:00:00Z",
@@ -203,7 +203,7 @@ describe("AdminDashboard e2e", () => {
           name: "Admin Koko",
           username: "nucleocatedratico",
           role: "admin",
-          plan: "guided",
+          plan: "pro",
           avatarPreset: 0,
         });
       }
@@ -212,7 +212,7 @@ describe("AdminDashboard e2e", () => {
         return apiResponse({
           counts: { users: 2, communityReports: 0 },
           averageGlobalXp: 180,
-          plans: { base: 1, guided: 1 },
+          plans: { base: 1, pro: 1, plus: 0, free_trial: 0 },
         });
       }
 
@@ -224,7 +224,7 @@ describe("AdminDashboard e2e", () => {
             username: "nucleocatedratico",
             email: "admin@koko.dev",
             role: "admin",
-            plan: "guided",
+            plan: "pro",
             globalXp: 1200,
             level: 5,
             streak: 21,

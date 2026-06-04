@@ -149,13 +149,42 @@
   .dark-section {
     @apply bg-[#141413] text-[#f5f4ed];
   }
-  
+
   .dark-section * {
     --border: 60 3% 20%;
     border-color: hsl(var(--border));
   }
-  
+
   .dark-section .text-muted-foreground {
     color: #a3a3a0;
+  }
+
+  /* Landing page — siempre claro, incluso en modo oscuro */
+  .force-light {
+    --background: var(--parchment);
+    --foreground: var(--near-black);
+    --card: var(--ivory);
+    --card-foreground: var(--near-black);
+    --popover: var(--ivory);
+    --popover-foreground: var(--near-black);
+    --primary: var(--near-black);
+    --primary-foreground: var(--parchment);
+    --secondary: 40 20% 90%;
+    --secondary-foreground: var(--near-black);
+    --muted: 40 20% 90%;
+    --muted-foreground: var(--warm-gray);
+    --accent: var(--terracotta);
+    --accent-foreground: 0 0% 100%;
+    --border: var(--cream-border);
+    --input: var(--cream-border);
+    --ring: var(--terracotta);
+    --sidebar-background: var(--parchment);
+    --sidebar-foreground: var(--near-black);
+    --sidebar-primary: var(--near-black);
+    --sidebar-primary-foreground: var(--parchment);
+    --sidebar-accent: var(--ivory);
+    --sidebar-accent-foreground: var(--near-black);
+    --sidebar-border: var(--cream-border);
+    --sidebar-ring: var(--terracotta);
   }
 }

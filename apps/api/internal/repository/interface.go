@@ -15,6 +15,7 @@ type Repository interface {
 	SetUserActive(id string, active bool) (domain.User, bool)
 	SetUserPassword(userID, hashedPassword string) bool
 	ListUsers() []domain.User
+	ListRankings(limit int) []domain.RankingEntry
 	HardDeleteUser(id string) bool
 
 	// Auth & Security
@@ -22,12 +23,14 @@ type Repository interface {
 	SavePasswordResetToken(token string, userID string, duration time.Duration)
 	ConsumePasswordResetToken(token string) (string, bool)
 	RegisterExecutionAttempt(userID string, now time.Time, window time.Duration, maxEvents int) (bool, time.Duration, int)
-	ConsumeExecutionCredit(userID string, now time.Time, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool)
-	CheckRateLimit(key string, limit int, window time.Duration) (bool, time.Duration)
+	ConsumeExecutionCredit(userID string, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool)
+	CheckRateLimit(key string, limit int, window time.Duration) (bool, time.Duration, error)
 	BlacklistToken(tokenID string, duration time.Duration)
 	IsTokenBlacklisted(tokenID string) bool
 	GetAuthRateLimitConfig() domain.AuthRateLimitConfig
 	SetAuthRateLimitConfig(config domain.AuthRateLimitConfig)
+	RecordPasswordChanged(userID string)
+	GetPasswordChangedUnix(userID string) int64
 
 	// Catalog
 	ListLearningPaths() []domain.LearningPath
@@ -63,7 +66,7 @@ type Repository interface {
 	MarkCourseCompleted(userID, courseID string) (domain.CourseEnrollment, bool)
 
 	// Community
-	ListPosts(includeHidden bool) []domain.CommunityPost
+	ListPosts(includeHidden bool, search string) []domain.CommunityPost
 	GetPost(id string) (domain.CommunityPost, bool)
 	AddPost(post domain.CommunityPost) domain.CommunityPost
 	HidePost(id string) bool
@@ -92,7 +95,11 @@ type Repository interface {
 	UpsertCourseReview(review domain.CourseReview) domain.CourseReview
 	AddAuditLog(log domain.AuditLog)
 	ListAuditLogs() []domain.AuditLog
+	ExistsAuditAction(userID, action, entity, entityID string) bool
+	CountAuditActions(userID, action, entity, entityID string, since time.Time) int
 	CountMetrics() map[string]int
+	CountCourseReviews(courseID string) int
+	InvalidateRankingsCache()
 
 	// Content Catalog Admin
 	GetContentCatalog() ([]byte, bool)
@@ -110,8 +117,35 @@ type Repository interface {
 	ListProposals(status string) []domain.ContentProposal
 	ListProposalsByAuthor(authorID, status string) []domain.ContentProposal
 
+	// Subscriptions
+	ListExpiringSubscriptions(days int) []domain.User
+
+	// Payments
+	CreatePayment(payment domain.PaymentEvent) error
+	GetPaymentByKey(idempotencyKey string) (domain.PaymentEvent, bool)
+	GetPayment(id string) (domain.PaymentEvent, bool)
+	UpdatePaymentStatus(id string, status domain.PaymentStatus, providerRef string) error
+	ListPaymentEvents() []domain.PaymentEvent
+
+	// Idempotency (Redis-backed)
+	SetIdempotencyResult(key string, resultJSON string, ttl time.Duration)
+	GetIdempotencyResult(key string) (string, bool)
+
+	// XP (atomic)
+	AddUserXP(userID string, amount int) error
+
+	// Idempotency for XP awards (Redis-backed)
+	SetNXWithTTL(key string, value string, ttl time.Duration) bool
+
+	// Refund tracking (Redis-backed)
+	IncrRefundCount(userID string) (int, error)
+	GetRefundCount(userID string) (int, error)
+	SetRefundLock(paymentID string) bool
+	HasRefundLock(paymentID string) bool
+	SetRefundEligibilityCache(paymentID string, resultJSON string, ttl time.Duration)
+	GetRefundEligibilityCache(paymentID string) (string, bool)
+
 	// Monitoring & Audit
 	RecordClientError(userID string, err domain.AuditLog) error
 	RecordMonitorLoginAttempt(userID, outcome, reason string)
-	ListPaymentEvents() []domain.PaymentEvent
 }

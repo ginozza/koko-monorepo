@@ -389,7 +389,7 @@ const Dashboard = () => {
           title: entityTitle,
           description: summary,
           videoUrl: proposalForm.videoUrl.trim(),
-          requiresPlan: "guided",
+          requiresPlan: "pro",
           moduleIds: [],
         },
       };

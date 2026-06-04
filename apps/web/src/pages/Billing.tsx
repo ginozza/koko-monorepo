@@ -1,16 +1,91 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { setBillingRequired, setSelectedBillingPlan, getSelectedBillingPlan, clearBillingState } from "@/lib/billing";
-import { Terminal } from "lucide-react";
+import { Check, Clock, Zap } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { ErrorModal } from "@/components/ui/error-modal";
 
-const planPrices: Record<string, { current: string; previous?: string }> = {
-  base: { current: "39.000" },
-  guided: { current: "89.000", previous: "99.000" },
-  plus: { current: "149.000" },
+type PlanKey = "free_trial" | "base" | "pro" | "plus";
+
+type PlanInfo = {
+  key: PlanKey;
+  name: string;
+  price: number;
+  previousPrice?: number;
+  description: string;
+  features: string[];
+  highlight: boolean;
 };
+
+const plans: PlanInfo[] = [
+  {
+    key: "free_trial",
+    name: "Prueba Gratis",
+    price: 0,
+    description: "Explora la plataforma sin compromiso.",
+    features: [
+      "Primer módulo de cada ruta",
+      "1 ejecución sandbox completa",
+      "Quizzes del módulo inicial",
+      "Foro y comunidad",
+      "Perfil de habilidades",
+    ],
+    highlight: false,
+  },
+  {
+    key: "base",
+    name: "Base",
+    price: 29000,
+    description: "Aprendizaje autodidacta con todas las rutas.",
+    features: [
+      "Acceso a todos los cursos y rutas",
+      "Teoría y materiales de clase",
+      "Ejercicios interactivos y quizzes",
+      "Foro y comunidad",
+      "Laboratorios con cuota",
+      "Gamificación y progreso",
+    ],
+    highlight: false,
+  },
+  {
+    key: "pro",
+    name: "Pro",
+    price: 69000,
+    previousPrice: 89000,
+    description: "Aprendizaje guiado con mentorías grupales.",
+    features: [
+      "Todo lo de Base",
+      "Monitorías grupales incluidas",
+      "Laboratorios y sandbox ilimitados",
+      "Videos y materiales exclusivos",
+      "Revisión automática de ejercicios",
+      "Feedback y preparación para parciales",
+      "Clases grabadas disponibles 24/7",
+    ],
+    highlight: true,
+  },
+  {
+    key: "plus",
+    name: "Plus",
+    price: 99000,
+    previousPrice: 149000,
+    description: "La experiencia más completa, con atención prioritaria.",
+    features: [
+      "Todo lo de Pro",
+      "Asesorías en grupos reducidos (máx. 5 personas)",
+      "Revisión de código prioritaria por monitores",
+      "Acompañamiento en proyectos de curso",
+      "Rutas de aprendizaje personalizadas por perfil",
+      "Preparación intensiva para exámenes",
+      "Sesiones de mentoría garantizadas (mín. 2/mes)",
+    ],
+    highlight: false,
+  },
+];
+
+const formatPrice = (price: number) => price.toLocaleString("es-CO");
 
 const Billing = () => {
   const [searchParams] = useSearchParams();
@@ -18,8 +93,16 @@ const Billing = () => {
   const { user, loading, refreshUser } = useAuth();
 
   const incomingPlan = searchParams.get("plan") || "";
-  const [selectedPlan, setSelectedPlan] = useState<string>(() => getSelectedBillingPlan());
+  const [selectedPlan, setSelectedPlan] = useState<PlanKey>(() => {
+    const stored = getSelectedBillingPlan();
+    if (stored === "free_trial" || stored === "base" || stored === "pro" || stored === "plus") {
+      return stored;
+    }
+    return "pro";
+  });
+  const [isAnnual, setIsAnnual] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     setBillingRequired(true);
@@ -36,17 +119,26 @@ const Billing = () => {
   }, [user, navigate]);
 
   useEffect(() => {
-    if (incomingPlan === "base" || incomingPlan === "guided") {
-      setSelectedPlan(incomingPlan);
+    const validPlans: PlanKey[] = ["free_trial", "base", "pro", "plus"];
+    if (validPlans.includes(incomingPlan as PlanKey)) {
+      setSelectedPlan(incomingPlan as PlanKey);
       setSelectedBillingPlan(incomingPlan);
       return;
     }
-
     setSelectedBillingPlan(selectedPlan);
   }, [incomingPlan, selectedPlan]);
 
+  const selected = useMemo(() => plans.find((p) => p.key === selectedPlan) || plans[2], [selectedPlan]);
+  const sidebarPrice = isAnnual && selected.price !== 0
+    ? Math.round(selected.price * 0.85)
+    : selected.price;
+  const sidebarPrevPrice = selected.previousPrice !== undefined && isAnnual
+    ? Math.round(selected.previousPrice * 0.85)
+    : selected.previousPrice;
+
   const continueWithPlan = async () => {
     setSubmitting(true);
+    setError("");
     try {
       const response = await fetch("/api/auth/membership", {
         method: "PATCH",
@@ -55,16 +147,22 @@ const Billing = () => {
         body: JSON.stringify({ plan: selectedPlan }),
       });
 
+      if (response.status === 401) {
+        clearBillingState();
+        navigate("/login", { replace: true });
+        return;
+      }
+
       if (!response.ok) {
-        throw new Error("No fue posible actualizar el plan.");
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || "No fue posible actualizar el plan.");
       }
 
       await refreshUser();
       clearBillingState();
       navigate("/dashboard", { replace: true });
-    } catch (error) {
-      console.error("Error updating plan:", error);
-      alert("Hubo un error al procesar tu plan. Por favor intenta de nuevo.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Hubo un error al procesar tu plan. Por favor intenta de nuevo.");
     } finally {
       setSubmitting(false);
     }
@@ -76,6 +174,12 @@ const Billing = () => {
 
   return (
     <div className="min-h-screen bg-background text-foreground">
+      <ErrorModal
+        open={!!error}
+        onClose={() => setError("")}
+        message={error}
+      />
+
       <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
         <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
           <Link to="/" className="group flex items-center gap-2">
@@ -94,66 +198,229 @@ const Billing = () => {
                 <path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" />
               </svg>
             </div>
-            <span className="text-xl font-bold tracking-tight text-foreground">
-              koko
-            </span>
+            <span className="text-xl font-bold tracking-tight text-foreground">koko</span>
           </Link>
         </div>
       </header>
 
-      <main className="container mx-auto flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12 md:px-8">
-        <div className="w-full max-w-2xl rounded-xl border border-border/60 bg-card/40 p-6 shadow-xl shadow-primary/5">
-          <h1 className="text-2xl font-bold text-foreground">Selecciona tu plan</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Paso temporal para validar registro: luego conectaremos una pasarela de pago compatible en Colombia.
-          </p>
-
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {["base", "guided", "plus"].map((plan) => {
-              const active = selectedPlan === plan;
-              let title = "";
-              if (plan === "base") title = "Plan Base";
-              else if (plan === "guided") title = "Plan Guiado";
-              else if (plan === "plus") title = "Plan Plus";
-              const pricing = planPrices[plan];
-              return (
-                <button
-                  key={plan}
-                  type="button"
-                  onClick={() => {
-                    setSelectedPlan(plan);
-                    setSelectedBillingPlan(plan);
-                  }}
-                  className={`rounded-lg border p-4 text-left transition ${
-                    active ? "border-primary/50 bg-primary/10" : "border-border/50 bg-background/50"
-                  }`}
-                >
-                  <p className="text-sm font-semibold text-foreground">{title}</p>
-                  <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-lg font-bold text-primary">
-                    <span>${pricing.current}</span>
-                    {pricing.previous ? (
-                      <span className="text-xs font-semibold text-muted-foreground/60 line-through decoration-muted-foreground/40">${pricing.previous}</span>
-                    ) : null}
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground/80">COP/mes</span>
-                  </p>
-                </button>
-              );
-            })}
+      <main className="container mx-auto flex min-h-[calc(100vh-4rem)] items-start justify-center px-4 py-12 md:px-8">
+        <div className="w-full max-w-5xl">
+          <div className="mb-8 text-center">
+            <h1 className="text-3xl font-bold text-foreground">Elige tu plan</h1>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Todos los planes incluyen acceso a la comunidad, gamificación y perfil de habilidades.
+            </p>
           </div>
 
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Button onClick={continueWithPlan} disabled={submitting}>
-              {submitting ? "Entrando..." : `Suscríbete a ${selectedPlan === "base" ? "Plan Base" : selectedPlan === "guided" ? "Plan Guiado" : "Plan Plus"}`}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() => {
-                clearBillingState();
-                navigate("/register", { replace: true });
+          <div className="flex items-center justify-center gap-3 mb-8">
+            <div className="inline-flex items-center rounded-xl border border-border/50 bg-card p-1">
+              <button
+                onClick={() => setIsAnnual(false)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                  !isAnnual
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Mensual
+              </button>
+              <button
+                onClick={() => setIsAnnual(true)}
+                className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                  isAnnual
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Anual
+              </button>
+            </div>
+            {isAnnual && (
+              <span className="bg-success/10 text-success text-xs rounded-full px-2 py-0.5 font-medium">
+                Ahorra 15%
+              </span>
+            )}
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+            {/* Plan selection grid */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              {plans.map((plan) => {
+                const active = selectedPlan === plan.key;
+                const effectivePrice = isAnnual && plan.price !== 0
+                  ? Math.round(plan.price * 0.85)
+                  : plan.price;
+                const effectivePrevPrice = plan.previousPrice !== undefined && isAnnual
+                  ? Math.round(plan.previousPrice * 0.85)
+                  : plan.previousPrice;
+                return (
+                  <button
+                    key={plan.key}
+                    type="button"
+                    onClick={() => {
+                      setSelectedPlan(plan.key);
+                      setSelectedBillingPlan(plan.key);
+                    }}
+                    className={`relative rounded-xl border p-5 text-left transition-all ${
+                      active
+                        ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20 shadow-md"
+                        : "border-border/50 bg-card/40 hover:border-primary/20 hover:bg-card/60"
+                    } ${plan.highlight ? "md:col-span-1" : ""}`}
+                  >
+                    {plan.highlight && (
+                      <div className="absolute -top-3 right-4 rounded-full bg-primary px-3 py-0.5 text-[10px] font-semibold text-primary-foreground uppercase tracking-wider">
+                        Recomendado
+                      </div>
+                    )}
+                    <h3 className="mb-1 text-base font-bold text-foreground">{plan.name}</h3>
+                    <p className="mb-3 text-xs text-muted-foreground">{plan.description}</p>
+                    <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <span className="text-2xl font-extrabold text-foreground">
+                        {plan.price === 0
+                          ? "Gratis"
+                          : `$${formatPrice(effectivePrice)}`}
+                      </span>
+                      {effectivePrevPrice !== undefined && (
+                        <span className="text-sm font-medium text-muted-foreground/50 line-through">
+                          ${formatPrice(effectivePrevPrice)}
+                        </span>
+                      )}
+                      {plan.price !== 0 && (
+                        <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
+                          COP/mes
+                        </span>
+                      )}
+                      {isAnnual && plan.price !== 0 && (
+                        <span className="bg-success/10 text-success text-xs rounded-full px-2 py-0.5 font-medium">
+                          Ahorra 15%
+                        </span>
+                      )}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Sidebar with grid-paper background */}
+            <div
+              className="relative rounded-xl border border-border/60 bg-card/40 overflow-hidden"
+              style={{
+                backgroundImage: `
+                  linear-gradient(rgba(128,128,128,0.06) 1px, transparent 1px),
+                  linear-gradient(90deg, rgba(128,128,128,0.06) 1px, transparent 1px)
+                `,
+                backgroundSize: "20px 20px",
               }}
             >
-              Cancelar
-            </Button>
+              <div className="absolute inset-0 bg-gradient-to-b from-background/40 to-background/80 pointer-events-none" />
+
+              <div className="relative p-6">
+                <div className="mb-4">
+                  <h2 className="text-lg font-bold text-foreground">{selected.name}</h2>
+                  <p className="text-xs text-muted-foreground">{selected.description}</p>
+                </div>
+
+                {/* Price */}
+                <div className="mb-6 rounded-lg bg-background/60 border border-border/30 p-4">
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-3xl font-extrabold text-foreground">
+                      {selected.price === 0
+                        ? "Gratis"
+                        : `$${formatPrice(sidebarPrice)}`}
+                    </span>
+                    {selected.price !== 0 && (
+                      <span className="text-sm text-muted-foreground">COP/mes</span>
+                    )}
+                  </div>
+                  {sidebarPrevPrice !== undefined && (
+                    <p className="mt-1 text-xs text-muted-foreground/60">
+                      Antes <span className="line-through">${formatPrice(sidebarPrevPrice)} COP/mes</span>
+                    </p>
+                  )}
+                  {isAnnual && selected.price !== 0 && (
+                    <p className="mt-2 text-xs text-success font-medium">
+                      Facturación anual · Ahorra 15%
+                    </p>
+                  )}
+                  {selected.key === "free_trial" && (
+                    <p className="mt-2 text-xs text-muted-foreground/70 leading-relaxed">
+                      Al finalizar la prueba gratuita, necesitarás una suscripción activa para continuar.
+                    </p>
+                  )}
+                </div>
+
+                {/* Features list */}
+                <div className="mb-6">
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Incluye
+                  </h3>
+                  <ul className="space-y-2.5">
+                    {selected.features.map((feature) => (
+                      <li key={feature} className="flex items-start gap-2.5 text-sm text-foreground/80">
+                        <Check className="mt-0.5 h-4 w-4 flex-shrink-0 text-success" />
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Duration info */}
+                {selected.key !== "free_trial" && (
+                  <div className="mb-6 flex items-center gap-2 rounded-lg bg-background/60 border border-border/30 p-3 text-xs text-muted-foreground">
+                    <Clock className="h-4 w-4 text-primary/70 flex-shrink-0" />
+                    <span>Suscripción mensual. Renovación automática cada 30 días. Cancela cuando quieras.</span>
+                  </div>
+                )}
+
+                {selected.key === "free_trial" && (
+                  <div className="mb-6 flex items-center gap-2 rounded-lg bg-primary/5 border border-primary/20 p-3 text-xs text-muted-foreground">
+                    <Zap className="h-4 w-4 text-primary flex-shrink-0" />
+                    <span>Acceso inmediato al primer módulo de cada ruta con 1 ejecución sandbox.</span>
+                  </div>
+                )}
+
+                {/* CTA */}
+                <Button
+                  onClick={continueWithPlan}
+                  disabled={submitting}
+                  className="w-full"
+                  size="lg"
+                >
+                  {submitting
+                    ? "Procesando..."
+                    : selected.key === "free_trial"
+                      ? "Comenzar prueba gratis"
+                      : `Suscríbete a ${selected.name}`}
+                </Button>
+
+                <div className="mt-4 text-center">
+                  <Button
+                    variant="link"
+                    className="text-xs text-muted-foreground"
+                    onClick={() => {
+                      clearBillingState();
+                      navigate("/register", { replace: true });
+                    }}
+                  >
+                    Cancelar
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Refund guarantee notice */}
+          <div className="mt-8 text-center">
+            <p className="text-xs text-muted-foreground">
+              Todas las suscripciones incluyen 48 horas de garantía de reembolso
+              total.{" "}
+              <Link
+                to="/terms"
+                className="underline underline-offset-2 hover:text-foreground transition-colors"
+              >
+                Consulta nuestros Términos de Servicio para más detalles.
+              </Link>
+            </p>
           </div>
         </div>
       </main>
@@ -172,26 +439,17 @@ const BillingSkeleton = () => {
           </div>
         </div>
       </header>
-
       <main className="container mx-auto flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12 md:px-8">
-        <div className="w-full max-w-2xl rounded-xl border border-border/60 bg-card/40 p-6 shadow-xl shadow-primary/5">
-          <Skeleton className="h-8 w-56 rounded-md" />
-          <Skeleton className="mt-2 h-4 w-80 max-w-full rounded-md" />
-          <div className="mt-6 grid gap-4 md:grid-cols-2">
-            {Array.from({ length: 2 }).map((_, index) => (
-              <div key={index} className="rounded-lg border border-border/50 bg-background/50 p-4">
-                <Skeleton className="h-4 w-24 rounded-md" />
-                <Skeleton className="mt-2 h-5 w-32 rounded-md" />
-                <Skeleton className="mt-4 h-4 w-full rounded-md" />
-                <Skeleton className="mt-2 h-4 w-5/6 rounded-md" />
-              </div>
-            ))}
+        <div className="w-full max-w-5xl">
+          <Skeleton className="mx-auto mb-8 h-10 w-56 rounded-md" />
+          <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-36 w-full rounded-xl" />
+              ))}
+            </div>
+            <Skeleton className="h-[500px] w-full rounded-xl" />
           </div>
-          <div className="mt-6 flex gap-3">
-            <Skeleton className="h-11 flex-1 rounded-md" />
-            <Skeleton className="h-11 flex-1 rounded-md" />
-          </div>
-          <Skeleton className="mt-6 h-11 w-full rounded-md" />
         </div>
       </main>
     </div>

@@ -39,6 +39,10 @@ const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 const Terms = lazy(() => import("./pages/Terms.tsx"));
 const Privacy = lazy(() => import("./pages/Privacy.tsx"));
 const About = lazy(() => import("./pages/About.tsx"));
+const Vision = lazy(() => import("./pages/Vision.tsx"));
+const Mission = lazy(() => import("./pages/Mission.tsx"));
+const FAQ = lazy(() => import("./pages/FAQ.tsx"));
+const Contact = lazy(() => import("./pages/Contact.tsx"));
 const Pricing = lazy(() => import("./pages/Pricing.tsx"));
 
 const PageLoader = () => (
@@ -69,6 +73,10 @@ const publicPaths = new Set([
   "/terms",
   "/privacy",
   "/about",
+  "/vision",
+  "/mission",
+  "/faq",
+  "/contact",
   "/monitor/login",
   "/courses",
 ]);
@@ -103,6 +111,10 @@ const PublicRoutes = () => (
       <Route path="/terms" element={<Terms />} />
       <Route path="/privacy" element={<Privacy />} />
       <Route path="/about" element={<About />} />
+      <Route path="/vision" element={<Vision />} />
+      <Route path="/mission" element={<Mission />} />
+      <Route path="/faq" element={<FAQ />} />
+      <Route path="/contact" element={<Contact />} />
       <Route path="/courses" element={<Courses />} />
       <Route path="/courses/:courseID/info" element={<CourseInfo />} />
     </Routes>
@@ -116,96 +128,58 @@ const PrivateRoutes = () => (
         <Routes>
           <Route
             path="/dashboard"
-            element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user"]}><Dashboard /></RequireRole>
-              </RequireNoPendingBilling>
-            }
+            element={<RequireRole roles={["user"]}><Dashboard /></RequireRole>}
           />
           <Route
             path="/rankings"
-            element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user"]}><Rankings /></RequireRole>
-              </RequireNoPendingBilling>
-            }
+            element={<RequireRole roles={["user"]}><Rankings /></RequireRole>}
           />
           <Route
             path="/shop"
-            element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user"]}><Shop /></RequireRole>
-              </RequireNoPendingBilling>
-            }
+            element={<RequireRole roles={["user"]}><Shop /></RequireRole>}
           />
           <Route
             path="/community"
             element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user", "admin", "instructor"]}>
-                  <Community />
-                </RequireRole>
-              </RequireNoPendingBilling>
+              <RequireRole roles={["user", "admin", "instructor"]}>
+                <Community />
+              </RequireRole>
             }
           />
           <Route
             path="/community/posts/:postID"
             element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user", "admin", "instructor"]}>
-                  <CommunityPostPage />
-                </RequireRole>
-              </RequireNoPendingBilling>
+              <RequireRole roles={["user", "admin", "instructor"]}>
+                <CommunityPostPage />
+              </RequireRole>
             }
           />
           <Route
             path="/profile"
             element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user", "admin", "instructor"]}>
-                  <Profile />
-                </RequireRole>
-              </RequireNoPendingBilling>
+              <RequireRole roles={["user", "admin", "instructor"]}>
+                <Profile />
+              </RequireRole>
             }
           />
           <Route
             path="/profiles/:username"
             element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user", "admin", "instructor"]}>
-                  <PublicProfilePage />
-                </RequireRole>
-              </RequireNoPendingBilling>
+              <RequireRole roles={["user", "admin", "instructor"]}>
+                <PublicProfilePage />
+              </RequireRole>
             }
           />
           <Route
             path="/profiles/id/:userID"
             element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user", "admin", "instructor"]}>
-                  <PublicProfilePage />
-                </RequireRole>
-              </RequireNoPendingBilling>
+              <RequireRole roles={["user", "admin", "instructor"]}>
+                <PublicProfilePage />
+              </RequireRole>
             }
           />
-          <Route
-            path="/courses"
-            element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user", "admin"]}><Courses /></RequireRole>
-              </RequireNoPendingBilling>
-            }
-          />
-          <Route
-            path="/courses/:courseID/info"
-            element={
-              <RequireNoPendingBilling>
-                <RequireRole roles={["user", "admin"]}>
-                  <CourseInfo />
-                </RequireRole>
-              </RequireNoPendingBilling>
-            }
-          />
+
+          {/* Premium: requiere suscripción activa */}
           <Route
             path="/courses/:courseID"
             element={
