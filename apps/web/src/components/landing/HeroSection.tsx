@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Ghost, Code2, BookOpen, CheckCircle2, Terminal } from "lucide-react";
+import { ArrowRight, Code2, BookOpen, CheckCircle2, Terminal } from "lucide-react";
 import { Link } from "react-router-dom";
 import useEmblaCarousel from "embla-carousel-react";
 import { useEffect, useState } from "react";

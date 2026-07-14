@@ -3,16 +3,18 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import {
   ExternalLink, Video, Clock, CalendarDays, Monitor,
-  Plus, Edit, Trash2, Play, X, Loader2,
+  Plus, Edit, Trash2, Play, X, Loader2, Vote, CheckCircle2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { StyledSelect } from "@/components/ui/StyledSelect";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth, User } from "@/contexts/AuthContext";
+import { useSessionPoll } from "@/hooks/use-session-poll";
 
 const API_URL = "/api";
 
@@ -160,10 +162,9 @@ const SessionFormModal = ({
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="sf-platform">Plataforma</Label>
-              <select id="sf-platform" value={form.platform} onChange={set("platform")}
-                className="bn-input h-10 text-sm w-full">
+              <StyledSelect id="sf-platform" value={form.platform} onChange={set("platform")}>
                 {PLATFORM_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              </StyledSelect>
             </div>
           </div>
 
@@ -198,6 +199,96 @@ const SessionFormModal = ({
           </div>
         </form>
       </div>
+    </div>
+  );
+};
+
+const PollBanner = ({ session, user }: { session: MentoringSession; user: User | null }) => {
+  const { poll, loading: pollLoading, castVote } = useSessionPoll(session.id);
+  const [voting, setVoting] = useState(false);
+  const [voteError, setVoteError] = useState("");
+
+  if (pollLoading || !poll) return null;
+
+  const isMonitor = user?.role === "admin" || user?.role === "instructor";
+  const isPlus = user?.plan === "plus";
+  const isPro = user?.plan === "pro";
+  const canVote = isPro || isPlus || isMonitor;
+  const hasVoted = !!poll.userVote;
+
+  const handleVote = async (optionId: string) => {
+    setVoteError("");
+    setVoting(true);
+    try {
+      await castVote(optionId);
+    } catch (e) {
+      setVoteError(e instanceof Error ? e.message : "Error al votar");
+    } finally {
+      setVoting(false);
+    }
+  };
+
+  if (poll.status === "resolved") {
+    const winner = poll.options.reduce((best, o) => (o.weightedSum ?? 0) > (best.weightedSum ?? 0) ? o : best, poll.options[0]);
+    return (
+      <div className="border-t border-border/50 pt-3">
+        <div className="flex items-center gap-2 text-sm text-success mb-1">
+          <CheckCircle2 className="h-4 w-4" />
+          <span className="font-medium">Encuesta resuelta</span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Sesión confirmada para {format(new Date(winner.scheduledAt), "d MMM, HH:mm", { locale: es })}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="border-t border-border/50 pt-3 space-y-2">
+      <div className="flex items-center gap-2 text-sm text-accent">
+        <Vote className="h-4 w-4" />
+        <span className="font-medium">Votación de horarios</span>
+      </div>
+      {poll.options.map((opt) => {
+        const isSelected = poll.userVote === opt.optionId;
+        const pct = poll.totalVotes > 0 ? Math.round(((opt.voteCount ?? 0) / poll.totalVotes) * 100) : 0;
+        return (
+          <div key={opt.optionId} className="flex items-center gap-2">
+            <button
+              disabled={voting || hasVoted || !canVote}
+              onClick={() => handleVote(opt.optionId)}
+              className={`flex-1 text-left text-xs px-3 py-2 rounded-lg border transition-colors ${
+                isSelected
+                  ? "border-accent bg-accent/10 text-foreground"
+                  : canVote && !hasVoted
+                    ? "border-border hover:border-accent/50 cursor-pointer"
+                    : "border-border/50 text-muted-foreground cursor-default"
+              }`}
+            >
+              <span className="font-medium">{format(new Date(opt.scheduledAt), "EEEE d MMM, HH:mm", { locale: es })}</span>
+              {hasVoted && (
+                <span className="ml-2 text-[10px] text-muted-foreground">
+                  {opt.voteCount ?? 0} votos ({pct}%) — {opt.weightedSum ?? 0} pts
+                </span>
+              )}
+            </button>
+          </div>
+        );
+      })}
+      {!canVote && (
+        <p className="text-[11px] text-muted-foreground text-center">
+          Mejora a <a href="/billing" className="underline text-accent">Plan Pro o Plus</a> para votar
+        </p>
+      )}
+      {canVote && !hasVoted && (
+        <p className="text-[11px] text-muted-foreground text-center">
+          Tu voto tiene peso {isPlus ? "2x (Plus)" : "1x (Pro)"}
+        </p>
+      )}
+      {hasVoted && (
+        <p className="text-[11px] text-success text-center">Ya has votado</p>
+      )}
+      {voteError && <p className="text-[11px] text-destructive text-center">{voteError}</p>}
     </div>
   );
 };
@@ -439,6 +530,8 @@ const SessionCard = ({
             </Button>
           </div>
         )}
+
+        <PollBanner session={session} user={user} />
       </CardFooter>
     </Card>
   );

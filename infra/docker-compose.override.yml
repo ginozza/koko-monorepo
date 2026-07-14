@@ -1,0 +1,26 @@
+# docker-compose.override.yml — DEV ONLY
+#
+# Docker Compose automatically merges this file when running `docker compose up`.
+# It is NOT used in production (run `docker compose -f docker-compose.yml up` explicitly).
+#
+# Purpose: expose internal service ports to the host for local tooling:
+#   - Postgres → DataGrip / psql / TablePlus
+#   - Redis    → RedisInsight / redis-cli
+#   - API      → Postman / curl (direct, bypassing nginx)
+
+name: koko
+
+services:
+  postgres:
+    ports:
+      - "5432:5432"
+
+  redis:
+    ports:
+      - "6379:6379"
+
+  api:
+    ports:
+      - "8080:8080"
+    environment:
+      ENABLE_DEMO_SEED: ${ENABLE_DEMO_SEED:-true}

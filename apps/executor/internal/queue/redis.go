@@ -31,9 +31,10 @@ type RedisQueue struct {
 	queueName string
 }
 
-func NewRedisQueue(addr, queueName string) *RedisQueue {
+func NewRedisQueue(addr, password, queueName string) *RedisQueue {
 	client := redis.NewClient(&redis.Options{
 		Addr:         addr,
+		Password:     password,
 		PoolSize:     5,
 		MinIdleConns: 2,
 		DialTimeout:  5 * time.Second,

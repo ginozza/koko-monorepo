@@ -11,6 +11,7 @@ import { AppErrorBoundary } from "./components/layout/AppErrorBoundary";
 import RequireRole from "@/components/auth/RequireRole";
 import { isBillingRequired } from "@/lib/billing";
 import { ScrollToTop } from "./components/layout/ScrollToTop";
+import { PlausibleAnalytics } from "./components/PlausibleAnalytics";
 import { Skeleton } from "@/components/ui/skeleton";
 import CourseWorkspaceErrorBoundary from "@/components/courses/CourseWorkspaceErrorBoundary";
 import LiveMentoringErrorBoundary from "@/components/live/LiveMentoringErrorBoundary";
@@ -25,6 +26,7 @@ const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
 const Community = lazy(() => import("./pages/Community.tsx"));
 const CommunityPostPage = lazy(() => import("./pages/CommunityPost.tsx"));
 const Courses = lazy(() => import("./pages/Courses.tsx"));
+const BadgePage = lazy(() => import("./pages/BadgePage.tsx"));
 const CourseInfo = lazy(() => import("./pages/CourseInfo.tsx"));
 const CourseWorkspace = lazy(() => import("./pages/CourseWorkspace.tsx"));
 const LiveMentoring = lazy(() => import("./pages/LiveMentoring.tsx"));
@@ -32,7 +34,14 @@ const Profile = lazy(() => import("./pages/Profile.tsx"));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile.tsx"));
 const Rankings = lazy(() => import("./pages/Rankings.tsx"));
 const Shop = lazy(() => import("./pages/Shop.tsx"));
-const AdminDashboard = lazy(() => import("./pages/AdminDashboard.tsx"));
+const NewAdminDashboard = lazy(() => import("./pages/admin/AdminDashboard.tsx"));
+const AdminUsers = lazy(() => import("./pages/admin/AdminUsers.tsx"));
+const AdminMonitors = lazy(() => import("./pages/admin/AdminMonitors.tsx"));
+const AdminPayments = lazy(() => import("./pages/admin/AdminPayments.tsx"));
+const AdminContent = lazy(() => import("./pages/admin/AdminContent.tsx"));
+const AdminSystem = lazy(() => import("./pages/admin/AdminSystem.tsx"));
+const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics.tsx"));
+import { AdminPageLayout } from "./components/admin/AdminPageLayout";
 const MonitorDashboard = lazy(() => import("./pages/MonitorDashboard.tsx"));
 const ContentManagement = lazy(() => import("./pages/ContentManagement.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
@@ -84,6 +93,7 @@ const publicPaths = new Set([
 const isPublicPath = (pathname: string) => {
   if (publicPaths.has(pathname)) return true;
   if (/^\/courses\/[^/]+\/info$/.test(pathname)) return true;
+  if (/^\/badges\/[^/]+$/.test(pathname)) return true;
   return false;
 };
 
@@ -95,8 +105,9 @@ const RequireNoPendingBilling = ({ children }: { children: JSX.Element }) => {
 };
 
 const PublicRoutes = () => (
-  <Suspense fallback={<PageLoader />}>
-    <Routes>
+  <AppErrorBoundary>
+    <Suspense fallback={<PageLoader />}>
+      <Routes>
       <Route
         path="/"
         element={<RequireNoPendingBilling><Index /></RequireNoPendingBilling>}
@@ -116,9 +127,11 @@ const PublicRoutes = () => (
       <Route path="/faq" element={<FAQ />} />
       <Route path="/contact" element={<Contact />} />
       <Route path="/courses" element={<Courses />} />
+      <Route path="/badges/:assertionId" element={<BadgePage />} />
       <Route path="/courses/:courseID/info" element={<CourseInfo />} />
     </Routes>
   </Suspense>
+  </AppErrorBoundary>
 );
 
 const PrivateRoutes = () => (
@@ -205,13 +218,22 @@ const PrivateRoutes = () => (
             }
           />
           <Route
-            path="/admin/dashboard"
+            path="/admin"
             element={
               <RequireNoPendingBilling>
-                <RequireRole roles={["admin"]}><AdminDashboard /></RequireRole>
+                <RequireRole roles={["admin"]}><AdminPageLayout /></RequireRole>
               </RequireNoPendingBilling>
             }
-          />
+          >
+            <Route index element={<Navigate to="/admin/dashboard" replace />} />
+            <Route path="dashboard" element={<NewAdminDashboard />} />
+            <Route path="users" element={<AdminUsers />} />
+            <Route path="monitors" element={<AdminMonitors />} />
+            <Route path="payments" element={<AdminPayments />} />
+            <Route path="content" element={<AdminContent />} />
+            <Route path="system" element={<AdminSystem />} />
+            <Route path="analytics" element={<AdminAnalytics />} />
+          </Route>
           <Route
             path="/monitor/dashboard"
             element={
@@ -253,6 +275,7 @@ const App = () => (
         <AuthProvider>
           <BrowserRouter>
             <ScrollToTop />
+            <PlausibleAnalytics />
             <RouteSwitch />
           </BrowserRouter>
         </AuthProvider>

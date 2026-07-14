@@ -46,9 +46,12 @@ const MonitorHeader = ({ user }: { user?: HeaderUser | null }) => {
               strokeLinejoin="round"
               className="h-5 w-5"
             >
-              <path d="M9 10h.01" />
-              <path d="M15 10h.01" />
-              <path d="M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z" />
+              <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5v11.8l2.2-1.8 2.8 2.2 3-2.2 3 2.2 2.8-2.2 2.2 1.8V9.5A7.5 7.5 0 0 0 12 2z"/>
+              <circle cx="9.5" cy="10.5" r="2.5" fill="currentColor"/>
+              <circle cx="14.5" cy="10.5" r="2.5" fill="currentColor"/>
+              <path d="M12 10.5h1"/>
+              <path d="M7 10.5l-2.5-2"/>
+              <path d="M17 10.5l2.5-2"/>
             </svg>
           </div>
           <span className="text-xl font-bold tracking-tight text-foreground">

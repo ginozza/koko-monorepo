@@ -49,7 +49,9 @@ func main() {
 		ProviderSecret: paymentProviderSecret,
 		WebhookSecret:  paymentWebhookSecret,
 	}
-	service := usecase.NewPlatformService(repo, jwtSecret, executorURL, executorToken, googleClientID, mailer, paymentConfig)
+	founderName := envOrDefault("FOUNDER_NAME", "Juan M. Simancas Martínez")
+	service := usecase.NewPlatformService(repo, jwtSecret, executorURL, executorToken, googleClientID, founderName, mailer, paymentConfig)
+	service.SeedDemoUsers()
 
 	handler := httpdelivery.NewHandler(service, allowedOrigin)
 

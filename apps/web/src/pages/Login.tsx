@@ -4,8 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Eye, EyeOff, Ghost, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { clearBillingState, setBillingRequired } from "@/lib/billing";
+import { getCSRFToken } from "@/lib/csrf";
+import { translateApiError } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
 declare global {
@@ -170,15 +172,21 @@ const Login = () => {
     setError("");
 
     try {
+      const csrfToken = getCSRFToken();
       const response = await fetch(`${API_URL}/auth/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(csrfToken ? { "X-CSRF-Token": csrfToken } : {}) },
         credentials: "include",
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
       if (!response.ok) {
-        setError("Credenciales inválidas o sesión no autorizada.");
+        if (response.status === 429) {
+          setError("Demasiados intentos. Espera un minuto y vuelve a intentar.");
+        } else {
+          const body = await response.json().catch(() => ({})) as { error?: string };
+          setError(translateApiError(body.error) || "Credenciales invalidas o sesion no autorizada.");
+        }
         return;
       }
 
@@ -207,7 +215,14 @@ const Login = () => {
       <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
         <div className="container mx-auto flex h-16 items-center px-4 md:px-8">
           <Link to="/" className="flex items-center gap-2">
-            <Ghost className="h-6 w-6 text-terracotta" />
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="h-6 w-6 text-terracotta">
+              <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5v11.8l2.2-1.8 2.8 2.2 3-2.2 3 2.2 2.8-2.2 2.2 1.8V9.5A7.5 7.5 0 0 0 12 2z"/>
+              <circle cx="9.5" cy="10.5" r="2.5" fill="currentColor"/>
+              <circle cx="14.5" cy="10.5" r="2.5" fill="currentColor"/>
+              <path d="M12 10.5h1"/>
+              <path d="M7 10.5l-2.5-2"/>
+              <path d="M17 10.5l2.5-2"/>
+            </svg>
             <span className="text-xl font-serif font-semibold tracking-tight text-foreground">
               koko
             </span>

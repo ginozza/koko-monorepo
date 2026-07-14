@@ -25,10 +25,19 @@ const (
 type ContentType string
 
 const (
-	ContentExercise ContentType = "exercise"
-	ContentExam     ContentType = "exam"
-	ContentProject  ContentType = "project"
-	ContentLab      ContentType = "lab"
+	ContentExercise        ContentType = "exercise"
+	ContentExam            ContentType = "exam"
+	ContentProject         ContentType = "project"
+	ContentLab             ContentType = "lab"
+	ContentReading         ContentType = "reading"
+	ContentMCQ             ContentType = "mcq"
+	ContentVideo           ContentType = "video"
+	ContentTrueFalse       ContentType = "true_false"
+	ContentFillBlank       ContentType = "fill_blank"
+	ContentShortAnswer     ContentType = "short_answer"
+	ContentOutputPrediction ContentType = "output_prediction"
+	ContentMatching        ContentType = "matching"
+	ContentCode            ContentType = "code"
 )
 
 type RuntimeProfile string
@@ -67,6 +76,7 @@ type User struct {
 	EquippedBadges        []string       `json:"equippedBadges"`
 	EquippedIcon          string         `json:"equippedIcon"`
 	MentoringSessionsUsed int            `json:"mentoringSessionsUsed"`
+	CreatedAt             time.Time      `json:"createdAt"`
 	PlanExpiresAt         *time.Time     `json:"-"`
 	TrialSandboxCompleted bool           `json:"-"`
 	ExecutionCredits      int            `json:"executionCredits"`
@@ -180,8 +190,45 @@ type ContentItem struct {
 	SkillRewards            map[string]int `json:"skillRewards,omitempty"`
 	ExecutionTimeoutSeconds int            `json:"executionTimeoutSeconds,omitempty"`
 	ConsumesExecutionQuota  bool           `json:"consumesExecutionQuota,omitempty"`
+	ReadingContent          string         `json:"readingContent,omitempty"`
+	Options                 []string       `json:"options,omitempty"`
+	CorrectIndexes          []int          `json:"correctIndexes,omitempty"`
 	CreatedAt               time.Time      `json:"createdAt"`
 	UpdatedAt               time.Time      `json:"updatedAt"`
+}
+
+func (c *ContentItem) ExtraJSON() json.RawMessage {
+	extra := map[string]interface{}{}
+	if c.ReadingContent != "" {
+		extra["readingContent"] = c.ReadingContent
+	}
+	if len(c.Options) > 0 {
+		extra["options"] = c.Options
+	}
+	if len(c.CorrectIndexes) > 0 {
+		extra["correctIndexes"] = c.CorrectIndexes
+	}
+	if len(extra) == 0 {
+		return nil
+	}
+	b, _ := json.Marshal(extra)
+	return b
+}
+
+func (c *ContentItem) SetExtraFromJSON(raw []byte) {
+	if len(raw) == 0 {
+		return
+	}
+	var extra struct {
+		ReadingContent string   `json:"readingContent"`
+		Options        []string `json:"options"`
+		CorrectIndexes []int    `json:"correctIndexes"`
+	}
+	if json.Unmarshal(raw, &extra) == nil {
+		c.ReadingContent = extra.ReadingContent
+		c.Options = extra.Options
+		c.CorrectIndexes = extra.CorrectIndexes
+	}
 }
 
 type Progress struct {
@@ -287,6 +334,85 @@ type MentoringSession struct {
 	CurrentAttendees int             `json:"currentAttendees"`
 	CreatedAt        time.Time       `json:"createdAt"`
 	UpdatedAt        time.Time       `json:"updatedAt"`
+}
+
+type PollStatus string
+
+const (
+	PollStatusOpen      PollStatus = "open"
+	PollStatusResolved  PollStatus = "resolved"
+	PollStatusCancelled PollStatus = "cancelled"
+)
+
+type SessionPoll struct {
+	PollID     string     `json:"pollId"`
+	SessionID  string     `json:"sessionId"`
+	MonitorID  string     `json:"monitorId"`
+	Status     PollStatus `json:"status"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	ResolvedAt *time.Time `json:"resolvedAt,omitempty"`
+}
+
+type SessionPollOption struct {
+	OptionID     string    `json:"optionId"`
+	PollID       string    `json:"pollId"`
+	ScheduledAt  time.Time `json:"scheduledAt"`
+	CreatedAt    time.Time `json:"createdAt"`
+	VoteCount    int       `json:"voteCount,omitempty"`
+	WeightedSum  int       `json:"weightedSum,omitempty"`
+}
+
+type SessionPollVote struct {
+	OptionID  string    `json:"optionId"`
+	UserID    string    `json:"userId"`
+	Weight    int       `json:"weight"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type SessionPollWithOptions struct {
+	SessionPoll
+	Options    []SessionPollOption `json:"options"`
+	TotalVotes int                 `json:"totalVotes"`
+	UserVote   *string             `json:"userVote,omitempty"`
+}
+
+type BadgeClass struct {
+	ID          string    `json:"id"`
+	Name        string    `json:"name"`
+	Description string    `json:"description"`
+	ImageURL    string    `json:"imageUrl"`
+	CriteriaURL string    `json:"criteriaUrl"`
+	IssuerID    string    `json:"issuerId"`
+	IssuerName  string    `json:"issuerName"`
+	IssuerURL   string    `json:"issuerUrl"`
+	IssuerEmail string    `json:"issuerEmail"`
+	CourseID    string    `json:"courseId"`
+	CreatedAt   time.Time `json:"createdAt"`
+}
+
+type BadgeAssertion struct {
+	ID               string      `json:"id"`
+	BadgeClassID     string      `json:"badgeClassId"`
+	UserID           string      `json:"userId"`
+	IssuedOn         time.Time   `json:"issuedOn"`
+	EvidenceURL      string      `json:"evidenceUrl"`
+	Revoked          bool        `json:"revoked"`
+	RevocationReason string      `json:"revocationReason"`
+	BadgeClass       *BadgeClass `json:"badgeClass,omitempty"`
+	UserName         string      `json:"userName,omitempty"`
+	UserEmail        string      `json:"userEmail,omitempty"`
+	CreatedAt        time.Time   `json:"createdAt"`
+}
+
+type BadgeAssertionLD struct {
+	Context      []string              `json:"@context"`
+	Type         []string              `json:"type"`
+	ID           string                `json:"id"`
+	Recipient    map[string]string     `json:"recipient"`
+	Badge        map[string]any        `json:"badge"`
+	Verification map[string]string     `json:"verification"`
+	IssuedOn     string                `json:"issuedOn"`
+	Evidence     []map[string]string   `json:"evidence,omitempty"`
 }
 
 type CommunityPost struct {
@@ -465,4 +591,61 @@ type ContentCatalogVersion struct {
 type ContentCatalogState struct {
 	LatestVersion    int `json:"latestVersion"`
 	PublishedVersion int `json:"publishedVersion"`
+}
+
+type MonthlyAggregation struct {
+	Month string `json:"month"`
+	Total int    `json:"total"`
+	Count int    `json:"count"`
+}
+
+type MonthlyCount struct {
+	Month string `json:"month"`
+	Count int    `json:"count"`
+}
+
+type AdminTimeSeries struct {
+	MonthlyRevenue       []MonthlyAggregation `json:"monthlyRevenue"`
+	MonthlyRegistrations []MonthlyCount       `json:"monthlyRegistrations"`
+	PlanDistribution     map[string]int       `json:"planDistribution"`
+	PaymentSummary       map[string]int       `json:"paymentSummary"`
+	TotalSessions        int                  `json:"totalSessions"`
+	AvgSessionFillRate   float64              `json:"avgSessionFillRate"`
+	DAU                  int                  `json:"dau"`
+	MAU                  int                  `json:"mau"`
+	ChurnRate            float64              `json:"churnRate"`
+	CourseCompletionRate float64              `json:"courseCompletionRate"`
+	MRRGrowthRate           float64                `json:"mrrGrowthRate"`
+	ARPU                    int                    `json:"arpu"`
+	TopCourses              []CourseEnrollmentStat `json:"topCourses"`
+	ClientErrorsByRoute     []RouteErrorStat       `json:"clientErrorsByRoute"`
+	MonthlyInfraCost        int                    `json:"monthlyInfraCost"`
+	MonthlyServicesCost     int                    `json:"monthlyServicesCost"`
+	MonthlyMarketingCost    int                    `json:"monthlyMarketingCost"`
+	NetProfit               int                    `json:"netProfit"`
+	ProfitMargin            float64                `json:"profitMargin"`
+	ReinvestmentRecommendation string              `json:"reinvestmentRecommendation"`
+}
+
+type CourseEnrollmentStat struct {
+	CourseID    string `json:"courseId"`
+	Title       string `json:"title"`
+	Enrollments int    `json:"enrollments"`
+	Completions int    `json:"completions"`
+}
+
+type RouteErrorStat struct {
+	Route string `json:"route"`
+	Count int    `json:"count"`
+}
+
+type DailyActiveUser struct {
+	Date  string `json:"date"`
+	Count int    `json:"count"`
+}
+
+type MonthlyCostsConfig struct {
+	InfraCost     int `json:"infraCost"`
+	ServicesCost  int `json:"servicesCost"`
+	MarketingCost int `json:"marketingCost"`
 }

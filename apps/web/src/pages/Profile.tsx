@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Lock, Sparkles } from "lucide-react";
+import { Lock, Sparkles, GraduationCap, Eye } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,10 +20,12 @@ import { Textarea } from "@/components/ui/textarea";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import SkillHexagon from "@/components/profile/SkillHexagon";
+import { csrfHeaders } from "@/lib/csrf";
 import { baseAvatarPresetIDs } from "@/lib/avatarGallery";
 import { clearBillingState, setSelectedBillingPlan } from "@/lib/billing";
 import { CosmeticKind, getCosmeticVisual } from "@/lib/cosmetics";
 import { toast } from "@/hooks/use-toast";
+import { useBadges } from "@/hooks/use-badges";
 
 const API_URL = "/api";
 
@@ -111,6 +113,8 @@ const Profile = () => {
   const [bioDraft, setBioDraft] = useState("");
   const [linksDraft, setLinksDraft] = useState<string[]>([""]);
   const [avatarPresetDraft, setAvatarPresetDraft] = useState(0);
+
+  const { badges } = useBadges(user?.username);
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -209,7 +213,7 @@ const Profile = () => {
     };
   }, [shopState]);
 
-  const equippedBadges = useMemo(() => shopState?.equipped.badges || [], [shopState?.equipped.badges]);
+  const equippedBadges = useMemo(() => shopState?.equipped?.badges || [], [shopState?.equipped?.badges]);
   const isStaffProfile = user?.role === "instructor" || user?.role === "admin";
 
   const skillPoints = useMemo(() => {
@@ -299,6 +303,7 @@ const Profile = () => {
         credentials: "include",
         headers: {
           "Content-Type": "application/json",
+          ...csrfHeaders(),
         },
         body: JSON.stringify({
           name: nameDraft.trim(),
@@ -634,7 +639,7 @@ const Profile = () => {
                     value={universityDraft}
                     onChange={(event) => setUniversityDraft(event.target.value)}
                     maxLength={120}
-                    placeholder="Ej: Universidad Nacional de Colombia"
+                    placeholder="Ej: Universidad del Magdalena"
                   />
                 </div>
 
@@ -762,6 +767,40 @@ const Profile = () => {
                 </article>
 
                 <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
+                  <h2 className="mb-1 text-xl font-bold text-foreground flex items-center gap-2">
+                    <GraduationCap className="h-5 w-5 text-accent" />
+                    Certificaciones
+                  </h2>
+                  <p className="mb-4 text-sm text-muted-foreground">Insignias verificables obtenidas al completar cursos.</p>
+                  {badges.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Aún no tienes certificaciones. Completa cursos para obtenerlas.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {badges.map((badge) => (
+                        <div key={badge.id} className="flex items-start gap-3 rounded-xl bg-background/50 p-3">
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-foreground">{badge.badgeClass?.name ?? badge.badgeClassId}</p>
+                            <p className="text-xs text-muted-foreground line-clamp-1">{badge.badgeClass?.description}</p>
+                            <p className="text-xs text-accent mt-1">
+                              Obtenida: {new Date(badge.issuedOn).toLocaleDateString("es-CO")}
+                            </p>
+                          </div>
+                          <Link
+                            to={`/badges/${badge.id}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="shrink-0 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                            title="Ver certificación"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </Link>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </article>
+
+                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
                   <h2 className="mb-1 text-xl font-bold text-foreground">Cursos inscritos actuales</h2>
                   <p className="mb-4 text-sm text-muted-foreground">Rutas activas con avance reciente.</p>
                   {enrolledCourses.length === 0 ? (
@@ -780,13 +819,11 @@ const Profile = () => {
               </>
             ) : null}
 
-            {!isStaffProfile && (
-              <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
-                <Button type="button" variant="destructive" onClick={() => void onLogout()}>
-                  Cerrar sesión
-                </Button>
-              </article>
-            )}
+            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+              <Button type="button" variant="destructive" onClick={() => void onLogout()}>
+                Cerrar sesión
+              </Button>
+            </article>
           </section>
         )}
       </main>

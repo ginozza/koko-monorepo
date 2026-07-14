@@ -79,7 +79,7 @@ const formatCOP = (amount: number): string => {
   return amount.toLocaleString("es-CO");
 };
 
-const PricingSection = () => {
+const PricingSection = ({ hideHeading = false }: { hideHeading?: boolean }) => {
   const navigate = useNavigate();
   const [isSemester, setIsSemester] = useState(false);
 
@@ -112,16 +112,18 @@ const PricingSection = () => {
   };
 
   return (
-    <section className="py-24 bg-parchment">
+    <section className={hideHeading ? "py-0 bg-parchment" : "py-24 bg-parchment"}>
       <div className="container mx-auto px-4 md:px-8">
-        <div className="mb-16 text-center">
-          <h2 className="mb-4 text-3xl font-serif font-medium text-foreground">Planes</h2>
-          <p className="text-warm-gray max-w-xl mx-auto leading-relaxed">
-            Elige el plan que se ajuste a tu forma de aprender.
-          </p>
-        </div>
+        {!hideHeading && (
+          <div className="mb-16 text-center">
+            <h2 className="mb-4 text-3xl font-serif font-medium text-foreground">Planes</h2>
+            <p className="text-warm-gray max-w-xl mx-auto leading-relaxed">
+              Elige el plan que se ajuste a tu forma de aprender.
+            </p>
+          </div>
+        )}
 
-        <div className="flex items-center justify-center gap-3 mb-10">
+        <div className="flex items-center justify-center gap-3 mb-8">
           <div className="inline-flex items-center rounded-xl border border-border/50 bg-card p-1">
             <button
               onClick={() => setIsSemester(false)}
@@ -173,7 +175,7 @@ const PricingSection = () => {
                   {getMonthlyPrice(plan)}
                 </span>
                 {plan.price !== "0" && (
-                  <span className="text-sm text-warm-gray">{isSemester ? " COP/mes facturando semestral" : " COP/mes"}</span>
+                  <span className="text-sm text-warm-gray">{isSemester ? " COP/mes semestral" : " COP/mes"}</span>
                 )}
                 {isSemester && plan.price !== "0" && (
                   <div className="mt-1">

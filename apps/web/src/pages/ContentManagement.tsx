@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import Editor from "@monaco-editor/react";
 import {
   ArrowLeft,
   BookMarked,
@@ -13,19 +12,16 @@ import {
   Save,
   Send,
   Trash2,
-  Video,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { getCSRFToken } from "@/lib/csrf";
+import { TagInput } from "@/components/forms/TagInput";
+import { MonitorMultiSelect } from "@/components/forms/MonitorMultiSelect";
+import { ClassEditor } from "@/components/forms/ClassEditor";
+import { StyledSelect } from "@/components/ui/StyledSelect";
 
 const API_URL = "/api";
 
@@ -364,12 +360,14 @@ const readRemoteCourses = async (): Promise<CourseDraft[] | null> => {
 };
 
 const persistCourses = async (courses: CourseDraft[]) => {
-  await fetch(`${API_URL}/instructor/content/catalog`, {
+  const token = getCSRFToken();
+  const res = await fetch(`${API_URL}/instructor/content/catalog`, {
     method: "PUT",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(token ? { "X-CSRF-Token": token } : {}) },
     body: JSON.stringify(courses),
   });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
 };
 
 const ContentManagement = () => {
@@ -397,6 +395,7 @@ const ContentManagement = () => {
   const [savingCourse, setSavingCourse] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
   const [catalogReady, setCatalogReady] = useState(false);
+  const [classEditOpen, setClassEditOpen] = useState(false);
   const [courseError, setCourseError] = useState("");
   const [courseSuccess, setCourseSuccess] = useState("");
 
@@ -501,11 +500,15 @@ const ContentManagement = () => {
 
       const next = [...courses, created];
       setCourses(next);
-      if (catalogReady) {
-        void persistCourses(next);
+
+      try {
+        if (catalogReady) await persistCourses(next);
+        setCourseSuccess(`Curso "${created.title}" creado.`);
+      } catch {
+        setCourseError("No se pudo guardar el curso en el servidor. Revisa tu conexion.");
+        return;
       }
 
-      setCourseSuccess(`Curso "${created.title}" creado.`);
       setNewCourse({ title: "", subtitle: "", videoUrl: "", domain: "compilers", tier: "base" });
       setTab("courses");
     } finally {
@@ -513,16 +516,19 @@ const ContentManagement = () => {
     }
   };
 
-  const handleDeleteCourse = (courseID: string) => {
+  const handleDeleteCourse = async (courseID: string) => {
     if (!window.confirm("Eliminar este curso? Esta accion no se puede deshacer.")) {
       return;
     }
     const next = courses.filter((item) => item.id !== courseID);
     setCourses(next);
-    if (catalogReady) {
-      void persistCourses(next);
+    try {
+      if (catalogReady) await persistCourses(next);
+      setCourseSuccess("Curso eliminado.");
+    } catch {
+      setCourseError("No se pudo eliminar el curso. Revisa tu conexion.");
+      setCourses((prev) => [...prev]); // force re-render to restore UI
     }
-    setCourseSuccess("Curso eliminado.");
   };
 
   const openCourseEditor = (course: CourseDraft) => {
@@ -532,6 +538,7 @@ const ContentManagement = () => {
     setEditingCourse(copy);
     setSelectedClassID(copy.classes[0]?.id || "");
     setSelectedActivityID("");
+    setClassEditOpen(false);
     setTab("edit");
   };
 
@@ -563,6 +570,7 @@ const ContentManagement = () => {
                 options,
                 correctIndexes,
                 correctIndex: correctIndexes[0],
+                readingContent: activity.readingContent,
               };
             }
 
@@ -571,6 +579,7 @@ const ContentManagement = () => {
                 ...activity,
                 language: normalizeCodeLanguage(activity.language),
                 runtimeProfile: deriveRuntimeProfile(activity.requiresPosix, activity.requiresLibraries),
+                readingContent: activity.readingContent,
                 testCases: [{ id: `case-${nowID()}`, input: "", expectedOutput: "", hidden: false }],
               };
             }
@@ -580,29 +589,48 @@ const ContentManagement = () => {
                 ...activity,
                 language: normalizeCodeLanguage(activity.language),
                 runtimeProfile: deriveRuntimeProfile(activity.requiresPosix, activity.requiresLibraries),
+                readingContent: activity.readingContent,
               };
             }
 
-            return activity;
+            return { ...activity };
           }),
         })),
       };
       
       normalized.estimatedHours = Math.round((totalMinutes / 60) * 10) / 10;
+      let xp = 0;
+      editingCourse.classes.forEach((c) => {
+        c.activities.forEach((a) => {
+          switch (a.type) {
+            case "reading": xp += 10; break;
+            case "mcq": case "matching": xp += 20; break;
+            case "video": xp += 15; break;
+            case "code": xp += 30; break;
+            case "lab": xp += 40; break;
+            case "exam": xp += 50; break;
+            default: xp += 10;
+          }
+        });
+      });
+      xp += 100; // course completion bonus
+      normalized.completionXP = Math.max(xp, 10);
 
       const next = courses.map((item) => (item.id === normalized.id ? normalized : item));
       setCourses(next);
       if (catalogReady) {
-        void persistCourses(next);
+        await persistCourses(next);
       }
+      const metaToken = getCSRFToken();
       await fetch(`${API_URL}/instructor/courses/${encodeURIComponent(normalized.id)}/metadata`, {
         method: "PUT",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(metaToken ? { "X-CSRF-Token": metaToken } : {}) },
         body: JSON.stringify({
           whatYouWillLearn: normalized.whatYouWillLearn || [],
           skills: normalized.skills || [],
           estimatedDurationHours: normalized.estimatedHours || 0,
+          completionXP: normalized.completionXP,
           level: normalized.level || "intermediate",
         }),
       });
@@ -632,10 +660,11 @@ const ContentManagement = () => {
         summary: `El monitor @${user?.username} solicita la aprobación del curso "${editingCourse.title}" para su publicación en el catálogo.`,
       };
       
+      const proposalToken = getCSRFToken();
       const response = await fetch("/api/instructor/proposals", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(proposalToken ? { "X-CSRF-Token": proposalToken } : {}) },
         body: JSON.stringify(payload),
       });
       
@@ -819,7 +848,7 @@ const ContentManagement = () => {
                   <article key={course.id} className="rounded-2xl border border-border/30 bg-background/35 p-5">
                     <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                       <div className="flex-1">
-                        <h3 className="text-lg font-semibold text-foreground">{course.title}</h3>
+                        <h3 className="text-lg font-semibold text-foreground cursor-pointer hover:text-primary transition-colors" onClick={() => openCourseEditor(course)}>{course.title}</h3>
                         <p className="text-sm text-muted-foreground">{course.subtitle}</p>
                         <div className="mt-3 flex flex-wrap gap-3 text-xs">
                           <span className="inline-flex items-center gap-1 text-muted-foreground">
@@ -884,8 +913,8 @@ const ContentManagement = () => {
               </div>
               <div>
                 <label className="block text-sm font-semibold text-foreground">Descripcion breve</label>
-                <input
-                  className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                <textarea
+                  className="mt-2 min-h-[80px] w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
                   value={newCourse.subtitle}
                   onChange={(event) => setNewCourse({ ...newCourse, subtitle: event.target.value })}
                 />
@@ -903,8 +932,8 @@ const ContentManagement = () => {
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Dominio</label>
-                  <select
-                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                  <StyledSelect
+                    className="mt-2"
                     value={newCourse.domain}
                     onChange={(event) => setNewCourse({ ...newCourse, domain: event.target.value as DomainType })}
                   >
@@ -915,23 +944,20 @@ const ContentManagement = () => {
                     <option value="networks">Redes</option>
                     <option value="databases">Bases de Datos</option>
                     <option value="cybersecurity">Ciberseguridad</option>
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Tipo</label>
-                  <select
-                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                  <StyledSelect
+                    className="mt-2"
                     value={newCourse.tier}
                     onChange={(event) => setNewCourse({ ...newCourse, tier: event.target.value as TierType })}
                   >
                     <option value="base">Base</option>
                     <option value="pro">Pro</option>
-                  </select>
+                  </StyledSelect>
                 </div>
               </div>
-              <p className="rounded-xl border border-border/35 bg-background/40 px-4 py-3 text-xs text-muted-foreground">
-                El ID tecnico se genera automaticamente con dominio + nombre del curso + sufijo aleatorio.
-              </p>
               <div className="flex gap-2 pt-2">
                 <Button disabled={savingCourse} onClick={() => void handleCreateCourse()} className="gap-2">
                   {savingCourse ? (
@@ -952,7 +978,20 @@ const ContentManagement = () => {
           </section>
         ) : null}
 
-        {tab === "edit" && editingCourse ? (
+        {tab === "edit" && editingCourse && classEditOpen && selectedClassID ? (
+          <ClassEditor
+            course={editingCourse}
+            classId={selectedClassID}
+            onUpdateCourse={setEditingCourse}
+            onSave={async () => {
+              if (!editingCourse) return;
+              const updated = courses.map((c) => c.id === editingCourse.id ? editingCourse : c);
+              setCourses(updated);
+              if (catalogReady) await persistCourses(updated);
+            }}
+            onClose={() => setClassEditOpen(false)}
+          />
+        ) : tab === "edit" && editingCourse ? (
           <section className="space-y-4">
             <div className="rounded-2xl border border-border/30 bg-background/35 p-5">
               <div className="mb-4 flex items-center justify-between gap-2">
@@ -998,8 +1037,8 @@ const ContentManagement = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Descripcion</label>
-                  <input
-                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                  <textarea
+                    className="mt-2 min-h-[80px] w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
                     value={editingCourse.subtitle}
                     onChange={(event) => setEditingCourse({ ...editingCourse, subtitle: event.target.value })}
                   />
@@ -1016,8 +1055,8 @@ const ContentManagement = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Tipo de curso</label>
-                  <select
-                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                  <StyledSelect
+                    className="mt-2"
                     value={editingCourse.tier}
                     onChange={(event) => {
                       const nextTier = event.target.value as TierType;
@@ -1026,12 +1065,12 @@ const ContentManagement = () => {
                   >
                     <option value="base">Base</option>
                     <option value="pro">Pro</option>
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Estado</label>
-                  <select
-                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm disabled:opacity-60"
+                  <StyledSelect
+                    className="mt-2"
                     value={editingCourse.status}
                     onChange={(event) => setEditingCourse({ ...editingCourse, status: event.target.value as CourseStatus })}
                     disabled={user?.role !== "admin"}
@@ -1039,7 +1078,7 @@ const ContentManagement = () => {
                     <option value="draft">Borrador</option>
                     <option value="pending">Pendiente</option>
                     <option value="published">Publicado</option>
-                  </select>
+                  </StyledSelect>
                   {user?.role !== "admin" && (
                     <p className="mt-1 text-[10px] text-muted-foreground italic">
                       Solo administradores pueden cambiar el estado manualmente.
@@ -1048,51 +1087,44 @@ const ContentManagement = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Nivel</label>
-                  <select
-                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                  <StyledSelect
+                    className="mt-2"
                     value={editingCourse.level || "Intermedio"}
                     onChange={(event) => setEditingCourse({ ...editingCourse, level: event.target.value as "Principiante" | "Intermedio" | "Avanzado" })}
                   >
                     <option value="Principiante">Principiante</option>
                     <option value="Intermedio">Intermedio</option>
                     <option value="Avanzado">Avanzado</option>
-                  </select>
+                  </StyledSelect>
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-foreground">Otros monitores (usernames separados por coma)</label>
-                  <input
-                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
+                  <label className="block text-sm font-semibold text-foreground">Otros monitores</label>
+                  <MonitorMultiSelect
                     value={editingCourse.coMonitors || ""}
-                    onChange={(event) => setEditingCourse({ ...editingCourse, coMonitors: event.target.value })}
+                    onChange={(value) => setEditingCourse({ ...editingCourse, coMonitors: value })}
+                    excludeUsername={editingCourse.createdBy}
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-foreground">Qué aprenderás (uno por línea)</label>
-                  <textarea
-                    className="mt-2 min-h-24 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
-                    value={(editingCourse.whatYouWillLearn || []).join("\n")}
-                    onChange={(event) => setEditingCourse({
-                      ...editingCourse,
-                      whatYouWillLearn: event.target.value.split("\n"),
-                    })}
+                  <label className="block text-sm font-semibold text-foreground">Que aprenderas</label>
+                  <TagInput
+                    tags={editingCourse.whatYouWillLearn || []}
+                    onChange={(tags) => setEditingCourse({ ...editingCourse, whatYouWillLearn: tags })}
+                    placeholder="Escribe lo que aprenderan y presiona Enter"
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-semibold text-foreground">Habilidades (separadas por coma)</label>
-                  <input
-                    className="mt-2 w-full rounded-xl border border-border/35 bg-background/70 px-4 py-2.5 text-sm"
-                    value={(editingCourse.skills || []).join(",")}
-                    onChange={(event) => setEditingCourse({
-                      ...editingCourse,
-                      skills: event.target.value.split(","),
-                    })}
+                  <label className="block text-sm font-semibold text-foreground">Habilidades</label>
+                  <TagInput
+                    tags={editingCourse.skills || []}
+                    onChange={(tags) => setEditingCourse({ ...editingCourse, skills: tags })}
+                    placeholder="Escribe una habilidad y presiona Enter"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="grid gap-4 xl:grid-cols-[280px_1fr_1.2fr]">
-              <aside className="rounded-2xl border border-border/30 bg-background/35 p-4">
+            <div className="rounded-2xl border border-border/30 bg-background/35 p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-foreground">Clases</h3>
                   <Button size="sm" variant="outline" className="h-8 gap-1" onClick={addClassToCourse}>
@@ -1100,664 +1132,61 @@ const ContentManagement = () => {
                   </Button>
                 </div>
                 <div className="space-y-2">
-                  {editingCourse.classes.map((courseClass) => (
-                    <div
-                      key={courseClass.id}
-                      className={`rounded-lg border p-2 ${selectedClassID === courseClass.id ? "border-primary/60 bg-primary/10" : "border-border/35 bg-background/45"}`}
-                    >
-                      <button
-                        className="w-full text-left"
-                        onClick={() => {
-                          setSelectedClassID(courseClass.id);
-                          setSelectedActivityID(courseClass.activities[0]?.id || "");
-                        }}
+                  {editingCourse.classes.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">No hay clases. Crea una nueva.</p>
+                  ) : (
+                    editingCourse.classes.map((courseClass) => (
+                      <div
+                        key={courseClass.id}
+                        className={`rounded-lg border p-2 ${selectedClassID === courseClass.id ? "border-primary/60 bg-primary/10" : "border-border/35 bg-background/45"}`}
                       >
-                        <p className="text-sm font-medium text-foreground">{courseClass.title || "Clase sin titulo"}</p>
-                        <p className="text-xs text-muted-foreground">{courseClass.activities.length} actividades</p>
-                      </button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="mt-1 h-7 px-2 text-destructive"
-                        onClick={() => removeClassFromCourse(courseClass.id)}
-                      >
-                        <Trash2 className="mr-1 h-3.5 w-3.5" /> Borrar
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </aside>
-
-              <section className="rounded-2xl border border-border/30 bg-background/35 p-4">
-                <h3 className="mb-3 text-sm font-semibold text-foreground">Detalle de clase</h3>
-                {editingClass ? (
-                  <>
-                    <div className="space-y-3">
-                      <div>
-                        <label className="block text-xs font-semibold text-muted-foreground">Titulo</label>
-                        <input
-                          className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                          value={editingClass.title}
-                          onChange={(event) => patchSelectedClass({ title: event.target.value })}
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-muted-foreground">Resumen</label>
-                        <textarea
-                          className="mt-1 min-h-20 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                          value={editingClass.summary}
-                          onChange={(event) => patchSelectedClass({ summary: event.target.value })}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="mt-4 border-t border-border/30 pt-3">
-                      <div className="mb-2 flex items-center justify-between">
-                        <p className="text-xs font-semibold text-muted-foreground">Actividades</p>
-                        <select
-                          className="rounded-lg border border-border/35 bg-background/70 px-2 py-1 text-xs"
-                          onChange={(event) => {
-                            if (!event.target.value) {
-                              return;
-                            }
-                            addActivityToClass(editingClass.id, event.target.value as ActivityType);
-                            event.target.value = "";
+                        <button
+                          className="w-full text-left"
+                          onClick={() => {
+                            setSelectedClassID(courseClass.id);
+                            setSelectedActivityID(courseClass.activities[0]?.id || "");
                           }}
-                          defaultValue=""
                         >
-                          <option value="" disabled>Agregar actividad...</option>
-                          {allowedTypesByTier(editingCourse.tier).map((type) => (
-                            <option key={type} value={type}>{activityTypeLabel[type]}</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="space-y-2">
-                        {editingClass.activities.map((activity) => (
-                          <div
-                            key={activity.id}
-                            className={`rounded-lg border p-2 ${selectedActivityID === activity.id ? "border-primary/60 bg-primary/10" : "border-border/35 bg-background/45"}`}
-                          >
-                            <button className="w-full text-left" onClick={() => setSelectedActivityID(activity.id)}>
-                              <p className="text-sm font-medium text-foreground">{activity.title || "Actividad"}</p>
-                              <p className="text-xs text-muted-foreground">{activityTypeLabel[activity.type]}</p>
-                            </button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="mt-1 h-7 px-2 text-destructive"
-                              onClick={() => removeActivityFromClass(editingClass.id, activity.id)}
-                            >
-                              <Trash2 className="mr-1 h-3.5 w-3.5" /> Borrar
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-sm text-muted-foreground">Selecciona una clase para editar.</p>
-                )}
-              </section>
-
-              <section className="rounded-2xl border border-border/30 bg-background/35 p-4">
-                <h3 className="mb-3 text-sm font-semibold text-foreground">Detalle de actividad</h3>
-                <p className="text-sm text-muted-foreground">Selecciona una actividad para editarla en pantalla completa.</p>
-                <Dialog open={!!editingActivity} onOpenChange={(open) => { if (!open) setSelectedActivityID(""); }}>
-                  <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto bg-background/95 border-border/50">
-                    <DialogHeader>
-                      <DialogTitle>Editor de actividad</DialogTitle>
-                      <DialogDescription className="sr-only">Editor para modificar los detalles de la actividad.</DialogDescription>
-                    </DialogHeader>
-                    {editingActivity ? (
-                      <div className="space-y-4 pb-10">
-                        <div className="grid grid-cols-2 gap-4">
-                          <div>
-                            <label className="block text-xs font-semibold text-muted-foreground">Titulo</label>
-                            <input
-                              className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                              value={editingActivity.title}
-                              onChange={(event) => patchSelectedActivity({ title: event.target.value })}
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-muted-foreground">Tiempo estimado (minutos)</label>
-                            <input
-                              type="number"
-                              className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                              value={editingActivity.estimatedMinutes || 10}
-                              onChange={(event) => patchSelectedActivity({ estimatedMinutes: parseInt(event.target.value, 10) || 10 })}
-                            />
-                          </div>
-                        </div>
-
-                        <div>
-                      <label className="block text-xs font-semibold text-muted-foreground">Tipo</label>
-                      <select
-                        className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                        value={editingActivity.type}
-                        onChange={(event) => patchSelectedActivity({ type: event.target.value as ActivityType })}
-                      >
-                        {allowedTypesByTier(editingCourse.tier).map((type) => (
-                          <option key={type} value={type}>{activityTypeLabel[type]}</option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {(editingActivity.type === "reading" || editingActivity.type === "short_answer" || editingActivity.type === "fill_blank") ? (
-                      <>
-                        {editingActivity.type === "reading" ? (
-                          <div className="space-y-3">
-                            <p className="text-xs text-muted-foreground">
-                              En lectura base solo se maneja contenido Markdown: fuente .md y vista previa.
-                            </p>
-                            <div className="grid gap-3 xl:grid-cols-2">
-                              <div>
-                                <label className="block text-xs font-semibold text-muted-foreground">Fuente .md</label>
-                                <div className="mt-1 overflow-hidden rounded-xl border border-border/35">
-                                  <Editor
-                                    height="280px"
-                                    language="markdown"
-                                    value={editingActivity.readingContent}
-                                    onChange={(value) => patchSelectedActivity({ readingContent: value || "" })}
-                                    theme="vs-dark"
-                                    options={{
-                                      minimap: { enabled: false },
-                                      lineNumbers: "on",
-                                      automaticLayout: true,
-                                      scrollBeyondLastLine: false,
-                                      wordWrap: "on",
-                                      fontSize: 14,
-                                      tabSize: 2,
-                                      fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace",
-                                      padding: { top: 10, bottom: 10 },
-                                    }}
-                                  />
-                                </div>
-                              </div>
-
-                              <div>
-                                <label className="block text-xs font-semibold text-muted-foreground">Previsualizacion</label>
-                                <div className="mt-1 min-h-[280px] rounded-xl border border-border/35 bg-slate-950/70 p-4">
-                                  {readingPreviewBlocks.length > 0 ? (
-                                    <div className="space-y-3 text-sm text-slate-100">
-                                      {readingPreviewBlocks.map((block, idx) => {
-                                        if (block.type === "h1") {
-                                          return <h1 key={`md-${idx}`} className="text-2xl font-bold text-slate-50">{block.text}</h1>;
-                                        }
-                                        if (block.type === "h2") {
-                                          return <h2 key={`md-${idx}`} className="text-xl font-semibold text-slate-100">{block.text}</h2>;
-                                        }
-                                        if (block.type === "h3") {
-                                          return <h3 key={`md-${idx}`} className="text-base font-semibold text-slate-100">{block.text}</h3>;
-                                        }
-                                        if (block.type === "ul") {
-                                          return (
-                                            <ul key={`md-${idx}`} className="list-disc space-y-1 pl-5 text-slate-200">
-                                              {(block.items || []).map((item, itemIndex) => (
-                                                <li key={`md-${idx}-item-${itemIndex}`}>{item}</li>
-                                              ))}
-                                            </ul>
-                                          );
-                                        }
-                                        if (block.type === "code") {
-                                          return (
-                                            <pre key={`md-${idx}`} className="overflow-x-auto rounded-lg border border-slate-700 bg-slate-900 p-3 font-mono text-xs text-sky-200">
-                                              {block.text}
-                                            </pre>
-                                          );
-                                        }
-                                        return <p key={`md-${idx}`} className="leading-relaxed text-slate-200">{block.text}</p>;
-                                      })}
-                                    </div>
-                                  ) : (
-                                    <p className="text-xs text-slate-400">Escribe contenido .md para ver la previsualizacion.</p>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        ) : null}
-                        {editingActivity.type === "short_answer" || editingActivity.type === "fill_blank" ? (
-                          <div>
-                            <label className="block text-xs font-semibold text-muted-foreground">Enunciado</label>
-                            <textarea
-                              className="mt-1 min-h-20 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                              value={editingActivity.prompt}
-                              onChange={(event) => patchSelectedActivity({ prompt: event.target.value })}
-                            />
-                          </div>
-                        ) : null}
-                        {editingActivity.type === "fill_blank" ? (
-                          <div>
-                            <label className="block text-xs font-semibold text-muted-foreground">Respuesta correcta</label>
-                            <input
-                              className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                              value={editingActivity.blankAnswer}
-                              onChange={(event) => patchSelectedActivity({ blankAnswer: event.target.value })}
-                            />
-                          </div>
-                        ) : null}
-                        {editingActivity.type === "short_answer" ? (
-                          <div>
-                            <label className="block text-xs font-semibold text-muted-foreground">Respuesta esperada</label>
-                            <input
-                              className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                              value={editingActivity.shortAnswer}
-                              onChange={(event) => patchSelectedActivity({ shortAnswer: event.target.value })}
-                            />
-                          </div>
-                        ) : null}
-                      </>
-                    ) : null}
-
-                    {editingActivity.type === "mcq" ? (
-                      <>
-                        <div>
-                          <label className="block text-xs font-semibold text-muted-foreground">Pregunta</label>
-                          <textarea
-                            className="mt-1 min-h-20 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                            value={editingActivity.prompt}
-                            onChange={(event) => patchSelectedActivity({ prompt: event.target.value })}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          {editingActivity.options.map((option, idx) => (
-                            <div key={`${editingActivity.id}-opt-${idx}`} className="flex items-center gap-2">
-                              <input
-                                className="flex-1 rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                                value={option}
-                                onChange={(event) => {
-                                  const next = [...editingActivity.options];
-                                  next[idx] = event.target.value;
-                                  patchSelectedActivity({ options: next });
-                                }}
-                              />
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="text-destructive hover:bg-destructive/10"
-                                onClick={() => {
-                                  const nextOptions = editingActivity.options.filter((_, optionIndex) => optionIndex !== idx);
-                                  const nextCorrectIndexes = editingActivity.correctIndexes
-                                    .filter((item) => item !== idx)
-                                    .map((item) => (item > idx ? item - 1 : item));
-                                  patchSelectedActivity({
-                                    options: nextOptions,
-                                    correctIndexes: nextCorrectIndexes,
-                                    correctIndex: nextCorrectIndexes[0] ?? 0,
-                                  });
-                                }}
-                              >
-                                Quitar
-                              </Button>
-                            </div>
-                          ))}
-                          <div>
-                            <p className="mb-2 text-xs font-semibold text-muted-foreground">Selecciona el/los enunciados correctos</p>
-                            <div className="space-y-2">
-                              {editingActivity.options.map((option, idx) => {
-                                const selected = editingActivity.correctIndexes.includes(idx);
-                                return (
-                                  <button
-                                    key={`${editingActivity.id}-correct-${idx}`}
-                                    type="button"
-                                    className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${selected ? "border-primary/70 bg-primary/20 text-foreground" : "border-border/35 bg-background/60 text-muted-foreground hover:border-primary/40"}`}
-                                    onClick={() => {
-                                      const nextCorrectIndexes = selected
-                                        ? editingActivity.correctIndexes.filter((item) => item !== idx)
-                                        : [...editingActivity.correctIndexes, idx].sort((a, b) => a - b);
-                                      patchSelectedActivity({
-                                        correctIndexes: nextCorrectIndexes,
-                                        correctIndex: nextCorrectIndexes[0] ?? 0,
-                                      });
-                                    }}
-                                  >
-                                    {option.trim() || `Opcion ${idx + 1}`}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => patchSelectedActivity({ options: [...editingActivity.options, ""] })}
-                          >
-                            <Plus className="mr-1 h-3.5 w-3.5" /> Opcion
-                          </Button>
-                        </div>
-                      </>
-                    ) : null}
-
-                    {editingActivity.type === "true_false" ? (
-                      <>
-                        <div>
-                          <label className="block text-xs font-semibold text-muted-foreground">Enunciado</label>
-                          <textarea
-                            className="mt-1 min-h-20 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                            value={editingActivity.prompt}
-                            onChange={(event) => patchSelectedActivity({ prompt: event.target.value })}
-                          />
-                        </div>
-                        <div className="flex gap-2">
-                          <Button
-                            variant={editingActivity.trueFalseAnswer ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => patchSelectedActivity({ trueFalseAnswer: true })}
-                          >
-                            Verdadero
-                          </Button>
-                          <Button
-                            variant={!editingActivity.trueFalseAnswer ? "default" : "outline"}
-                            size="sm"
-                            onClick={() => patchSelectedActivity({ trueFalseAnswer: false })}
-                          >
-                            Falso
-                          </Button>
-                        </div>
-                      </>
-                    ) : null}
-
-                    {editingActivity.type === "output_prediction" ? (
-                      <>
-                        <div>
-                          <label className="block text-xs font-semibold text-muted-foreground">Codigo</label>
-                          <Editor
-                            height="280px"
-                            language={monacoLangFromCodeLanguage(editingActivity.language)}
-                            value={editingActivity.predictionCode}
-                            onChange={(value) => patchSelectedActivity({ predictionCode: value || "" })}
-                            theme="vs-dark"
-                            options={{
-                              minimap: { enabled: false },
-                              lineNumbers: "on",
-                              automaticLayout: true,
-                              scrollBeyondLastLine: false,
-                              wordWrap: "on",
-                              fontSize: 14,
-                              tabSize: 2,
-                              fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace",
-                              padding: { top: 10, bottom: 10 },
+                          <p
+                            className="text-sm font-medium text-foreground cursor-pointer hover:text-primary transition-colors"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedClassID(courseClass.id);
+                              setSelectedActivityID(courseClass.activities[0]?.id || "");
+                              setClassEditOpen(true);
                             }}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-muted-foreground">Salida esperada</label>
-                          <textarea
-                            className="mt-1 min-h-20 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm font-mono"
-                            value={editingActivity.predictionOutput}
-                            onChange={(event) => patchSelectedActivity({ predictionOutput: event.target.value })}
-                          />
-                        </div>
-                      </>
-                    ) : null}
-
-                    {editingActivity.type === "matching" ? (
-                      <>
-                        <div className="space-y-2">
-                          {editingActivity.matchingPairs.map((pair, idx) => (
-                            <div key={pair.id} className="grid grid-cols-2 gap-2">
-                              <input
-                                className="rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                                placeholder={`Izquierda ${idx + 1}`}
-                                value={pair.left}
-                                onChange={(event) => {
-                                  const next = editingActivity.matchingPairs.map((item) => (
-                                    item.id === pair.id ? { ...item, left: event.target.value } : item
-                                  ));
-                                  patchSelectedActivity({ matchingPairs: next });
-                                }}
-                              />
-                              <input
-                                className="rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                                placeholder={`Derecha ${idx + 1}`}
-                                value={pair.right}
-                                onChange={(event) => {
-                                  const next = editingActivity.matchingPairs.map((item) => (
-                                    item.id === pair.id ? { ...item, right: event.target.value } : item
-                                  ));
-                                  patchSelectedActivity({ matchingPairs: next });
-                                }}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => patchSelectedActivity({
-                            matchingPairs: [...editingActivity.matchingPairs, { id: `pair-${nowID()}`, left: "", right: "" }],
-                          })}
-                        >
-                          <Plus className="mr-1 h-3.5 w-3.5" /> Par
-                        </Button>
-                      </>
-                    ) : null}
-
-                    {(editingActivity.type === "code" || editingActivity.type === "lab") ? (
-                      <>
-                        <div className="grid gap-3 md:grid-cols-2">
-                          <div>
-                            <label className="block text-xs font-semibold text-muted-foreground">Lenguaje</label>
-                            <select
-                              className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                              value={editingActivity.language}
-                              onChange={(event) => patchSelectedActivity({ language: event.target.value as CodeLanguage })}
-                            >
-                              <option value="python">Python</option>
-                              <option value="c">C</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-muted-foreground">Salida esperada (opcional)</label>
-                            <input
-                              className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                              value={editingActivity.expectedOutput}
-                              onChange={(event) => patchSelectedActivity({ expectedOutput: event.target.value })}
-                            />
-                          </div>
-                        </div>
-                        <div className="grid gap-3 md:grid-cols-2">
-                          <div>
-                            <label className="block text-xs font-semibold text-muted-foreground">Perfil de runtime</label>
-                            <select
-                              className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                              value={editingActivity.runtimeProfile}
-                              onChange={(event) => {
-                                const runtimeProfile = event.target.value as RuntimeProfile;
-                                const flags = profileFlagsByRuntime[runtimeProfile];
-                                patchSelectedActivity({
-                                  runtimeProfile,
-                                  requiresPosix: flags.requiresPosix,
-                                  requiresLibraries: flags.requiresLibraries,
-                                });
-                              }}
-                            >
-                              {Object.entries(runtimeProfileLabel).map(([value, label]) => (
-                                <option key={value} value={value}>{label}</option>
-                              ))}
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-xs font-semibold text-muted-foreground">Ajustes finos</label>
-                            <div className="mt-1 flex gap-2">
-                              <Button
-                                type="button"
-                                variant={editingActivity.requiresPosix ? "default" : "outline"}
-                                size="sm"
-                                onClick={() => {
-                                  const nextRequiresPosix = !editingActivity.requiresPosix;
-                                  const runtimeProfile = deriveRuntimeProfile(nextRequiresPosix, editingActivity.requiresLibraries);
-                                  patchSelectedActivity({
-                                    requiresPosix: nextRequiresPosix,
-                                    runtimeProfile,
-                                  });
-                                }}
-                              >
-                                POSIX
-                              </Button>
-                              <Button
-                                type="button"
-                                variant={editingActivity.requiresLibraries ? "default" : "outline"}
-                                size="sm"
-                                onClick={() => {
-                                  const nextRequiresLibraries = !editingActivity.requiresLibraries;
-                                  const runtimeProfile = deriveRuntimeProfile(editingActivity.requiresPosix, nextRequiresLibraries);
-                                  patchSelectedActivity({
-                                    requiresLibraries: nextRequiresLibraries,
-                                    runtimeProfile,
-                                  });
-                                }}
-                              >
-                                Librerias
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-muted-foreground">Enunciado</label>
-                          <textarea
-                            className="mt-1 min-h-20 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                            value={editingActivity.prompt}
-                            onChange={(event) => patchSelectedActivity({ prompt: event.target.value })}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-muted-foreground">Codigo inicial</label>
-                          <div className="mt-1 overflow-hidden rounded-xl border border-border/35">
-                            <Editor
-                              height="320px"
-                              language={monacoLangFromCodeLanguage(editingActivity.language)}
-                              value={editingActivity.starterCode}
-                              onChange={(value) => patchSelectedActivity({ starterCode: value || "" })}
-                              theme="vs-dark"
-                              options={{
-                                minimap: { enabled: false },
-                                lineNumbers: "on",
-                                automaticLayout: true,
-                                scrollBeyondLastLine: false,
-                                tabSize: 2,
-                                wordWrap: "off",
-                                fontSize: 15,
-                                fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace",
-                                fontLigatures: true,
-                                padding: { top: 12, bottom: 12 },
-                              }}
-                            />
-                          </div>
-                          <p className="mt-2 text-xs text-muted-foreground">
-                            Vista estilo VSCode para que monitores/profesores editen igual que el estudiante.
+                          >
+                            {courseClass.title || "Clase sin titulo"}
                           </p>
+                          <p className="text-xs text-muted-foreground">{courseClass.activities.length} actividades</p>
+                        </button>
+                        <div className="mt-2 flex gap-1">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => {
+                              setSelectedClassID(courseClass.id);
+                              setSelectedActivityID(courseClass.activities[0]?.id || "");
+                              setClassEditOpen(true);
+                            }}
+                          >
+                            <Edit className="mr-1 h-3 w-3" /> Editar
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-destructive"
+                            onClick={() => removeClassFromCourse(courseClass.id)}
+                          >
+                            <Trash2 className="mr-1 h-3.5 w-3.5" /> Borrar
+                          </Button>
                         </div>
-                        <div>
-                          <div className="mb-2 flex items-center justify-between">
-                            <label className="text-xs font-semibold text-muted-foreground">Pruebas automaticas</label>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => patchSelectedActivity({
-                                testCases: [...editingActivity.testCases, { id: `case-${nowID()}`, input: "", expectedOutput: "", hidden: false }],
-                              })}
-                            >
-                              <Plus className="mr-1 h-3.5 w-3.5" /> Prueba
-                            </Button>
-                          </div>
-                          <div className="space-y-2">
-                            {editingActivity.testCases.map((testCase) => (
-                              <div key={testCase.id} className="rounded-xl border border-border/35 bg-background/60 p-3">
-                                <div className="grid gap-2 md:grid-cols-2">
-                                  <textarea
-                                    className="min-h-16 rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-xs font-mono"
-                                    placeholder="stdin / input"
-                                    value={testCase.input}
-                                    onChange={(event) => {
-                                      const next = editingActivity.testCases.map((item) => (
-                                        item.id === testCase.id ? { ...item, input: event.target.value } : item
-                                      ));
-                                      patchSelectedActivity({ testCases: next });
-                                    }}
-                                  />
-                                  <textarea
-                                    className="min-h-16 rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-xs font-mono"
-                                    placeholder="stdout esperado"
-                                    value={testCase.expectedOutput}
-                                    onChange={(event) => {
-                                      const next = editingActivity.testCases.map((item) => (
-                                        item.id === testCase.id ? { ...item, expectedOutput: event.target.value } : item
-                                      ));
-                                      patchSelectedActivity({ testCases: next });
-                                    }}
-                                  />
-                                </div>
-                                <div className="mt-2 flex items-center justify-between">
-                                  <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                                    <input
-                                      type="checkbox"
-                                      checked={testCase.hidden}
-                                      onChange={(event) => {
-                                        const next = editingActivity.testCases.map((item) => (
-                                          item.id === testCase.id ? { ...item, hidden: event.target.checked } : item
-                                        ));
-                                        patchSelectedActivity({ testCases: next });
-                                      }}
-                                    />
-                                    Oculta para el estudiante
-                                  </label>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-7 px-2 text-destructive"
-                                    onClick={() => patchSelectedActivity({
-                                      testCases: editingActivity.testCases.filter((item) => item.id !== testCase.id),
-                                    })}
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </>
-                    ) : null}
-
-                    {editingActivity.type === "video" ? (
-                      <>
-                        <div className="rounded-xl border border-border/30 bg-background/45 p-3 text-xs text-muted-foreground">
-                          {editingCourse.tier === "pro"
-                            ? (bunnyConnected
-                              ? "Conexion Bunny detectada. Puedes cargar ID/video URL generado por tu backend de subida."
-                              : "Curso guiado: falta configurar credenciales Bunny en variables VITE para habilitar subida real.")
-                            : "Los videos se recomiendan en cursos guiados."}
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-muted-foreground">Bunny Video ID</label>
-                          <input
-                            className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                            value={editingActivity.bunnyVideoId}
-                            onChange={(event) => patchSelectedActivity({ bunnyVideoId: event.target.value })}
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-semibold text-muted-foreground">URL del video</label>
-                          <input
-                            className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                            value={editingActivity.videoUrl}
-                            onChange={(event) => patchSelectedActivity({ videoUrl: event.target.value })}
-                          />
-                        </div>
-                        <Button variant="outline" className="gap-2" disabled={!bunnyConnected}>
-                          <Video className="h-4 w-4" /> Subir a Bunny (proximo paso backend)
-                        </Button>
-                      </>
-                    ) : null}
                       </div>
-                    ) : null}
-                  </DialogContent>
-                </Dialog>
-              </section>
-            </div>
+                    ))
+                  )}
+                </div>
+              </div>
           </section>
         ) : null}
       </main>

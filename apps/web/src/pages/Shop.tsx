@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { playSound } from "@/lib/sound";
 import {
   Cpu,
   Gem,
@@ -182,6 +183,7 @@ const Shop = () => {
 
       const payload = (await response.json()) as ShopState;
       setState(payload);
+      playSound("sparkle");
       openFeedbackModal("Compra exitosa", `Desbloqueaste ${selectedItem.name} correctamente.`);
     } catch {
       openFeedbackModal("Error de conexión", "No fue posible conectar con la tienda.");

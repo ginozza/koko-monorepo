@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Flame, GraduationCap, Sparkles, Trophy } from "lucide-react";
+import { ArrowLeft, Download, Flame, GraduationCap, Sparkles, Trophy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CosmeticKind, getCosmeticLabel, getCosmeticVisual } from "@/lib/cosmetics";
+import { useBadges } from "@/hooks/use-badges";
 
 const API_URL = "/api";
 
@@ -54,6 +55,8 @@ const PublicProfilePage = () => {
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const { badges } = useBadges(profile?.username);
 
   const skillPoints = useMemo(() => {
     if (!profile) return [];
@@ -200,6 +203,33 @@ const PublicProfilePage = () => {
                   <p className="text-lg font-semibold text-foreground">{profile.achievements?.length || 0}</p>
                 </div>
               </div>
+
+              {badges.length > 0 && (
+                <div className="mt-4 rounded-xl border border-border/30 bg-background/50 p-3">
+                  <p className="text-xs uppercase tracking-wide text-muted-foreground mb-2 flex items-center gap-1.5">
+                    <GraduationCap className="h-3.5 w-3.5 text-accent" /> Certificaciones
+                  </p>
+                  <div className="space-y-1.5">
+                    {badges.map((badge) => (
+                      <div key={badge.id} className="flex items-center justify-between text-xs">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <GraduationCap className="h-3.5 w-3.5 shrink-0 text-accent" />
+                          <span className="text-foreground truncate">{badge.badgeClass?.name ?? badge.badgeClassId}</span>
+                        </div>
+                        <a
+                          href={`/api/badges/${badge.id}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="shrink-0 text-muted-foreground hover:text-foreground ml-2"
+                          title="Ver credencial verificable"
+                        >
+                          <Download className="h-3 w-3" />
+                        </a>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="mt-4 rounded-xl border border-border/30 bg-background/50 p-3">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Cosméticos activos</p>

@@ -145,7 +145,23 @@ const Privacy = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">XV. Seguridad de los Datos.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">XV. Datos Analiticos Anonimos.</h2>
+            <p>Koko utiliza Plausible Analytics, una herramienta de codigo abierto auto-alojada, para medir el trafico en las paginas publicas del sitio (landing, precios, cursos, documentacion).</p>
+            <p><strong>Plausible NO utiliza cookies, NO recolecta datos personales, y NO almacena informacion de identificacion personal (PII).</strong> Los datos recolectados son exclusivamente anonimos y agregados:</p>
+            <ul className="list-disc pl-6 space-y-2">
+              <li>Numero de visitantes unicos (sin identificar individuos)</li>
+              <li>Paginas visitadas (URL)</li>
+              <li>Fuente de trafico (referrer, busqueda organica, directo)</li>
+              <li>Pais de origen (mediante IP anonimizada, sin almacenar la IP completa)</li>
+              <li>Tipo de dispositivo y navegador</li>
+              <li>Tiempo de permanencia en la pagina</li>
+            </ul>
+            <p>Estos datos no se comparten con terceros, no se utilizan para publicidad, y permanecen exclusivamente en nuestros servidores. No se realiza seguimiento de usuarios entre sesiones ni entre dispositivos.</p>
+            <p>Las paginas internas de la plataforma (dashboard, cursos, perfil, comunidad) NO incluyen este tracking analitico — solo las paginas publicas del sitio.</p>
+          </section>
+
+          <section>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">XVI. Seguridad de los Datos.</h2>
             <p>Koko implementa medidas técnicas y organizativas para proteger los datos personales:</p>
             <ul className="list-disc pl-6 space-y-2">
               <li>Cifrado de contraseñas mediante bcrypt con factor de costo 12</li>

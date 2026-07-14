@@ -1,14 +1,17 @@
 package repository
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/gob"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/crypto/bcrypt"
 	"koko/api/internal/domain"
@@ -38,22 +41,46 @@ func NewPostgresRepository(db *sql.DB, redisAddr, redisPassword string) *Postgre
 // --- User Management ---
 
 func (r *PostgresRepository) GetUser(id string) (domain.User, bool) {
+	ctx := context.Background()
+	cacheKey := "user:cache:" + id
+
+	// Try to get from Redis cache
+	if cachedVal, err := r.redis.Get(ctx, cacheKey).Bytes(); err == nil {
+		var u domain.User
+		buf := bytes.NewBuffer(cachedVal)
+		if err := gob.NewDecoder(buf).Decode(&u); err == nil {
+			return u, true
+		}
+	}
+
+	// Fetch from DB
 	row := r.db.QueryRow(`
-		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at
 		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.id = $1`, id)
-	return r.scanUser(row)
+	u, ok := r.scanUser(row)
+	if !ok {
+		return u, false
+	}
+
+	// Save to Redis cache with TTL of 30 seconds
+	var buf bytes.Buffer
+	if err := gob.NewEncoder(&buf).Encode(u); err == nil {
+		r.redis.Set(ctx, cacheKey, buf.Bytes(), 30*time.Second)
+	}
+
+	return u, true
 }
 
 func (r *PostgresRepository) GetUserByEmail(email string) (domain.User, bool) {
 	row := r.db.QueryRow(`
-		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at
 		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.email = $1`, email)
 	return r.scanUser(row)
 }
 
 func (r *PostgresRepository) GetUserByUsername(username string) (domain.User, bool) {
 	row := r.db.QueryRow(`
-		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at
 		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.username = $1`, username)
 	return r.scanUser(row)
 }
@@ -64,7 +91,7 @@ func (r *PostgresRepository) scanUser(row *sql.Row) (domain.User, bool) {
 	var planExpiresAt sql.NullTime
 	var trialSandboxCompleted sql.NullBool
 	err := row.Scan(
-		&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted,
+		&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted, &u.ExecutionCredits, &u.ExecutionCreditsAt,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -89,6 +116,8 @@ func (r *PostgresRepository) scanUser(row *sql.Row) (domain.User, bool) {
 }
 
 func (r *PostgresRepository) SaveUser(u domain.User) {
+	r.redis.Del(context.Background(), "user:cache:"+u.ID)
+
 	domainXP, _ := json.Marshal(u.DomainXP)
 	links, _ := json.Marshal(u.Links)
 	skillsXP, _ := json.Marshal(u.Skills)
@@ -96,6 +125,13 @@ func (r *PostgresRepository) SaveUser(u domain.User) {
 	achievements, _ := json.Marshal(u.Achievements)
 	unlockedItems, _ := json.Marshal(u.UnlockedItems)
 	equippedBadges, _ := json.Marshal(u.EquippedBadges)
+
+	credits := u.ExecutionCredits
+	creditsAt := u.ExecutionCreditsAt
+	if creditsAt.IsZero() {
+		credits = 10
+		creditsAt = time.Now()
+	}
 
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -105,11 +141,11 @@ func (r *PostgresRepository) SaveUser(u domain.User) {
 	defer tx.Rollback()
 
 	_, err = tx.Exec(`
-		INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, skills, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW())
+		INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, skills, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, execution_credits, execution_credits_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, NOW())
 		ON CONFLICT (id) DO UPDATE SET
-			name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, skills = EXCLUDED.skills, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, updated_at = NOW()`,
-		u.ID, u.Name, u.Username, u.University, u.Bio, links, u.Email, u.AvatarPreset, u.Password, u.Role, u.IsActive, monitorCourseIDs, u.HoursTaught, u.GlobalXP, domainXP, skillsXP, u.Level, u.Streak, achievements, unlockedItems, u.EquippedFrame, u.EquippedBadge, equippedBadges, u.EquippedIcon, u.MentoringSessionsUsed,
+			name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, skills = EXCLUDED.skills, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, execution_credits = EXCLUDED.execution_credits, execution_credits_at = EXCLUDED.execution_credits_at, updated_at = NOW()`,
+		u.ID, u.Name, u.Username, u.University, u.Bio, links, u.Email, u.AvatarPreset, u.Password, u.Role, u.IsActive, monitorCourseIDs, u.HoursTaught, u.GlobalXP, domainXP, skillsXP, u.Level, u.Streak, achievements, unlockedItems, u.EquippedFrame, u.EquippedBadge, equippedBadges, u.EquippedIcon, u.MentoringSessionsUsed, credits, creditsAt,
 	)
 	if err != nil {
 		fmt.Printf("Error saving user: %v\n", err)
@@ -142,6 +178,7 @@ func (r *PostgresRepository) SaveUser(u domain.User) {
 }
 
 func (r *PostgresRepository) SetUserPassword(userID, hashedPassword string) bool {
+	r.redis.Del(context.Background(), "user:cache:"+userID)
 	res, err := r.db.Exec(`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`, hashedPassword, userID)
 	if err != nil {
 		return false
@@ -151,7 +188,7 @@ func (r *PostgresRepository) SetUserPassword(userID, hashedPassword string) bool
 }
 
 func (r *PostgresRepository) ListUsers() []domain.User {
-	rows, err := r.db.Query(`SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id`)
+	rows, err := r.db.Query(`SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id`)
 	if err != nil {
 		return nil
 	}
@@ -163,7 +200,7 @@ func (r *PostgresRepository) ListUsers() []domain.User {
 		var domainXP, skillsXP, links, monitorCourseIDs, achievements, unlockedItems, equippedBadges []byte
 		var planExpiresAt sql.NullTime
 		var trialSandboxCompleted sql.NullBool
-		rows.Scan(&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted)
+		rows.Scan(&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted, &u.ExecutionCredits, &u.ExecutionCreditsAt)
 		if planExpiresAt.Valid {
 			u.PlanExpiresAt = &planExpiresAt.Time
 		}
@@ -192,6 +229,7 @@ func (r *PostgresRepository) Authenticate(email, password string) (domain.User, 
 }
 
 func (r *PostgresRepository) SetUserActive(id string, active bool) (domain.User, bool) {
+	r.redis.Del(context.Background(), "user:cache:"+id)
 	_, err := r.db.Exec(`UPDATE users SET is_active = $1 WHERE id = $2`, active, id)
 	if err != nil {
 		return domain.User{}, false
@@ -201,6 +239,7 @@ func (r *PostgresRepository) SetUserActive(id string, active bool) (domain.User,
 }
 
 func (r *PostgresRepository) AddUserXP(userID string, amount int) error {
+	r.redis.Del(context.Background(), "user:cache:"+userID)
 	_, err := r.db.Exec(`UPDATE users SET global_xp = global_xp + $1, updated_at = NOW() WHERE id = $2`, amount, userID)
 	return err
 }
@@ -375,6 +414,7 @@ func (r *PostgresRepository) RegisterExecutionAttempt(userID string, now time.Ti
 }
 
 func (r *PostgresRepository) ConsumeExecutionCredit(userID string, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool) {
+	r.redis.Del(context.Background(), "user:cache:"+userID)
 	// Try atomic decrement first (TOCTOU safe)
 	res, err := r.db.Exec(`UPDATE users SET execution_credits = execution_credits - 1, updated_at = NOW() WHERE id = $1 AND execution_credits > 0`, userID)
 	if err != nil {
@@ -393,6 +433,7 @@ func (r *PostgresRepository) ConsumeExecutionCredit(userID string, maxCredits, r
 }
 
 func (r *PostgresRepository) refillExecutionCredits(userID string, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool) {
+	r.redis.Del(context.Background(), "user:cache:"+userID)
 	u, ok := r.GetUser(userID)
 	if !ok {
 		return u, false, false
@@ -1214,11 +1255,11 @@ func (r *PostgresRepository) ListCourseReviews(courseID string, limit int) []dom
 	}
 	rows, err := r.db.Query(`SELECT id, course_id, user_id, user_name, rating, comment, created_at, updated_at FROM course_reviews WHERE course_id = $1 ORDER BY created_at DESC LIMIT $2`, courseID, limit)
 	if err != nil {
-		return nil
+		return []domain.CourseReview{}
 	}
 	defer rows.Close()
 
-	var reviews []domain.CourseReview
+	reviews := make([]domain.CourseReview, 0)
 	for rows.Next() {
 		var r domain.CourseReview
 		rows.Scan(&r.ID, &r.CourseID, &r.UserID, &r.UserName, &r.Rating, &r.Comment, &r.CreatedAt, &r.UpdatedAt)
@@ -1258,6 +1299,8 @@ func (r *PostgresRepository) CreateProposal(p domain.ContentProposal) domain.Con
 		payload, _ = json.Marshal(p.Content)
 	} else if p.XPConfig != nil {
 		payload, _ = json.Marshal(p.XPConfig)
+	} else {
+		payload = []byte("{}")
 	}
 
 	_, err := r.db.Exec(`
@@ -1442,7 +1485,7 @@ func (r *PostgresRepository) GetLearningPath(id string) (domain.LearningPath, bo
 }
 
 func (r *PostgresRepository) ListGuidedCourses() []domain.GuidedCourse {
-	rows, err := r.db.Query(`SELECT id, learning_path_id, title, description, video_url, requires_plan, monitor_ids FROM guided_courses ORDER BY created_at DESC`)
+	rows, err := r.db.Query(`SELECT id, learning_path_id, title, description, video_url, requires_plan, module_ids, monitor_ids FROM guided_courses ORDER BY id ASC`)
 	if err != nil {
 		return nil
 	}
@@ -1451,31 +1494,30 @@ func (r *PostgresRepository) ListGuidedCourses() []domain.GuidedCourse {
 	var list []domain.GuidedCourse
 	for rows.Next() {
 		var c domain.GuidedCourse
-		var monitors []byte
-		rows.Scan(&c.ID, &c.LearningPathID, &c.Title, &c.Description, &c.VideoURL, &c.RequiresPlan, &monitors)
-		json.Unmarshal(monitors, &c.MonitorIDs)
+		if err := rows.Scan(&c.ID, &c.LearningPathID, &c.Title, &c.Description, &c.VideoURL, &c.RequiresPlan, pq.Array(&c.ModuleIDs), pq.Array(&c.MonitorIDs)); err != nil {
+			fmt.Printf("Error scanning guided course: %v\n", err)
+			continue
+		}
 		list = append(list, c)
 	}
 	return list
 }
 
 func (r *PostgresRepository) GetGuidedCourse(id string) (domain.GuidedCourse, bool) {
-	row := r.db.QueryRow(`SELECT id, learning_path_id, title, description, video_url, requires_plan, monitor_ids FROM guided_courses WHERE id = $1`, id)
+	row := r.db.QueryRow(`SELECT id, learning_path_id, title, description, video_url, requires_plan, module_ids, monitor_ids FROM guided_courses WHERE id = $1`, id)
 	var c domain.GuidedCourse
-	var monitors []byte
-	err := row.Scan(&c.ID, &c.LearningPathID, &c.Title, &c.Description, &c.VideoURL, &c.RequiresPlan, &monitors)
+	err := row.Scan(&c.ID, &c.LearningPathID, &c.Title, &c.Description, &c.VideoURL, &c.RequiresPlan, pq.Array(&c.ModuleIDs), pq.Array(&c.MonitorIDs))
 	if err != nil {
 		return c, false
 	}
-	json.Unmarshal(monitors, &c.MonitorIDs)
 	return c, true
 }
 
 func (r *PostgresRepository) GetModule(id string) (domain.Module, bool) {
-	row := r.db.QueryRow(`SELECT id, learning_path_id, guided_course_id, title, ordinal, created_at, updated_at FROM modules WHERE id = $1`, id)
+	row := r.db.QueryRow(`SELECT id, learning_path_id, guided_course_id, title, "order", lesson_ids, created_at, updated_at FROM modules WHERE id = $1`, id)
 	var m domain.Module
 	var courseID sql.NullString
-	err := row.Scan(&m.ID, &m.LearningPathID, &courseID, &m.Title, &m.Order, &m.CreatedAt, &m.UpdatedAt)
+	err := row.Scan(&m.ID, &m.LearningPathID, &courseID, &m.Title, &m.Order, pq.Array(&m.LessonIDs), &m.CreatedAt, &m.UpdatedAt)
 	if err != nil {
 		return m, false
 	}
@@ -1484,29 +1526,25 @@ func (r *PostgresRepository) GetModule(id string) (domain.Module, bool) {
 }
 
 func (r *PostgresRepository) GetLesson(id string) (domain.Lesson, bool) {
-	row := r.db.QueryRow(`SELECT id, module_id, title, summary, theory, video_url, monitor_ids, created_at, updated_at FROM lessons WHERE id = $1`, id)
+	row := r.db.QueryRow(`SELECT id, module_id, title, summary, theory, video_url, monitor_ids, content_ids, created_at, updated_at FROM lessons WHERE id = $1`, id)
 	var l domain.Lesson
-	var monitors []byte
-	err := row.Scan(&l.ID, &l.ModuleID, &l.Title, &l.Summary, &l.Theory, &l.VideoURL, &monitors, &l.CreatedAt, &l.UpdatedAt)
+	err := row.Scan(&l.ID, &l.ModuleID, &l.Title, &l.Summary, &l.Theory, &l.VideoURL, pq.Array(&l.MonitorIDs), pq.Array(&l.ContentIDs), &l.CreatedAt, &l.UpdatedAt)
 	if err != nil {
 		return l, false
 	}
-	json.Unmarshal(monitors, &l.MonitorIDs)
 	return l, true
 }
 
 func (r *PostgresRepository) GetContent(id string) (domain.ContentItem, bool) {
-	row := r.db.QueryRow(`SELECT id, lesson_id, type, title, statement, language, runtime_profile, test_cases, xp_reward, skill_rewards, execution_timeout_seconds, consumes_execution_quota, created_at, updated_at FROM content_items WHERE id = $1`, id)
+	row := r.db.QueryRow(`SELECT id, lesson_id, type, title, statement, language, runtime_profile, test_cases, xp_reward, execution_timeout_seconds, consumes_execution_quota, extra, created_at, updated_at FROM content_items WHERE id = $1`, id)
 	var c domain.ContentItem
-	var testCases, skillRewards []byte
-	err := row.Scan(&c.ID, &c.LessonID, &c.Type, &c.Title, &c.Statement, &c.Language, &c.RuntimeProfile, &testCases, &c.XPReward, &skillRewards, &c.ExecutionTimeoutSeconds, &c.ConsumesExecutionQuota, &c.CreatedAt, &c.UpdatedAt)
+	var testCases, extra []byte
+	err := row.Scan(&c.ID, &c.LessonID, &c.Type, &c.Title, &c.Statement, &c.Language, &c.RuntimeProfile, &testCases, &c.XPReward, &c.ExecutionTimeoutSeconds, &c.ConsumesExecutionQuota, &extra, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		return c, false
 	}
 	json.Unmarshal(testCases, &c.TestCases)
-	if len(skillRewards) > 0 {
-		json.Unmarshal(skillRewards, &c.SkillRewards)
-	}
+	c.SetExtraFromJSON(extra)
 	return c, true
 }
 func (r *PostgresRepository) HardDeleteUser(id string) bool {
@@ -1552,13 +1590,12 @@ func (r *PostgresRepository) UpsertLearningPath(lp domain.LearningPath) {
 }
 
 func (r *PostgresRepository) UpsertGuidedCourse(gc domain.GuidedCourse) {
-	monitors, _ := json.Marshal(gc.MonitorIDs)
 	_, err := r.db.Exec(`
-		INSERT INTO guided_courses (id, learning_path_id, title, description, video_url, requires_plan, monitor_ids)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO guided_courses (id, learning_path_id, title, description, video_url, requires_plan, module_ids, monitor_ids)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (id) DO UPDATE SET
-			learning_path_id = EXCLUDED.learning_path_id, title = EXCLUDED.title, description = EXCLUDED.description, video_url = EXCLUDED.video_url, requires_plan = EXCLUDED.requires_plan, monitor_ids = EXCLUDED.monitor_ids`,
-		gc.ID, gc.LearningPathID, gc.Title, gc.Description, gc.VideoURL, gc.RequiresPlan, monitors,
+			learning_path_id = EXCLUDED.learning_path_id, title = EXCLUDED.title, description = EXCLUDED.description, video_url = EXCLUDED.video_url, requires_plan = EXCLUDED.requires_plan, module_ids = EXCLUDED.module_ids, monitor_ids = EXCLUDED.monitor_ids`,
+		gc.ID, gc.LearningPathID, gc.Title, gc.Description, gc.VideoURL, gc.RequiresPlan, pq.Array(gc.ModuleIDs), pq.Array(gc.MonitorIDs),
 	)
 	if err != nil {
 		fmt.Printf("Error upserting guided course: %v\n", err)
@@ -1567,11 +1604,11 @@ func (r *PostgresRepository) UpsertGuidedCourse(gc domain.GuidedCourse) {
 
 func (r *PostgresRepository) UpsertModule(m domain.Module) {
 	_, err := r.db.Exec(`
-		INSERT INTO modules (id, learning_path_id, guided_course_id, title, ordinal, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, NOW(), NOW())
+		INSERT INTO modules (id, learning_path_id, guided_course_id, title, "order", lesson_ids, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
 		ON CONFLICT (id) DO UPDATE SET
-			learning_path_id = EXCLUDED.learning_path_id, guided_course_id = EXCLUDED.guided_course_id, title = EXCLUDED.title, ordinal = EXCLUDED.ordinal, updated_at = NOW()`,
-		m.ID, m.LearningPathID, m.GuidedCourseID, m.Title, m.Order,
+			learning_path_id = EXCLUDED.learning_path_id, guided_course_id = EXCLUDED.guided_course_id, title = EXCLUDED.title, "order" = EXCLUDED."order", lesson_ids = EXCLUDED.lesson_ids, updated_at = NOW()`,
+		m.ID, m.LearningPathID, m.GuidedCourseID, m.Title, m.Order, pq.Array(m.LessonIDs),
 	)
 	if err != nil {
 		fmt.Printf("Error upserting module: %v\n", err)
@@ -1579,13 +1616,12 @@ func (r *PostgresRepository) UpsertModule(m domain.Module) {
 }
 
 func (r *PostgresRepository) UpsertLesson(l domain.Lesson) {
-	monitors, _ := json.Marshal(l.MonitorIDs)
 	_, err := r.db.Exec(`
-		INSERT INTO lessons (id, module_id, title, summary, theory, video_url, monitor_ids, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NOW(), NOW())
+		INSERT INTO lessons (id, module_id, title, summary, theory, video_url, monitor_ids, content_ids, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
 		ON CONFLICT (id) DO UPDATE SET
-			module_id = EXCLUDED.module_id, title = EXCLUDED.title, summary = EXCLUDED.summary, theory = EXCLUDED.theory, video_url = EXCLUDED.video_url, monitor_ids = EXCLUDED.monitor_ids, updated_at = NOW()`,
-		l.ID, l.ModuleID, l.Title, l.Summary, l.Theory, l.VideoURL, monitors,
+			module_id = EXCLUDED.module_id, title = EXCLUDED.title, summary = EXCLUDED.summary, theory = EXCLUDED.theory, video_url = EXCLUDED.video_url, monitor_ids = EXCLUDED.monitor_ids, content_ids = EXCLUDED.content_ids, updated_at = NOW()`,
+		l.ID, l.ModuleID, l.Title, l.Summary, l.Theory, l.VideoURL, pq.Array(l.MonitorIDs), pq.Array(l.ContentIDs),
 	)
 	if err != nil {
 		fmt.Printf("Error upserting lesson: %v\n", err)
@@ -1594,14 +1630,13 @@ func (r *PostgresRepository) UpsertLesson(l domain.Lesson) {
 
 func (r *PostgresRepository) UpsertContent(c domain.ContentItem) {
 	testCases, _ := json.Marshal(c.TestCases)
-	skillRewards, _ := json.Marshal(c.SkillRewards)
-	monitors, _ := json.Marshal(c.MonitorIDs)
+	extra := c.ExtraJSON()
 	_, err := r.db.Exec(`
-		INSERT INTO content_items (id, lesson_id, type, title, statement, language, runtime_profile, monitor_ids, test_cases, xp_reward, skill_rewards, execution_timeout_seconds, consumes_execution_quota, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW())
+		INSERT INTO content_items (id, lesson_id, type, title, statement, language, runtime_profile, test_cases, xp_reward, execution_timeout_seconds, consumes_execution_quota, extra, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
 		ON CONFLICT (id) DO UPDATE SET
-			lesson_id = EXCLUDED.lesson_id, type = EXCLUDED.type, title = EXCLUDED.title, statement = EXCLUDED.statement, language = EXCLUDED.language, runtime_profile = EXCLUDED.runtime_profile, monitor_ids = EXCLUDED.monitor_ids, test_cases = EXCLUDED.test_cases, xp_reward = EXCLUDED.xp_reward, skill_rewards = EXCLUDED.skill_rewards, execution_timeout_seconds = EXCLUDED.execution_timeout_seconds, consumes_execution_quota = EXCLUDED.consumes_execution_quota, updated_at = NOW()`,
-		c.ID, c.LessonID, c.Type, c.Title, c.Statement, c.Language, c.RuntimeProfile, monitors, testCases, c.XPReward, skillRewards, c.ExecutionTimeoutSeconds, c.ConsumesExecutionQuota,
+			lesson_id = EXCLUDED.lesson_id, type = EXCLUDED.type, title = EXCLUDED.title, statement = EXCLUDED.statement, language = EXCLUDED.language, runtime_profile = EXCLUDED.runtime_profile, test_cases = EXCLUDED.test_cases, xp_reward = EXCLUDED.xp_reward, execution_timeout_seconds = EXCLUDED.execution_timeout_seconds, consumes_execution_quota = EXCLUDED.consumes_execution_quota, extra = EXCLUDED.extra, updated_at = NOW()`,
+		c.ID, c.LessonID, c.Type, c.Title, c.Statement, c.Language, c.RuntimeProfile, testCases, c.XPReward, c.ExecutionTimeoutSeconds, c.ConsumesExecutionQuota, extra,
 	)
 	if err != nil {
 		fmt.Printf("Error upserting content item: %v\n", err)
@@ -1610,6 +1645,59 @@ func (r *PostgresRepository) UpsertContent(c domain.ContentItem) {
 
 func (r *PostgresRepository) UpdateXPConfig(config domain.XPConfig) {
 	r.SetXPConfig(config)
+}
+
+func (r *PostgresRepository) SyncApprovedCourse(lp domain.LearningPath, gc domain.GuidedCourse, modules []domain.Module, lessons []domain.Lesson, contents []domain.ContentItem) error {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// 1. Learning path
+	_, err = tx.Exec(`INSERT INTO learning_paths (id, slug, domain, title, description, level, module_ids) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO UPDATE SET slug=EXCLUDED.slug, domain=EXCLUDED.domain, title=EXCLUDED.title, description=EXCLUDED.description, level=EXCLUDED.level, module_ids=EXCLUDED.module_ids`,
+		lp.ID, lp.Slug, lp.Domain, lp.Title, lp.Description, lp.Level, pq.Array(lp.ModuleIDs))
+	if err != nil {
+		return fmt.Errorf("upsert learning_path: %w", err)
+	}
+
+	// 2. Guided course
+	_, err = tx.Exec(`INSERT INTO guided_courses (id, learning_path_id, title, description, video_url, requires_plan, module_ids, monitor_ids) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO UPDATE SET learning_path_id=EXCLUDED.learning_path_id, title=EXCLUDED.title, description=EXCLUDED.description, video_url=EXCLUDED.video_url, requires_plan=EXCLUDED.requires_plan, module_ids=EXCLUDED.module_ids, monitor_ids=EXCLUDED.monitor_ids`,
+		gc.ID, gc.LearningPathID, gc.Title, gc.Description, gc.VideoURL, gc.RequiresPlan, pq.Array(gc.ModuleIDs), pq.Array(gc.MonitorIDs))
+	if err != nil {
+		return fmt.Errorf("upsert guided_course: %w", err)
+	}
+
+	// 3. Modules
+	for _, m := range modules {
+		_, err = tx.Exec(`INSERT INTO modules (id, learning_path_id, guided_course_id, title, "order", lesson_ids, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,NOW(),NOW()) ON CONFLICT (id) DO UPDATE SET learning_path_id=EXCLUDED.learning_path_id, guided_course_id=EXCLUDED.guided_course_id, title=EXCLUDED.title, "order"=EXCLUDED."order", lesson_ids=EXCLUDED.lesson_ids, updated_at=NOW()`,
+			m.ID, m.LearningPathID, m.GuidedCourseID, m.Title, m.Order, pq.Array(m.LessonIDs))
+		if err != nil {
+			return fmt.Errorf("upsert module %s: %w", m.ID, err)
+		}
+	}
+
+	// 4. Lessons
+	for _, l := range lessons {
+		_, err = tx.Exec(`INSERT INTO lessons (id, module_id, title, summary, theory, video_url, monitor_ids, content_ids, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NOW(),NOW()) ON CONFLICT (id) DO UPDATE SET module_id=EXCLUDED.module_id, title=EXCLUDED.title, summary=EXCLUDED.summary, theory=EXCLUDED.theory, video_url=EXCLUDED.video_url, monitor_ids=EXCLUDED.monitor_ids, content_ids=EXCLUDED.content_ids, updated_at=NOW()`,
+			l.ID, l.ModuleID, l.Title, l.Summary, l.Theory, l.VideoURL, pq.Array(l.MonitorIDs), pq.Array(l.ContentIDs))
+		if err != nil {
+			return fmt.Errorf("upsert lesson %s: %w", l.ID, err)
+		}
+	}
+
+	// 5. Content items
+	for _, c := range contents {
+		testCases, _ := json.Marshal(c.TestCases)
+		extra := c.ExtraJSON()
+		_, err = tx.Exec(`INSERT INTO content_items (id, lesson_id, type, title, statement, language, runtime_profile, test_cases, xp_reward, execution_timeout_seconds, consumes_execution_quota, extra, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW(),NOW()) ON CONFLICT (id) DO UPDATE SET lesson_id=EXCLUDED.lesson_id, type=EXCLUDED.type, title=EXCLUDED.title, statement=EXCLUDED.statement, language=EXCLUDED.language, runtime_profile=EXCLUDED.runtime_profile, test_cases=EXCLUDED.test_cases, xp_reward=EXCLUDED.xp_reward, execution_timeout_seconds=EXCLUDED.execution_timeout_seconds, consumes_execution_quota=EXCLUDED.consumes_execution_quota, extra=EXCLUDED.extra, updated_at=NOW()`,
+			c.ID, c.LessonID, c.Type, c.Title, c.Statement, c.Language, c.RuntimeProfile, testCases, c.XPReward, c.ExecutionTimeoutSeconds, c.ConsumesExecutionQuota, extra)
+		if err != nil {
+			return fmt.Errorf("upsert content %s: %w", c.ID, err)
+		}
+	}
+
+	return tx.Commit()
 }
 
 func (r *PostgresRepository) DeleteLearningPath(id string) bool {
@@ -1649,6 +1737,21 @@ func (r *PostgresRepository) SetXPConfig(config domain.XPConfig) {
 		return
 	}
 	r.redis.Set(context.Background(), "config:xp", jsonBytes, 0)
+}
+
+func (r *PostgresRepository) GetMonthlyCosts() domain.MonthlyCostsConfig {
+	raw, err := r.redis.Get(context.Background(), "config:costs").Result()
+	if err != nil {
+		return domain.MonthlyCostsConfig{}
+	}
+	var c domain.MonthlyCostsConfig
+	json.Unmarshal([]byte(raw), &c)
+	return c
+}
+
+func (r *PostgresRepository) SetMonthlyCosts(c domain.MonthlyCostsConfig) {
+	jsonBytes, _ := json.Marshal(c)
+	r.redis.Set(context.Background(), "config:costs", jsonBytes, 0)
 }
 
 func (r *PostgresRepository) GetContentCatalogVersion(version int) (domain.ContentCatalogVersion, bool) {
@@ -1841,6 +1944,123 @@ func (r *PostgresRepository) GetRefundEligibilityCache(paymentID string) (string
 	return val, true
 }
 
+func (r *PostgresRepository) GetMonthlyRevenue(since time.Time) []domain.MonthlyAggregation {
+	rows, err := r.db.Query(`
+		SELECT to_char(created_at, 'YYYY-MM') AS month, SUM(amount_cop) AS total, COUNT(*) AS count
+		FROM payment_events
+		WHERE status = 'completed' AND created_at >= $1
+		GROUP BY month ORDER BY month ASC`, since)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []domain.MonthlyAggregation
+	for rows.Next() {
+		var m domain.MonthlyAggregation
+		if err := rows.Scan(&m.Month, &m.Total, &m.Count); err == nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func (r *PostgresRepository) GetMonthlyUserRegistrations(since time.Time) []domain.MonthlyCount {
+	rows, err := r.db.Query(`
+		SELECT to_char(created_at, 'YYYY-MM') AS month, COUNT(*) AS count
+		FROM users WHERE created_at >= $1
+		GROUP BY month ORDER BY month ASC`, since)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []domain.MonthlyCount
+	for rows.Next() {
+		var m domain.MonthlyCount
+		if err := rows.Scan(&m.Month, &m.Count); err == nil {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func (r *PostgresRepository) GetPlanDistribution() map[string]int {
+	rows, err := r.db.Query(`
+		SELECT COALESCE(s.plan, 'base') AS plan, COUNT(*)
+		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id
+		WHERE u.role = 'user'
+		GROUP BY s.plan`)
+	if err != nil {
+		return map[string]int{"base": 0, "pro": 0, "plus": 0, "free_trial": 0}
+	}
+	defer rows.Close()
+	dist := map[string]int{"base": 0, "pro": 0, "plus": 0, "free_trial": 0}
+	for rows.Next() {
+		var plan string
+		var count int
+		if err := rows.Scan(&plan, &count); err == nil {
+			dist[plan] = count
+		}
+	}
+	return dist
+}
+
+func (r *PostgresRepository) GetPaymentSummaryByStatus() map[string]int {
+	rows, err := r.db.Query(`SELECT status, COUNT(*) FROM payment_events GROUP BY status`)
+	if err != nil {
+		return map[string]int{"pending": 0, "completed": 0, "failed": 0, "refunded": 0}
+	}
+	defer rows.Close()
+	summary := map[string]int{"pending": 0, "completed": 0, "failed": 0, "refunded": 0}
+	for rows.Next() {
+		var status string
+		var count int
+		if err := rows.Scan(&status, &count); err == nil {
+			summary[status] = count
+		}
+	}
+	return summary
+}
+
+func (r *PostgresRepository) GetMentoringSessionStats() (total int, avgFillRate float64) {
+	r.db.QueryRow(`
+		SELECT COUNT(*), COALESCE(AVG(CASE WHEN max_attendees > 0 THEN current_attendees::float / max_attendees ELSE 0 END), 0)
+		FROM mentoring_sessions WHERE status = 'ended'`).Scan(&total, &avgFillRate)
+	return
+}
+
+func (r *PostgresRepository) ListAuditLogsByAction(action string, since time.Time, limit int) []domain.AuditLog {
+	var rows *sql.Rows
+	var err error
+	if action == "" {
+		rows, err = r.db.Query(
+			`SELECT id, actor_id, action, entity, entity_id, meta, created_at FROM audit_logs WHERE created_at >= $1 ORDER BY created_at DESC LIMIT $2`,
+			since, limit)
+	} else {
+		rows, err = r.db.Query(
+			`SELECT id, actor_id, action, entity, entity_id, meta, created_at FROM audit_logs WHERE action = $1 AND created_at >= $2 ORDER BY created_at DESC LIMIT $3`,
+			action, since, limit)
+	}
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var logs []domain.AuditLog
+	for rows.Next() {
+		var l domain.AuditLog
+		var metaBytes []byte
+		if err := rows.Scan(&l.ID, &l.ActorID, &l.Action, &l.Entity, &l.EntityID, &metaBytes, &l.CreatedAt); err == nil {
+			if len(metaBytes) > 0 {
+				json.Unmarshal(metaBytes, &l.Meta)
+			}
+			if l.Meta == nil {
+				l.Meta = make(map[string]string)
+			}
+			logs = append(logs, l)
+		}
+	}
+	return logs
+}
+
 func scanPaymentEvent(rows *sql.Rows) domain.PaymentEvent {
 	var e domain.PaymentEvent
 	var providerPayload []byte
@@ -1859,4 +2079,318 @@ func scanPaymentEvent(rows *sql.Rows) domain.PaymentEvent {
 		e.ProviderPayload = make(map[string]any)
 	}
 	return e
+}
+
+func (r *PostgresRepository) CountActiveUsers(since time.Time) int {
+	var count int
+	r.db.QueryRow(`SELECT COUNT(DISTINCT actor_id) FROM audit_logs WHERE action = 'login' AND created_at >= $1`, since).Scan(&count)
+	return count
+}
+
+func (r *PostgresRepository) CountActiveUsersByPeriod(since time.Time) []domain.DailyActiveUser {
+	rows, err := r.db.Query(`
+		SELECT to_char(created_at, 'YYYY-MM-DD') AS day, COUNT(DISTINCT actor_id)
+		FROM audit_logs WHERE action = 'login' AND created_at >= $1
+		GROUP BY day ORDER BY day ASC`, since)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []domain.DailyActiveUser
+	for rows.Next() {
+		var d domain.DailyActiveUser
+		if err := rows.Scan(&d.Date, &d.Count); err == nil {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+func (r *PostgresRepository) CountExpiredPlans() int {
+	var count int
+	r.db.QueryRow(`SELECT COUNT(*) FROM user_subscriptions WHERE plan_expires_at < NOW()`).Scan(&count)
+	return count
+}
+
+func (r *PostgresRepository) CountPaidUsers() int {
+	var count int
+	r.db.QueryRow(`SELECT COUNT(*) FROM user_subscriptions WHERE plan IN ('base','pro','plus')`).Scan(&count)
+	return count
+}
+
+func (r *PostgresRepository) GetCourseEnrollmentStats() []domain.CourseEnrollmentStat {
+	rows, err := r.db.Query(`
+		SELECT ce.course_id, COALESCE(gc.title, ce.course_id) as title, COUNT(*) as enrollments,
+			COUNT(*) FILTER (WHERE ce.status = 'completed') as completions
+		FROM course_enrollments ce
+		LEFT JOIN guided_courses gc ON gc.id = ce.course_id
+		GROUP BY ce.course_id, gc.title
+		ORDER BY enrollments DESC LIMIT 6`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []domain.CourseEnrollmentStat
+	for rows.Next() {
+		var s domain.CourseEnrollmentStat
+		if err := rows.Scan(&s.CourseID, &s.Title, &s.Enrollments, &s.Completions); err == nil {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (r *PostgresRepository) CountClientErrorsByRoute(since time.Time) []domain.RouteErrorStat {
+	rows, err := r.db.Query(`
+		SELECT COALESCE(meta->>'route', 'unknown') as route, COUNT(*) as count
+		FROM audit_logs WHERE action = 'client_error' AND created_at >= $1
+		GROUP BY meta->>'route' ORDER BY count DESC LIMIT 8`, since)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []domain.RouteErrorStat
+	for rows.Next() {
+		var s domain.RouteErrorStat
+		if err := rows.Scan(&s.Route, &s.Count); err == nil {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// --- Session Polls ---
+
+func (r *PostgresRepository) CreatePoll(poll domain.SessionPoll, options []domain.SessionPollOption) (domain.SessionPoll, error) {
+	tx, err := r.db.Begin()
+	if err != nil {
+		return domain.SessionPoll{}, err
+	}
+	defer tx.Rollback()
+
+	_, err = tx.Exec(`INSERT INTO session_polls (poll_id, session_id, monitor_id, status, created_at) VALUES ($1, $2, $3, $4, NOW())`,
+		poll.PollID, poll.SessionID, poll.MonitorID, string(domain.PollStatusOpen))
+	if err != nil {
+		return domain.SessionPoll{}, err
+	}
+
+	for _, o := range options {
+		_, err = tx.Exec(`INSERT INTO session_poll_options (option_id, poll_id, scheduled_at, created_at) VALUES ($1, $2, $3, NOW())`,
+			o.OptionID, o.PollID, o.ScheduledAt)
+		if err != nil {
+			return domain.SessionPoll{}, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return domain.SessionPoll{}, err
+	}
+
+	poll.Status = domain.PollStatusOpen
+	return poll, nil
+}
+
+func (r *PostgresRepository) GetPollBySession(sessionID string) (domain.SessionPollWithOptions, bool) {
+	row := r.db.QueryRow(`SELECT poll_id, session_id, monitor_id, status, created_at, resolved_at FROM session_polls WHERE session_id = $1 ORDER BY created_at DESC LIMIT 1`, sessionID)
+	var p domain.SessionPoll
+	var resolvedAt *time.Time
+	if err := row.Scan(&p.PollID, &p.SessionID, &p.MonitorID, &p.Status, &p.CreatedAt, &resolvedAt); err != nil {
+		return domain.SessionPollWithOptions{}, false
+	}
+	p.ResolvedAt = resolvedAt
+
+	optRows, err := r.db.Query(`SELECT option_id, poll_id, scheduled_at, created_at FROM session_poll_options WHERE poll_id = $1 ORDER BY scheduled_at ASC`, p.PollID)
+	if err != nil {
+		return domain.SessionPollWithOptions{}, false
+	}
+	defer optRows.Close()
+	var options []domain.SessionPollOption
+	for optRows.Next() {
+		var o domain.SessionPollOption
+		if err := optRows.Scan(&o.OptionID, &o.PollID, &o.ScheduledAt, &o.CreatedAt); err == nil {
+			options = append(options, o)
+		}
+	}
+
+	// compute vote tallies per option
+	totalVotes := 0
+	for i, o := range options {
+		voteRows, err := r.db.Query(`SELECT COALESCE(SUM(weight), 0), COUNT(*) FROM session_poll_votes WHERE option_id = $1`, o.OptionID)
+		if err != nil {
+			continue
+		}
+		if voteRows.Next() {
+			voteRows.Scan(&options[i].WeightedSum, &options[i].VoteCount)
+			totalVotes += options[i].VoteCount
+		}
+		voteRows.Close()
+	}
+
+	return domain.SessionPollWithOptions{
+		SessionPoll: p,
+		Options:     options,
+		TotalVotes:  totalVotes,
+	}, true
+}
+
+func (r *PostgresRepository) GetPoll(pollID string) (domain.SessionPoll, bool) {
+	row := r.db.QueryRow(`SELECT poll_id, session_id, monitor_id, status, created_at, resolved_at FROM session_polls WHERE poll_id = $1`, pollID)
+	var p domain.SessionPoll
+	var resolvedAt *time.Time
+	if err := row.Scan(&p.PollID, &p.SessionID, &p.MonitorID, &p.Status, &p.CreatedAt, &resolvedAt); err != nil {
+		return domain.SessionPoll{}, false
+	}
+	p.ResolvedAt = resolvedAt
+	return p, true
+}
+
+func (r *PostgresRepository) CastVote(optionID, userID string, weight int) error {
+	_, err := r.db.Exec(`INSERT INTO session_poll_votes (option_id, user_id, weight, created_at) VALUES ($1, $2, $3, NOW()) ON CONFLICT DO NOTHING`, optionID, userID, weight)
+	return err
+}
+
+func (r *PostgresRepository) GetUserVoteInPoll(userID, pollID string) (string, bool) {
+	row := r.db.QueryRow(`
+		SELECT v.option_id FROM session_poll_votes v
+		JOIN session_poll_options o ON v.option_id = o.option_id
+		WHERE o.poll_id = $1 AND v.user_id = $2`, pollID, userID)
+	var optionID string
+	if err := row.Scan(&optionID); err != nil {
+		return "", false
+	}
+	return optionID, true
+}
+
+func (r *PostgresRepository) ResolvePoll(pollID string, resolvedAt time.Time) error {
+	_, err := r.db.Exec(`UPDATE session_polls SET status = $1, resolved_at = $2 WHERE poll_id = $3`, string(domain.PollStatusResolved), resolvedAt, pollID)
+	return err
+}
+
+func (r *PostgresRepository) CancelPoll(pollID string) error {
+	_, err := r.db.Exec(`UPDATE session_polls SET status = $1 WHERE poll_id = $2`, string(domain.PollStatusCancelled), pollID)
+	return err
+}
+
+func (r *PostgresRepository) CountPollVotesByOption(pollID string) (map[string][2]int, int) {
+	rows, err := r.db.Query(`
+		SELECT o.option_id, COALESCE(SUM(v.weight), 0), COUNT(v.user_id)
+		FROM session_poll_options o
+		LEFT JOIN session_poll_votes v ON o.option_id = v.option_id
+		WHERE o.poll_id = $1
+		GROUP BY o.option_id`, pollID)
+	if err != nil {
+		return nil, 0
+	}
+	defer rows.Close()
+	result := make(map[string][2]int)
+	total := 0
+	for rows.Next() {
+		var oid string
+		var sum, cnt int
+		if rows.Scan(&oid, &sum, &cnt) == nil {
+			result[oid] = [2]int{cnt, sum}
+			total += cnt
+		}
+	}
+	return result, total
+}
+
+// --- OpenBadges ---
+
+func (r *PostgresRepository) ListBadgeClasses() []domain.BadgeClass {
+	rows, err := r.db.Query(`SELECT id, name, description, image_url, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at FROM ob_badge_classes ORDER BY name`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var list []domain.BadgeClass
+	for rows.Next() {
+		var bc domain.BadgeClass
+		if rows.Scan(&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID, &bc.CreatedAt) == nil {
+			list = append(list, bc)
+		}
+	}
+	return list
+}
+
+func (r *PostgresRepository) GetBadgeClass(id string) (domain.BadgeClass, bool) {
+	row := r.db.QueryRow(`SELECT id, name, description, image_url, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at FROM ob_badge_classes WHERE id = $1`, id)
+	var bc domain.BadgeClass
+	if err := row.Scan(&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID, &bc.CreatedAt); err != nil {
+		return domain.BadgeClass{}, false
+	}
+	return bc, true
+}
+
+func (r *PostgresRepository) GetBadgeClassByCourse(courseID string) (domain.BadgeClass, bool) {
+	row := r.db.QueryRow(`SELECT id, name, description, image_url, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at FROM ob_badge_classes WHERE course_id = $1 LIMIT 1`, courseID)
+	var bc domain.BadgeClass
+	if err := row.Scan(&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID, &bc.CreatedAt); err != nil {
+		return domain.BadgeClass{}, false
+	}
+	return bc, true
+}
+
+func (r *PostgresRepository) CreateBadgeClass(bc domain.BadgeClass) domain.BadgeClass {
+	r.db.Exec(`INSERT INTO ob_badge_classes (id, name, description, image_url, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW()) ON CONFLICT DO NOTHING`,
+		bc.ID, bc.Name, bc.Description, bc.ImageURL, bc.CriteriaURL, bc.IssuerID, bc.IssuerName, bc.IssuerURL, bc.IssuerEmail, bc.CourseID)
+	return bc
+}
+
+func (r *PostgresRepository) CreateBadgeAssertion(a domain.BadgeAssertion) (domain.BadgeAssertion, error) {
+	_, err := r.db.Exec(`INSERT INTO ob_assertions (id, badge_class_id, user_id, issued_on, evidence_url) VALUES ($1, $2, $3, NOW(), $4)`,
+		a.ID, a.BadgeClassID, a.UserID, a.EvidenceURL)
+	if err != nil {
+		return domain.BadgeAssertion{}, err
+	}
+	return a, nil
+}
+
+func (r *PostgresRepository) GetBadgeAssertion(id string) (domain.BadgeAssertion, bool) {
+	row := r.db.QueryRow(`
+		SELECT a.id, a.badge_class_id, a.user_id, a.issued_on, a.evidence_url, a.revoked, a.revocation_reason, a.created_at,
+			bc.id, bc.name, bc.description, bc.image_url, bc.criteria_url, bc.issuer_id, bc.issuer_name, bc.issuer_url, bc.issuer_email, bc.course_id
+		FROM ob_assertions a
+		JOIN ob_badge_classes bc ON a.badge_class_id = bc.id
+		WHERE a.id = $1`, id)
+	var a domain.BadgeAssertion
+	var bc domain.BadgeClass
+	if err := row.Scan(&a.ID, &a.BadgeClassID, &a.UserID, &a.IssuedOn, &a.EvidenceURL, &a.Revoked, &a.RevocationReason, &a.CreatedAt,
+		&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID); err != nil {
+		return domain.BadgeAssertion{}, false
+	}
+	a.BadgeClass = &bc
+	return a, true
+}
+
+func (r *PostgresRepository) ListUserBadgeAssertions(userID string) []domain.BadgeAssertion {
+	rows, err := r.db.Query(`
+		SELECT a.id, a.badge_class_id, a.user_id, a.issued_on, a.evidence_url, a.revoked, a.revocation_reason, a.created_at,
+			bc.id, bc.name, bc.description, bc.image_url, bc.criteria_url, bc.issuer_id, bc.issuer_name, bc.issuer_url, bc.issuer_email, bc.course_id
+		FROM ob_assertions a
+		JOIN ob_badge_classes bc ON a.badge_class_id = bc.id
+		WHERE a.user_id = $1 AND a.revoked = false
+		ORDER BY a.issued_on DESC`, userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var list []domain.BadgeAssertion
+	for rows.Next() {
+		var a domain.BadgeAssertion
+		var bc domain.BadgeClass
+		if rows.Scan(&a.ID, &a.BadgeClassID, &a.UserID, &a.IssuedOn, &a.EvidenceURL, &a.Revoked, &a.RevocationReason, &a.CreatedAt,
+			&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID) == nil {
+			a.BadgeClass = &bc
+			list = append(list, a)
+		}
+	}
+	return list
+}
+
+func (r *PostgresRepository) HasBadgeAssertion(userID, badgeClassID string) bool {
+	row := r.db.QueryRow(`SELECT COUNT(*) FROM ob_assertions WHERE user_id = $1 AND badge_class_id = $2 AND revoked = false`, userID, badgeClassID)
+	var count int
+	row.Scan(&count)
+	return count > 0
 }

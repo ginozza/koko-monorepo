@@ -40,6 +40,7 @@ type Repository interface {
 	ListGuidedCourses() []domain.GuidedCourse
 	GetGuidedCourse(id string) (domain.GuidedCourse, bool)
 	UpsertGuidedCourse(gc domain.GuidedCourse)
+	SyncApprovedCourse(lp domain.LearningPath, gc domain.GuidedCourse, modules []domain.Module, lessons []domain.Lesson, contents []domain.ContentItem) error
 	DeleteGuidedCourse(id string) bool
 	GetModule(id string) (domain.Module, bool)
 	UpsertModule(m domain.Module)
@@ -117,6 +118,26 @@ type Repository interface {
 	ListProposals(status string) []domain.ContentProposal
 	ListProposalsByAuthor(authorID, status string) []domain.ContentProposal
 
+	// Session Polls
+	CreatePoll(poll domain.SessionPoll, options []domain.SessionPollOption) (domain.SessionPoll, error)
+	GetPollBySession(sessionID string) (domain.SessionPollWithOptions, bool)
+	GetPoll(pollID string) (domain.SessionPoll, bool)
+	CastVote(optionID, userID string, weight int) error
+	GetUserVoteInPoll(userID, pollID string) (string, bool)
+	ResolvePoll(pollID string, resolvedAt time.Time) error
+	CancelPoll(pollID string) error
+	CountPollVotesByOption(pollID string) (map[string][2]int, int)
+
+	// OpenBadges
+	ListBadgeClasses() []domain.BadgeClass
+	GetBadgeClass(id string) (domain.BadgeClass, bool)
+	GetBadgeClassByCourse(courseID string) (domain.BadgeClass, bool)
+	CreateBadgeClass(bc domain.BadgeClass) domain.BadgeClass
+	CreateBadgeAssertion(a domain.BadgeAssertion) (domain.BadgeAssertion, error)
+	GetBadgeAssertion(id string) (domain.BadgeAssertion, bool)
+	ListUserBadgeAssertions(userID string) []domain.BadgeAssertion
+	HasBadgeAssertion(userID, badgeClassID string) bool
+
 	// Subscriptions
 	ListExpiringSubscriptions(days int) []domain.User
 
@@ -148,4 +169,20 @@ type Repository interface {
 	// Monitoring & Audit
 	RecordClientError(userID string, err domain.AuditLog) error
 	RecordMonitorLoginAttempt(userID, outcome, reason string)
+
+	// Admin time-series aggregations
+	GetMonthlyRevenue(since time.Time) []domain.MonthlyAggregation
+	GetMonthlyUserRegistrations(since time.Time) []domain.MonthlyCount
+	GetPlanDistribution() map[string]int
+	GetPaymentSummaryByStatus() map[string]int
+	GetMentoringSessionStats() (total int, avgFillRate float64)
+	ListAuditLogsByAction(action string, since time.Time, limit int) []domain.AuditLog
+	CountActiveUsers(since time.Time) int
+	CountActiveUsersByPeriod(since time.Time) []domain.DailyActiveUser
+	CountExpiredPlans() int
+	CountPaidUsers() int
+	GetCourseEnrollmentStats() []domain.CourseEnrollmentStat
+	CountClientErrorsByRoute(since time.Time) []domain.RouteErrorStat
+	GetMonthlyCosts() domain.MonthlyCostsConfig
+	SetMonthlyCosts(config domain.MonthlyCostsConfig)
 }

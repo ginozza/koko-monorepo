@@ -1,4 +1,4 @@
-import { Ghost, Github, Linkedin, Instagram, Twitter } from "lucide-react";
+import { Github, Linkedin, Instagram, Twitter } from "lucide-react";
 import { Link } from "react-router-dom";
 
 const DiscordIcon = ({ className }: { className?: string }) => (
@@ -39,13 +39,20 @@ const socials = [
 
 const LandingFooter = () => {
   return (
-    <footer className="border-t border-cream-border bg-ivory py-16">
+    <footer className="border-t border-border bg-background py-16">
       <div className="container mx-auto px-4 md:px-8">
         <div className="grid gap-10 md:grid-cols-4">
           {/* Brand */}
           <div>
             <Link to="/" className="mb-3 flex items-center gap-2 transition-opacity hover:opacity-80">
-              <Ghost className="h-5 w-5 text-terracotta" />
+              <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="h-5 w-5 text-terracotta">
+                <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5v11.8l2.2-1.8 2.8 2.2 3-2.2 3 2.2 2.8-2.2 2.2 1.8V9.5A7.5 7.5 0 0 0 12 2z"/>
+                <circle cx="9.5" cy="10.5" r="2.5" fill="currentColor"/>
+                <circle cx="14.5" cy="10.5" r="2.5" fill="currentColor"/>
+                <path d="M12 10.5h1"/>
+                <path d="M7 10.5l-2.5-2"/>
+                <path d="M17 10.5l2.5-2"/>
+              </svg>
               <span className="text-xl font-serif font-bold text-foreground">
                 koko
               </span>
@@ -60,11 +67,11 @@ const LandingFooter = () => {
                 {links.map((link) => (
                   <li key={link.label}>
                     {link.href.startsWith("/") ? (
-                      <Link to={link.href} className="text-sm text-warm-gray hover:text-terracotta transition-colors">
+                      <Link to={link.href} className="text-sm text-muted-foreground hover:text-terracotta transition-colors">
                         {link.label}
                       </Link>
                     ) : (
-                      <a href={link.href} className="text-sm text-warm-gray hover:text-terracotta transition-colors">
+                      <a href={link.href} className="text-sm text-muted-foreground hover:text-terracotta transition-colors">
                         {link.label}
                       </a>
                     )}
@@ -76,20 +83,20 @@ const LandingFooter = () => {
         </div>
 
         {/* Socials + copyright */}
-        <div className="mt-12 flex flex-col items-center gap-4 border-t border-cream-border pt-8 md:flex-row md:justify-between">
+        <div className="mt-12 flex flex-col items-center gap-4 border-t border-border pt-8 md:flex-row md:justify-between">
           <div className="flex gap-4">
             {socials.map((social) => (
               <a
                 key={social.label}
                 href={social.href}
                 aria-label={social.label}
-                className="flex h-9 w-9 items-center justify-center rounded-md text-warm-gray transition-colors hover:bg-terracotta/10 hover:text-terracotta"
+                className="flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-terracotta/10 hover:text-terracotta"
               >
                 <social.icon className="h-5 w-5" />
               </a>
             ))}
           </div>
-          <p className="text-xs text-warm-gray">
+          <p className="text-xs text-muted-foreground">
             © {new Date().getFullYear()} koko. Todos los derechos reservados.
           </p>
         </div>

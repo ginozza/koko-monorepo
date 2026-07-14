@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import RetroAvatar from "@/components/profile/RetroAvatar";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { StyledSelect } from "@/components/ui/StyledSelect";
 import { cn } from "@/lib/utils";
 
 const API_URL = "/api";
@@ -256,52 +258,31 @@ const Dashboard = () => {
     }
 
     const loadDashboardData = async () => {
+      const fetcher = async (url: string) => {
+        try {
+          const res = await fetch(url, { method: "GET", credentials: "include" });
+          return { ok: res.ok, data: res.ok ? await res.json() : null };
+        } catch {
+          return { ok: false, data: null };
+        }
+      };
+
       try {
-        const [
-          progressResponse,
-          courseProgressResponse,
-          postsResponse,
-          rankingResponse,
-          shopResponse,
-          activityResponse,
-        ] = await Promise.all([
-          fetch(`${API_URL}/progress/me`, { method: "GET", credentials: "include" }),
-          fetch(`${API_URL}/progress/courses`, { method: "GET", credentials: "include" }),
-          fetch(`${API_URL}/community/posts`, { method: "GET", credentials: "include" }),
-          fetch(`${API_URL}/progress/rankings?limit=6`, { method: "GET", credentials: "include" }),
-          fetch(`${API_URL}/shop/me`, { method: "GET", credentials: "include" }),
-          fetch(`${API_URL}/progress/activity/me?limit=8`, { method: "GET", credentials: "include" }),
+        const [progress, courseProgress, posts, rankings, shop, activity] = await Promise.all([
+          fetcher(`${API_URL}/progress/me`),
+          fetcher(`${API_URL}/progress/courses`),
+          fetcher(`${API_URL}/community/posts`),
+          fetcher(`${API_URL}/progress/rankings?limit=6`),
+          fetcher(`${API_URL}/shop/me`),
+          fetcher(`${API_URL}/progress/activity/me?limit=8`),
         ]);
 
-        if (progressResponse.ok) {
-          const payload = (await progressResponse.json()) as ProgressMe;
-          setProgressMe(payload);
-        }
-
-        if (courseProgressResponse.ok) {
-          const payload = (await courseProgressResponse.json()) as CourseProgress[];
-          setCourseProgress(payload || []);
-        }
-
-        if (postsResponse.ok) {
-          const payload = (await postsResponse.json()) as Array<{ id: string }>;
-          setCommunityPostCount(payload.length);
-        }
-
-        if (rankingResponse.ok) {
-          const payload = (await rankingResponse.json()) as RankingEntry[];
-          setRankingPreview(payload || []);
-        }
-
-        if (shopResponse.ok) {
-          const payload = (await shopResponse.json()) as ShopState;
-          setShopState(payload);
-        }
-
-        if (activityResponse.ok) {
-          const payload = (await activityResponse.json()) as ActivityEvent[];
-          setActivityFeed(payload || []);
-        }
+        if (progress.ok && progress.data) setProgressMe(progress.data as ProgressMe);
+        if (courseProgress.ok && courseProgress.data) setCourseProgress(courseProgress.data as CourseProgress[]);
+        if (posts.ok && posts.data) setCommunityPostCount((posts.data as Array<{ id: string }>).length);
+        if (rankings.ok && rankings.data) setRankingPreview(rankings.data as RankingEntry[]);
+        if (shop.ok && shop.data) setShopState(shop.data as ShopState);
+        if (activity.ok && activity.data) setActivityFeed(activity.data as ActivityEvent[]);
       } catch (err) {
         console.error("[Dashboard] Failed to load dashboard data:", err);
       } finally {
@@ -747,21 +728,19 @@ const Dashboard = () => {
                     <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
                       <div className="space-y-1.5">
                         <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Accion</label>
-                        <select
-                          className="w-full rounded-xl border border-border/35 bg-background/60 px-3 py-2 text-sm text-foreground focus:ring-2 focus:ring-primary/20"
+                        <StyledSelect
                           value={proposalForm.operation}
                           onChange={(e) => setProposalForm({ ...proposalForm, operation: e.target.value as ProposalOperation })}
                         >
                           <option value="create">Crear nuevo</option>
                           <option value="update">Editar existente</option>
                           <option value="delete">Eliminar</option>
-                        </select>
+                        </StyledSelect>
                       </div>
 
                       <div className="space-y-1.5">
                         <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tipo de entidad</label>
-                        <select
-                          className="w-full rounded-xl border border-border/35 bg-background/60 px-3 py-2 text-sm text-foreground focus:ring-2 focus:ring-primary/20"
+                        <StyledSelect
                           value={proposalForm.target}
                           onChange={(e) => setProposalForm({ ...proposalForm, target: e.target.value as ProposalTarget })}
                         >
@@ -769,7 +748,7 @@ const Dashboard = () => {
                           <option value="module">Modulo</option>
                           <option value="lesson">Leccion</option>
                           <option value="content">Laboratorio/Ejercicio</option>
-                        </select>
+                        </StyledSelect>
                       </div>
 
                       <div className="space-y-1.5">
@@ -860,33 +839,44 @@ const Dashboard = () => {
                     <p className="text-sm text-muted-foreground">Aun no hay avance guardado en cursos.</p>
                   ) : (
                     <div className="space-y-2">
-                      {courseProgress.slice(0, 5).map((item) => (
-                        <div key={item.courseId} className="flex items-center justify-between rounded-xl bg-background/50 px-3 py-2 text-sm">
-                          <span className="font-medium text-foreground">{item.courseId}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {item.completed ? "Completado" : "Activo"} · {formatDate(item.updatedAt)}
-                          </span>
-                        </div>
-                      ))}
+                      {courseProgress.slice(0, 5).map((item) => {
+                        const courseTitle = courseTitleByID.get(item.courseId) || item.courseId;
+                        return (
+                          <Link
+                            key={item.courseId}
+                            to={item.completed ? `/courses/${item.courseId}/info` : `/courses/${item.courseId}`}
+                            className="flex items-center justify-between rounded-xl bg-background/50 px-3 py-2 text-sm hover:bg-background/70 transition-colors"
+                          >
+                            <span className="font-medium text-foreground">{courseTitle}</span>
+                            <span className="text-xs text-muted-foreground">
+                              {item.completed ? "Completado" : "Activo"} · {formatDate(item.updatedAt)}
+                            </span>
+                          </Link>
+                        );
+                      })}
                     </div>
                   )}
                 </article>
 
                 <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-4">
                   <h2 className="mb-4 text-xl font-bold text-foreground">Top rankings</h2>
-                  <div className="space-y-3">
-                    {rankingPreview.slice(0, 5).map((entry) => (
-                      <div key={entry.userId} className="flex items-center gap-3 rounded-xl bg-background/50 p-2.5">
-                        <p className="w-8 text-center text-sm font-bold text-primary">#{entry.rank}</p>
-                        <RetroAvatar avatarPreset={entry.avatarPreset} className="h-8 w-8" />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-foreground">{entry.name}</p>
-                          <p className="truncate text-xs text-muted-foreground">@{entry.username}</p>
+                  {rankingPreview.length === 0 ? (
+                    <EmptyState message="Aun no hay datos de ranking disponibles." className="mb-4" />
+                  ) : (
+                    <div className="space-y-3">
+                      {rankingPreview.slice(0, 5).map((entry) => (
+                        <div key={entry.userId} className="flex items-center gap-3 rounded-xl bg-background/50 p-2.5">
+                          <p className="w-8 text-center text-sm font-bold text-primary">#{entry.rank}</p>
+                          <RetroAvatar avatarPreset={entry.avatarPreset} className="h-8 w-8" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-foreground">{entry.name}</p>
+                            <p className="truncate text-xs text-muted-foreground">@{entry.username}</p>
+                          </div>
+                          <p className="ml-auto text-xs font-semibold text-primary">{entry.globalXp} XP</p>
                         </div>
-                        <p className="ml-auto text-xs font-semibold text-primary">{entry.globalXp} XP</p>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                   <Button asChild variant="secondary" className="mt-4 w-full">
                     <Link to="/rankings">Ver ranking completo</Link>
                   </Button>

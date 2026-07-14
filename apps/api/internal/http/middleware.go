@@ -21,26 +21,36 @@ type contextKey string
 
 const userContextKey contextKey = "requestUser"
 
-const (
-	authCookieName = "__Host-bn_session"
-)
-
 var (
 	appEnv       = strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
 	cookieSecure = strings.ToLower(strings.TrimSpace(os.Getenv("COOKIE_SECURE")))
 )
 
+func sessionCookieName() string {
+	if appEnv == "production" || cookieSecure == "true" || cookieSecure == "1" {
+		return "__Host-bn_session"
+	}
+	return "bn_session"
+}
+
+func csrfCookieName() string {
+	if appEnv == "production" || cookieSecure == "true" || cookieSecure == "1" {
+		return "__Host-csrf_token"
+	}
+	return "csrf_token"
+}
+
 func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tokenValue, ok := extractAuthToken(r)
 		if !ok {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 			return
 		}
 
 		user, err := h.service.ParseToken(tokenValue)
 		if err != nil {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 			return
 		}
 
@@ -147,7 +157,7 @@ func (h *Handler) RequireRoles(roles ...domain.Role) func(http.Handler) http.Han
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			user, ok := currentUser(r)
 			if !ok {
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing authenticated user"})
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "usuario no autenticado"})
 				return
 			}
 			if !allowed[user.Role] {
@@ -157,7 +167,7 @@ func (h *Handler) RequireRoles(roles ...domain.Role) func(http.Handler) http.Han
 					Source:  "api_role_guard",
 					Reason:  "insufficient_role:" + string(user.Role),
 				})
-				writeJSON(w, http.StatusForbidden, map[string]string{"error": "insufficient role"})
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "rol insuficiente"})
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -216,7 +226,7 @@ func (h *Handler) RequirePlan(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		user, ok := currentUser(r)
 		if !ok {
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 			return
 		}
 
@@ -363,7 +373,7 @@ func extractAuthToken(r *http.Request) (string, bool) {
 		}
 	}
 
-	if cookie, err := r.Cookie(authCookieName); err == nil {
+	if cookie, err := r.Cookie(sessionCookieName()); err == nil {
 		if token := strings.TrimSpace(cookie.Value); token != "" {
 			return token, true
 		}
@@ -420,17 +430,28 @@ func (h *Handler) CSRFMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		// If no auth cookie is present, this is an unauthenticated request (e.g., login, register).
+		// Auth endpoints are always CSRF-exempt: they establish the session.
+		if strings.HasPrefix(r.URL.Path, "/auth/login") ||
+			strings.HasPrefix(r.URL.Path, "/auth/register") ||
+			strings.HasPrefix(r.URL.Path, "/auth/google") ||
+			strings.HasPrefix(r.URL.Path, "/auth/monitor/login") ||
+			strings.HasPrefix(r.URL.Path, "/auth/forgot-password") ||
+			strings.HasPrefix(r.URL.Path, "/auth/reset-password") {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// If no auth cookie is present, this is an unauthenticated request.
 		// Skip CSRF as there is no session to protect.
-		if _, err := r.Cookie(authCookieName); err != nil {
+		if _, err := r.Cookie(sessionCookieName()); err != nil {
 			next.ServeHTTP(w, r)
 			return
 		}
 
 		// CSRF double-submit cookie check
-		csrfCookie, err := r.Cookie("__Host-csrf_token")
+		csrfCookie, err := r.Cookie(csrfCookieName())
 		if err != nil {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "csrf token missing"})
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "token csrf faltante"})
 			return
 		}
 

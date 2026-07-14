@@ -87,6 +87,11 @@ func (h *Handler) Router() http.Handler {
 
 	r.With(h.RequireAuth).Get("/profiles/{username}", h.GetPublicProfile)
 	r.With(h.RequireAuth).Get("/profiles/id/{id}", h.GetPublicProfileByID)
+	r.With(h.RequireAuth).Get("/profiles/{username}/badges", h.ListUserBadges)
+
+	// OpenBadges (public verification endpoint)
+	r.Get("/badges/{id}", h.GetBadgeAssertion)
+	r.Get("/badges/{id}/view", h.GetBadgeAssertionView)
 
 	r.With(h.RequireAuth, h.RequirePlan).Post("/content/{id}/submit", h.SubmitContent)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/content/catalog", h.GetContentCatalog)
@@ -105,13 +110,20 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Patch("/sessions/{id}", h.UpdateSession)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Delete("/sessions/{id}", h.DeleteSession)
 
-	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/reviews", h.InstructorQueue)
+		// Session polls
+		r.With(h.RequireAuth).Get("/sessions/{sessionId}/poll", h.GetPoll)
+		r.With(h.RequireAuth, h.RequirePlan).Post("/sessions/{sessionId}/poll/vote", h.CastVote)
+		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/sessions/{sessionId}/poll", h.CreatePoll)
+		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Patch("/sessions/{sessionId}/poll/resolve", h.ResolvePoll)
+
+		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/reviews", h.InstructorQueue)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/reports/{id}/resolve", h.InstructorResolveReport)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/reports/{id}/dismiss", h.InstructorDismissReport)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/reports/history", h.InstructorReportHistory)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/moderation/posts/{id}/hide", h.AdminModerateHidePost)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/proposals", h.InstructorSubmitProposal)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/proposals/mine", h.InstructorMyProposals)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/monitors", h.AdminListMonitors)
 
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Route("/admin", func(r chi.Router) {
 		r.Post("/learning-paths", h.AdminUpsertLearningPath)
@@ -132,6 +144,11 @@ func (h *Handler) Router() http.Handler {
 		r.Get("/metrics", h.AdminMetrics)
 		r.Post("/moderation/posts/{id}/hide", h.AdminModerateHidePost)
 		r.Get("/audit-logs", h.AdminAuditLogs)
+			r.Get("/audit-logs/filtered", h.AdminAuditLogsFiltered)
+			r.Get("/timeseries", h.AdminTimeSeries)
+			r.Get("/analytics/*", h.AdminAnalyticsProxy)
+			r.Get("/costs", h.AdminGetCosts)
+			r.Patch("/costs", h.AdminUpdateCosts)
 		r.Get("/content/catalog/state", h.AdminGetContentCatalogState)
 		r.Get("/content/catalog/versions", h.AdminListContentCatalogVersions)
 		r.Post("/content/catalog/publish", h.AdminPublishContentCatalogVersion)
@@ -155,7 +172,9 @@ func (h *Handler) Router() http.Handler {
 		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/bunny/status", h.BunnyStatus)
 
 		// Admin subscription routes
-	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Get("/admin/subscriptions/expiring", h.ListExpiringSubscriptions)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Get("/admin/badge-classes", h.AdminListBadgeClasses)
+		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Post("/admin/badge-classes", h.AdminCreateBadgeClass)
+		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Get("/admin/subscriptions/expiring", h.ListExpiringSubscriptions)
 
 	return r
 }

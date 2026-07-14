@@ -15,6 +15,7 @@ import (
 func main() {
 	port := envOrDefault("PORT", "8081")
 	redisAddr := envOrDefault("REDIS_ADDR", "localhost:6379")
+	redisPassword := os.Getenv("REDIS_PASSWORD")
 	queueName := envOrDefault("REDIS_QUEUE_NAME", "executor:jobs")
 	workers := envOrDefaultInt("WORKER_CONCURRENCY", 2)
 	timeoutSeconds := envOrDefaultInt("EXECUTION_TIMEOUT_SECONDS", 8)
@@ -27,7 +28,7 @@ func main() {
 	cpus := envOrDefaultFloat("SANDBOX_CPU_CORES", 0.50)
 	pidsLimit := envOrDefaultInt("SANDBOX_PIDS_LIMIT", 64)
 
-	jobQueue := queue.NewRedisQueue(redisAddr, queueName)
+	jobQueue := queue.NewRedisQueue(redisAddr, redisPassword, queueName)
 	if err := jobQueue.Ping(context.Background()); err != nil {
 		log.Fatalf("cannot connect to redis: %v", err)
 	}

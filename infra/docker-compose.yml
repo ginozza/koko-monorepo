@@ -8,8 +8,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-koko}
       POSTGRES_USER: ${POSTGRES_USER:-koko}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-koko}
-    ports:
-      - "5432:5432"
+    # ports not exposed in production — only accessible within Docker network
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -21,11 +20,15 @@ services:
   redis:
     image: redis:7-alpine
     container_name: koko-redis
-    ports:
-      - "6379:6379"
+    # ports not exposed in production — only accessible within Docker network
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--requirepass", "${REDIS_PASSWORD:-koko-redis}"]
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "--no-auth-warning", "-a", "${REDIS_PASSWORD:-koko-redis}", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 8
 
   docker-proxy:
     image: tecnativa/docker-socket-proxy:latest
@@ -88,7 +91,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       ALLOWED_ORIGIN: ${ALLOWED_ORIGIN:-http://localhost:3000}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      ENABLE_DEMO_SEED: ${ENABLE_DEMO_SEED:-true}
+      ENABLE_DEMO_SEED: ${ENABLE_DEMO_SEED:-false}  # true only for local dev (set in .env)
       ENABLE_MOCK_LIVE_ROOM: ${ENABLE_MOCK_LIVE_ROOM:-true}
       LIVEKIT_URL: ${LIVEKIT_URL:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
@@ -108,21 +111,22 @@ services:
       BUNNY_STORAGE_FORCE_PATH_STYLE: ${BUNNY_STORAGE_FORCE_PATH_STYLE:-false}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      PLAUSIBLE_URL: ${PLAUSIBLE_URL:-http://host.docker.internal:8000}
+      PLAUSIBLE_API_KEY: ${PLAUSIBLE_API_KEY:-}
       # SMTP configuration (uncomment to enable email sending):
       # SMTP_HOST: ${SMTP_HOST:-}
       # SMTP_PORT: ${SMTP_PORT:-587}
       # SMTP_USER: ${SMTP_USER:-}
       # SMTP_PASS: ${SMTP_PASS:-}
       # SMTP_FROM: ${SMTP_FROM:-Koko <noreply@koko.dev>}
-    ports:
-      - "8080:8080"
+    # ports not exposed in production — nginx proxies /api → http://api:8080 internally
     depends_on:
       executor:
         condition: service_started
       postgres:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
     read_only: true
     tmpfs:
       - /tmp

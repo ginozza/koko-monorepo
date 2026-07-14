@@ -18,6 +18,7 @@ import (
 	"net/http"
 	netmail "net/mail"
 	"net/url"
+	"os"
 	"regexp"
 	"sort"
 	"strconv"
@@ -36,12 +37,13 @@ import (
 const avatarPresetCount = 10
 
 const (
-	courseReadOnlyXP           = 1
-	courseMultipleChoiceXP     = 2
-	courseVideoXP              = 4
-	courseCodeExerciseXP       = 8
-	courseLabExerciseXP        = 16
-	courseExamExerciseXP       = 24
+	courseReadOnlyXP           = 10
+	courseMultipleChoiceXP     = 20
+	courseVideoXP              = 15
+	courseCodeExerciseXP       = 30
+	courseLabExerciseXP        = 40
+	courseExamExerciseXP       = 50
+	courseCompletionBonusXP    = 100
 	liveAttendance25MinXP      = 40
 	verifiedMonitorCommentXP   = 10
 	communitySpeakThreadXP     = 2
@@ -94,6 +96,7 @@ type PlatformService struct {
 	httpClient     *http.Client
 	mailer         mail.Mailer
 	paymentConfig  PaymentConfig
+	founderName    string
 }
 
 type Claims struct {
@@ -279,8 +282,8 @@ type googleTokenInfo struct {
 	Exp           string `json:"exp"`
 }
 
-func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, executorToken, googleClientID string, mailer mail.Mailer, pc PaymentConfig) *PlatformService {
-	return &PlatformService{
+func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, executorToken, googleClientID, founderName string, mailer mail.Mailer, pc PaymentConfig) *PlatformService {
+	svc := &PlatformService{
 		repo:           repo,
 		jwtSecret:      []byte(jwtSecret),
 		executorURL:    strings.TrimRight(executorURL, "/"),
@@ -289,6 +292,62 @@ func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, exec
 		httpClient:     &http.Client{Timeout: 20 * time.Second},
 		mailer:         mailer,
 		paymentConfig:  pc,
+		founderName:    founderName,
+	}
+	svc.ensureBadgeClasses()
+	return svc
+}
+
+func (s *PlatformService) SeedDemoUsers() {
+	if os.Getenv("ENABLE_DEMO_SEED") != "true" {
+		return
+	}
+
+	type seedUser struct {
+		email    string
+		password string
+		name     string
+		username string
+		role     domain.Role
+		plan     domain.Plan
+	}
+
+	seeds := []seedUser{
+		{os.Getenv("SEED_ADMIN_EMAIL"), os.Getenv("SEED_ADMIN_PASSWORD"), "Admin", "admin", domain.RoleAdmin, domain.PlanPlus},
+		{os.Getenv("SEED_INSTRUCTOR_EMAIL"), os.Getenv("SEED_INSTRUCTOR_PASSWORD"), "Instructor", "instructor", domain.RoleInstructor, domain.PlanPro},
+		{os.Getenv("SEED_BASE_EMAIL"), os.Getenv("SEED_BASE_PASSWORD"), "Estudiante Base", "estudiante_base", domain.RoleUser, domain.PlanBase},
+		{os.Getenv("SEED_GUIDED_EMAIL"), os.Getenv("SEED_GUIDED_PASSWORD"), "Estudiante Pro", "estudiante_pro", domain.RoleUser, domain.PlanPro},
+		{os.Getenv("SEED_JUAN_EMAIL"), os.Getenv("SEED_JUAN_PASSWORD"), "Juan", "juan", domain.RoleUser, domain.PlanPro},
+	}
+
+	for _, seed := range seeds {
+		if seed.email == "" || seed.password == "" {
+			continue
+		}
+		if _, ok := s.repo.GetUserByEmail(seed.email); ok {
+			continue
+		}
+		hashed, err := HashPassword(seed.password)
+		if err != nil {
+			log.Printf("seed: failed to hash password for %s: %v", seed.email, err)
+			continue
+		}
+		user := domain.User{
+			ID:           uuid.New().String(),
+			Name:         seed.name,
+			Username:     seed.username,
+			Email:        seed.email,
+			Password:     hashed,
+			Role:         seed.role,
+			Plan:         seed.plan,
+			IsActive:     true,
+			GlobalXP:     0,
+			Level:        1,
+			AvatarPreset: 0,
+			CreatedAt:    time.Now(),
+		}
+		s.repo.SaveUser(user)
+		log.Printf("seed: created %s user %s (%s)", seed.role, seed.email, seed.plan)
 	}
 }
 
@@ -337,7 +396,7 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 	}
 
 	user := domain.User{
-		ID:             fmt.Sprintf("u-%d", time.Now().UnixNano()),
+		ID:             "u-" + uuid.New().String(),
 		Name:           resolvedUsername,
 		Username:       resolvedUsername,
 		University:     "",
@@ -426,7 +485,7 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 			EquippedBadges: []string{},
 		}
 		if user.ID == "u-google-" {
-			user.ID = fmt.Sprintf("u-google-%d", time.Now().UnixNano())
+			user.ID = "u-google-" + uuid.New().String()
 		}
 		s.repo.SaveUser(user)
 		s.audit(user.ID, "oauth_signup_google", "user", user.ID)
@@ -1152,10 +1211,14 @@ func (s *PlatformService) SaveCourseProgress(userID, courseID string, req Course
 	s.repo.EnrollInCourse(userID, courseID)
 	if item.Completed {
 		_, _ = s.repo.MarkCourseCompleted(userID, courseID)
+		_ = s.AutoIssueBadgeOnCourseCompletion(userID, courseID)
 	}
 
 	completedActivities := 0
 	activityXPAwarded := 0
+	if item.Completed {
+		activityXPAwarded += courseCompletionBonusXP
+	}
 	for activityID, score := range item.ActivityScores {
 		if score < 100 {
 			continue
@@ -1291,7 +1354,13 @@ func (s *PlatformService) ListCourseMonitors(courseID string) []domain.PublicPro
 	}
 	result := make([]domain.PublicProfile, 0, len(monitorIDs))
 	for monitorID := range monitorIDs {
-		if profile, exists := s.GetPublicProfileByID(monitorID); exists {
+		profile, exists := s.GetPublicProfileByID(monitorID)
+		if !exists {
+			if user, userExists := s.repo.GetUserByUsername(monitorID); userExists {
+				profile, exists = s.GetPublicProfileByID(user.ID)
+			}
+		}
+		if exists {
 			result = append(result, profile)
 		}
 	}
@@ -1809,7 +1878,7 @@ func (s *PlatformService) applyProgress(userID string, content domain.ContentIte
 		user.DomainXP[domainKey] += xpAwarded
 	}
 
-	newLevel := user.GlobalXP/300 + 1
+	newLevel := user.GlobalXP/100 + 1
 	if newLevel > user.Level {
 		user.Level = newLevel
 		label := fmt.Sprintf("Nivel %d desbloqueado", newLevel)
@@ -2258,7 +2327,7 @@ func (s *PlatformService) CreateMonitorAccount(actorID string, req AdminCreateMo
 	}
 
 	monitor := domain.User{
-		ID:               fmt.Sprintf("u-%d", time.Now().UnixNano()),
+		ID:               "u-" + uuid.New().String(),
 		Name:             name,
 		Username:         username,
 		University:       normalizeProfileUniversity(req.University),
@@ -2610,6 +2679,7 @@ func (s *PlatformService) SubmitProposal(authorID string, req ProposalSubmission
 	}
 
 	proposal := domain.ContentProposal{
+		ID:         "prop-" + uuid.New().String()[:8],
 		AuthorID:   user.ID,
 		AuthorName: userDisplayName(user),
 		AuthorRole: user.Role,
@@ -2747,6 +2817,26 @@ func (s *PlatformService) GetContentCatalog() ([]byte, bool) {
 func (s *PlatformService) ReplaceContentCatalog(actorID string, payload []byte) error {
 	if len(payload) == 0 {
 		return errors.New("invalid payload")
+	}
+	var courses []map[string]interface{}
+	if json.Unmarshal(payload, &courses) == nil {
+		for _, c := range courses {
+			classes, _ := c["classes"].([]interface{})
+			for _, cl := range classes {
+				cls, _ := cl.(map[string]interface{})
+				activities, _ := cls["activities"].([]interface{})
+				for _, a := range activities {
+					act, _ := a.(map[string]interface{})
+					rc, hasRC := act["readingContent"]
+					rcStr, _ := rc.(string)
+					if hasRC {
+						log.Printf("[CATALOG_SAVE] activity %s readingContent present=%v len=%d", act["id"], rcStr != "", len(rcStr))
+					} else {
+						log.Printf("[CATALOG_SAVE] activity %s readingContent MISSING from payload", act["id"])
+					}
+				}
+			}
+		}
 	}
 	s.repo.ReplaceContentCatalog(payload)
 	s.repo.AppendContentCatalogVersion(actorID, payload)
@@ -2938,6 +3028,138 @@ func (s *PlatformService) ListAuditLogs() []domain.AuditLog {
 
 func (s *PlatformService) ListPaymentEvents() []domain.PaymentEvent {
 	return s.repo.ListPaymentEvents()
+}
+
+func (s *PlatformService) ListAuditLogsFiltered(action string, days, limit int) []domain.AuditLog {
+	since := time.Now().AddDate(0, 0, -days)
+	logs := s.repo.ListAuditLogsByAction(action, since, limit)
+	if logs == nil {
+		return []domain.AuditLog{}
+	}
+	return logs
+}
+
+func (s *PlatformService) GetMonthlyCosts() domain.MonthlyCostsConfig {
+	return s.repo.GetMonthlyCosts()
+}
+
+func (s *PlatformService) UpdateMonthlyCosts(c domain.MonthlyCostsConfig) {
+	s.repo.SetMonthlyCosts(c)
+}
+
+func (s *PlatformService) GetAdminTimeSeries(months int) domain.AdminTimeSeries {
+	since := time.Now().AddDate(0, -months, 0)
+	revenue := s.repo.GetMonthlyRevenue(since)
+	registrations := s.repo.GetMonthlyUserRegistrations(since)
+	planDist := s.repo.GetPlanDistribution()
+	paymentSummary := s.repo.GetPaymentSummaryByStatus()
+	totalSessions, avgFill := s.repo.GetMentoringSessionStats()
+	dau := s.repo.CountActiveUsers(time.Now().AddDate(0, 0, -1))
+	mau := s.repo.CountActiveUsers(time.Now().AddDate(0, -1, 0))
+	topCourses := s.repo.GetCourseEnrollmentStats()
+	clientErrs := s.repo.CountClientErrorsByRoute(time.Now().AddDate(0, 0, -30))
+
+	// Churn rate: expired plans / total paid users
+	expired := s.repo.CountExpiredPlans()
+	paid := s.repo.CountPaidUsers()
+	churn := 0.0
+	if paid > 0 {
+		churn = float64(expired) / float64(paid+expired) * 100
+	}
+
+	// Course completion rate
+	totalEnr := 0
+	totalCompl := 0
+	for _, c := range topCourses {
+		totalEnr += c.Enrollments
+		totalCompl += c.Completions
+	}
+	complRate := 0.0
+	if totalEnr > 0 {
+		complRate = float64(totalCompl) / float64(totalEnr) * 100
+	}
+
+	// MRR growth rate: compare last 2 months
+	mrrGrowth := 0.0
+	if len(revenue) >= 2 {
+		prev := revenue[len(revenue)-2].Total
+		curr := revenue[len(revenue)-1].Total
+		if prev > 0 {
+			mrrGrowth = float64(curr-prev) / float64(prev) * 100
+		}
+	}
+
+	// ARPU: total revenue this month / paid users
+	arpu := 0
+	if paid > 0 && len(revenue) > 0 {
+		arpu = revenue[len(revenue)-1].Total / paid
+	}
+
+	if revenue == nil {
+		revenue = []domain.MonthlyAggregation{}
+	}
+	if registrations == nil {
+		registrations = []domain.MonthlyCount{}
+	}
+	if topCourses == nil {
+		topCourses = []domain.CourseEnrollmentStat{}
+	}
+	if clientErrs == nil {
+		clientErrs = []domain.RouteErrorStat{}
+	}
+
+	// Financial: costs from Redis (set manually by admin in dashboard)
+	costs := s.repo.GetMonthlyCosts()
+	infraCost := costs.InfraCost
+	servicesCost := costs.ServicesCost
+	marketingCost := costs.MarketingCost
+	totalCosts := infraCost + servicesCost + marketingCost
+
+	currMRR := 0
+	if len(revenue) > 0 {
+		currMRR = revenue[len(revenue)-1].Total
+	}
+	netProfit := currMRR - totalCosts
+	profitMargin := 0.0
+	if currMRR > 0 {
+		profitMargin = float64(netProfit) / float64(currMRR) * 100
+	}
+
+	rec := "Sin datos suficientes para recomendar."
+	if currMRR > 0 {
+		if profitMargin > 30 {
+			rec = "Margen saludable (>30%). Considera reinvertir en contenido nuevo, monitores adicionales, o acelerar marketing."
+		} else if profitMargin > 10 {
+			rec = "Margen positivo. Reinversion moderada: prioriza expansion de catalogo y retencion sobre adquisicion agresiva."
+		} else if profitMargin > 0 {
+			rec = "Margen ajustado. Reduce costos o ajusta precios antes de reinvertir fuerte. Enfocate en retencion y conversion."
+		} else {
+			rec = "Quemando caja. Urgente: reduce costos, sube precios, o consigue mas usuarios pagos. No reinviertas hasta margen positivo."
+		}
+	}
+
+	return domain.AdminTimeSeries{
+		MonthlyRevenue:       revenue,
+		MonthlyRegistrations: registrations,
+		PlanDistribution:     planDist,
+		PaymentSummary:       paymentSummary,
+		TotalSessions:        totalSessions,
+		AvgSessionFillRate:   avgFill,
+		DAU:                  dau,
+		MAU:                  mau,
+		ChurnRate:            churn,
+		CourseCompletionRate: complRate,
+		MRRGrowthRate:        mrrGrowth,
+		ARPU:                      arpu,
+		TopCourses:                topCourses,
+		ClientErrorsByRoute:       clientErrs,
+		MonthlyInfraCost:          infraCost,
+		MonthlyServicesCost:       servicesCost,
+		MonthlyMarketingCost:      marketingCost,
+		NetProfit:                 netProfit,
+		ProfitMargin:              profitMargin,
+		ReinvestmentRecommendation: rec,
+	}
 }
 
 const (
@@ -3626,7 +3848,7 @@ func (s *PlatformService) awardFlatXP(userID string, xp int, skillRewards map[st
 	}
 
 	user.GlobalXP += xp
-	newLevel := user.GlobalXP/300 + 1
+	newLevel := user.GlobalXP/100 + 1
 	if newLevel > user.Level {
 		user.Level = newLevel
 		label := fmt.Sprintf("Nivel %d desbloqueado", newLevel)
@@ -4202,7 +4424,15 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 	createdBy, _ := course["createdBy"].(string)
 	coMonitorsRaw, _ := course["coMonitors"].(string)
 
-	if level == "" {
+	level = strings.ToLower(strings.TrimSpace(level))
+	switch level {
+	case "principiante", "beginner":
+		level = "beginner"
+	case "intermedio", "intermediate":
+		level = "intermediate"
+	case "avanzado", "advanced":
+		level = "advanced"
+	default:
 		level = "intermediate"
 	}
 
@@ -4256,91 +4486,96 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 	}
 
 	classes, _ := course["classes"].([]interface{})
+	var modules []domain.Module
+	var lessons []domain.Lesson
+	var contents []domain.ContentItem
 	moduleIDs := make([]string, 0, len(classes))
-	
+
 	for i, classItem := range classes {
 		class, ok := classItem.(map[string]interface{})
 		if !ok {
 			continue
 		}
-		
 		classID, _ := class["id"].(string)
 		classTitle, _ := class["title"].(string)
 		classSummary, _ := class["summary"].(string)
-		
+
 		modID := "mod-" + classID
 		if modID == "mod-" {
 			modID = fmt.Sprintf("mod-%s-%d", courseID, i)
 		}
-		
 		lessonID := "lesson-" + classID
 		if lessonID == "lesson-" {
 			lessonID = fmt.Sprintf("lesson-%s-%d", courseID, i)
 		}
-		
+
 		mod := domain.Module{
-			ID:             modID,
-			LearningPathID: lpID,
-			GuidedCourseID: courseID,
-			Title:          classTitle,
-			Order:          i + 1,
-			LessonIDs:      []string{lessonID},
-			CreatedAt:      time.Now(),
-			UpdatedAt:      time.Now(),
+			ID: modID, LearningPathID: lpID, GuidedCourseID: courseID,
+			Title: classTitle, Order: i + 1, LessonIDs: []string{lessonID},
+			CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}
-		
+		modules = append(modules, mod)
+
 		activities, _ := class["activities"].([]interface{})
 		contentIDs := make([]string, 0, len(activities))
-		
 		for _, activityItem := range activities {
 			activity, ok := activityItem.(map[string]interface{})
-			if !ok {
-				continue
-			}
-			
+			if !ok { continue }
 			actID, _ := activity["id"].(string)
 			actTitle, _ := activity["title"].(string)
 			actPrompt, _ := activity["prompt"].(string)
 			actType, _ := activity["type"].(string)
 			actLang, _ := activity["language"].(string)
-			
-			content := domain.ContentItem{
-				ID:        actID,
-				LessonID:  lessonID,
-				Type:      domain.ContentType(actType),
-				Title:     actTitle,
-				Statement: actPrompt,
-				Language:  actLang,
-				XPReward:  10,
-				CreatedAt: time.Now(),
-				UpdatedAt: time.Now(),
+			readingContent, _ := activity["readingContent"].(string)
+
+			item := domain.ContentItem{
+				ID: actID, LessonID: lessonID, Type: domain.ContentType(actType),
+				Title: actTitle, Statement: actPrompt, Language: actLang,
+				ReadingContent: readingContent,
+				XPReward: 10, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}
-			
-			s.repo.UpsertContent(content)
+
+			if rawOpts, ok := activity["options"].([]interface{}); ok {
+				opts := make([]string, 0, len(rawOpts))
+				for _, o := range rawOpts {
+					if s, ok := o.(string); ok && s != "" {
+						opts = append(opts, s)
+					}
+				}
+				item.Options = opts
+			}
+
+			if rawIdx, ok := activity["correctIndexes"].([]interface{}); ok {
+				idxs := make([]int, 0, len(rawIdx))
+				for _, idx := range rawIdx {
+					if f, ok := idx.(float64); ok {
+						idxs = append(idxs, int(f))
+					}
+				}
+				item.CorrectIndexes = idxs
+			}
+
+			contents = append(contents, item)
 			contentIDs = append(contentIDs, actID)
 		}
-		
+
 		les := domain.Lesson{
-			ID:         lessonID,
-			ModuleID:   modID,
-			Title:      classTitle,
-			Summary:    classSummary,
-			Theory:     classSummary,
-			ContentIDs: contentIDs,
-			CreatedAt:  time.Now(),
-			UpdatedAt:  time.Now(),
+			ID: lessonID, ModuleID: modID, Title: classTitle,
+			Summary: classSummary, Theory: classSummary,
+			ContentIDs: contentIDs, MonitorIDs: gc.MonitorIDs,
+			CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}
-		
-		s.repo.UpsertModule(mod)
-		s.repo.UpsertLesson(les)
+		lessons = append(lessons, les)
 		moduleIDs = append(moduleIDs, modID)
 	}
 
 	lp.ModuleIDs = moduleIDs
 	gc.ModuleIDs = moduleIDs
-	
-	s.repo.UpsertLearningPath(lp)
-	s.repo.UpsertGuidedCourse(gc)
+
+	if err := s.repo.SyncApprovedCourse(lp, gc, modules, lessons, contents); err != nil {
+		log.Printf("SyncApprovedCourse error: %v", err)
+		return err
+	}
 
 	return nil
 }
@@ -4412,5 +4647,411 @@ func (s *PlatformService) GetPaymentActivitySummary(userID, paymentID string) (P
 
 func (s *PlatformService) CheckExpiringPlans() []domain.User {
 	return s.repo.ListExpiringSubscriptions(7)
+}
+
+// --- Session Polls ---
+
+func (s *PlatformService) CreateSessionPoll(actor domain.User, sessionID string, dates []time.Time) (domain.SessionPollWithOptions, error) {
+	session, ok := s.repo.GetSession(sessionID)
+	if !ok {
+		return domain.SessionPollWithOptions{}, errors.New("sesión no encontrada")
+	}
+
+	if actor.Role != domain.RoleAdmin && actor.ID != session.MonitorID {
+		return domain.SessionPollWithOptions{}, errors.New("solo el monitor de la sesión puede crear encuestas")
+	}
+
+	if session.Status != domain.SessionStatusUpcoming {
+		return domain.SessionPollWithOptions{}, errors.New("solo se pueden crear encuestas para sesiones próximas")
+	}
+
+	// Check no existing open poll for this session
+	if existing, _ := s.repo.GetPollBySession(sessionID); existing.PollID != "" && existing.Status == domain.PollStatusOpen {
+		return domain.SessionPollWithOptions{}, errors.New("ya existe una encuesta abierta para esta sesión")
+	}
+
+	if len(dates) != 3 {
+		return domain.SessionPollWithOptions{}, errors.New("se requieren exactamente 3 fechas propuestas")
+	}
+
+	poll := domain.SessionPoll{
+		PollID:    "poll-" + uuid.New().String()[:8],
+		SessionID: sessionID,
+		MonitorID: actor.ID,
+		Status:    domain.PollStatusOpen,
+	}
+	var options []domain.SessionPollOption
+	for _, d := range dates {
+		options = append(options, domain.SessionPollOption{
+			OptionID:    "opt-" + uuid.New().String()[:8],
+			PollID:      poll.PollID,
+			ScheduledAt: d,
+		})
+	}
+
+	result, err := s.repo.CreatePoll(poll, options)
+	if err != nil {
+		return domain.SessionPollWithOptions{}, err
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{
+		ID:       "log-" + uuid.New().String()[:8],
+		ActorID:  actor.ID,
+		Action:   "create_poll",
+		Entity:   "session_poll",
+		EntityID: result.PollID,
+		Meta:     map[string]string{"session_id": sessionID},
+	})
+
+	withOpts, _ := s.repo.GetPollBySession(sessionID)
+	return withOpts, nil
+}
+
+func (s *PlatformService) GetSessionPoll(actor domain.User, sessionID string) (domain.SessionPollWithOptions, error) {
+	poll, ok := s.repo.GetPollBySession(sessionID)
+	if !ok {
+		return domain.SessionPollWithOptions{}, errors.New("no hay encuesta para esta sesión")
+	}
+
+	// Add current user's vote if any
+	if optionID, voted := s.repo.GetUserVoteInPoll(actor.ID, poll.PollID); voted {
+		poll.UserVote = &optionID
+	}
+
+	return poll, nil
+}
+
+func (s *PlatformService) CastPollVote(actor domain.User, sessionID string, optionID string) error {
+	poll, ok := s.repo.GetPollBySession(sessionID)
+	if !ok {
+		return errors.New("no hay encuesta para esta sesión")
+	}
+
+	if poll.Status != domain.PollStatusOpen {
+		return errors.New("la encuesta ya no está abierta")
+	}
+
+	if optionID == "" {
+		return errors.New("debes seleccionar una opción")
+	}
+
+	// Determine vote weight
+	weight := 0
+	switch actor.Plan {
+	case domain.PlanPro, domain.PlanPlus:
+		if actor.Plan == domain.PlanPlus {
+			weight = 2
+		} else {
+			weight = 1
+		}
+	default:
+		return errors.New("los usuarios del plan Base no pueden votar en encuestas de horario. Mejora a Pro o Plus para participar")
+	}
+
+	// Validate option belongs to this poll
+	found := false
+	for _, o := range poll.Options {
+		if o.OptionID == optionID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return errors.New("opción inválida para esta encuesta")
+	}
+
+	// Check user hasn't already voted
+	if _, voted := s.repo.GetUserVoteInPoll(actor.ID, poll.PollID); voted {
+		return errors.New("ya has votado en esta encuesta")
+	}
+
+	if err := s.repo.CastVote(optionID, actor.ID, weight); err != nil {
+		return err
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{
+		ID:       "log-" + uuid.New().String()[:8],
+		ActorID:  actor.ID,
+		Action:   "cast_vote",
+		Entity:   "session_poll",
+		EntityID: poll.PollID,
+		Meta:     map[string]string{"option_id": optionID, "weight": fmt.Sprintf("%d", weight)},
+	})
+
+	return nil
+}
+
+func (s *PlatformService) ResolveSessionPoll(actor domain.User, sessionID string, winningOptionID string) (time.Time, error) {
+	poll, ok := s.repo.GetPollBySession(sessionID)
+	if !ok {
+		return time.Time{}, errors.New("no hay encuesta para esta sesión")
+	}
+
+	if poll.Status != domain.PollStatusOpen {
+		return time.Time{}, errors.New("la encuesta ya fue resuelta")
+	}
+
+	// Only the session monitor or admin can resolve
+	if actor.Role != domain.RoleAdmin {
+		session, ok := s.repo.GetSession(sessionID)
+		if !ok || actor.ID != session.MonitorID {
+			return time.Time{}, errors.New("solo el monitor puede resolver la encuesta")
+		}
+	}
+
+	voteCounts, totalVotes := s.repo.CountPollVotesByOption(poll.PollID)
+
+	if totalVotes < 3 {
+		return time.Time{}, fmt.Errorf("se requieren al menos 3 votos para confirmar la sesión. Votos actuales: %d", totalVotes)
+	}
+
+	// Find the winning option by weighted sum
+	var selectedDate time.Time
+	bestWeighted := -1
+	var tiedOptions []time.Time
+	selectedOptionID := ""
+
+	for _, o := range poll.Options {
+		if counts, exists := voteCounts[o.OptionID]; exists {
+			weighted := counts[1] // [voteCount, weightedSum]
+			if weighted > bestWeighted {
+				bestWeighted = weighted
+				tiedOptions = []time.Time{o.ScheduledAt}
+				selectedOptionID = o.OptionID
+			} else if weighted == bestWeighted {
+				tiedOptions = append(tiedOptions, o.ScheduledAt)
+			}
+		}
+	}
+
+	if len(tiedOptions) > 1 && winningOptionID == "" {
+		return time.Time{}, errors.New("hay un empate. El monitor debe elegir la fecha ganadora")
+	}
+
+	// If monitor provided tiebreaker, use it
+	if winningOptionID != "" {
+		for _, o := range poll.Options {
+			if o.OptionID == winningOptionID {
+				selectedDate = o.ScheduledAt
+				selectedOptionID = o.OptionID
+				break
+			}
+		}
+	} else {
+		selectedDate = tiedOptions[0]
+	}
+
+	// Resolve the poll
+	now := time.Now()
+	if err := s.repo.ResolvePoll(poll.PollID, now); err != nil {
+		return time.Time{}, err
+	}
+
+	// Update the session's scheduled_at to the winning date
+	session, _ := s.repo.GetSession(sessionID)
+	session.ScheduledAt = selectedDate
+	s.repo.UpsertSession(session)
+
+	s.repo.AddAuditLog(domain.AuditLog{
+		ID:       "log-" + uuid.New().String()[:8],
+		ActorID:  actor.ID,
+		Action:   "resolve_poll",
+		Entity:   "session_poll",
+		EntityID: poll.PollID,
+		Meta:     map[string]string{"winning_option": selectedOptionID, "total_votes": fmt.Sprintf("%d", totalVotes)},
+	})
+
+	return selectedDate, nil
+}
+
+// --- OpenBadges ---
+
+func (s *PlatformService) ListBadgeClasses() []domain.BadgeClass {
+	return s.repo.ListBadgeClasses()
+}
+
+func (s *PlatformService) ensureBadgeClasses() {
+	defaultBadges := []domain.BadgeClass{
+		{
+			ID: "badge-compilers-foundations", Name: "Compiladores - Fundamentos",
+			Description: "Completaste el curso de compiladores: análisis léxico, sintáctico y generación de código.",
+			ImageURL:    "/badges/compilers-foundations.svg",
+			CriteriaURL: "Completar todos los módulos y actividades del curso de Compiladores",
+			IssuerID:     "https://koko.academy/issuers/1",
+			IssuerName:   "Koko",
+			IssuerURL:    "https://koko.academy",
+			IssuerEmail:  "certificaciones@koko.academy",
+			CourseID:     "lp-compilers",
+		},
+		{
+			ID: "badge-os-foundations", Name: "Sistemas Operativos - Fundamentos",
+			Description: "Completaste el curso de sistemas operativos: procesos, memoria, filesystems y concurrencia.",
+			ImageURL:    "/badges/os-foundations.svg",
+			CriteriaURL: "Completar todos los módulos y actividades del curso de Sistemas Operativos",
+			IssuerID:     "https://koko.academy/issuers/1",
+			IssuerName:   "Koko",
+			IssuerURL:    "https://koko.academy",
+			IssuerEmail:  "certificaciones@koko.academy",
+			CourseID:     "lp-os",
+		},
+		{
+			ID: "badge-ai-foundations", Name: "Inteligencia Artificial - Fundamentos",
+			Description: "Completaste el curso de inteligencia artificial: búsqueda, ML y NLP.",
+			ImageURL:    "/badges/ai-foundations.svg",
+			CriteriaURL: "Completar todos los módulos y actividades del curso de Inteligencia Artificial",
+			IssuerID:     "https://koko.academy/issuers/1",
+			IssuerName:   "Koko",
+			IssuerURL:    "https://koko.academy",
+			IssuerEmail:  "certificaciones@koko.academy",
+			CourseID:     "lp-ai",
+		},
+	}
+
+	for _, bc := range defaultBadges {
+		if _, exists := s.repo.GetBadgeClass(bc.ID); !exists {
+			s.repo.CreateBadgeClass(bc)
+		}
+	}
+}
+
+func (s *PlatformService) GetUserBadges(userID string) []domain.BadgeAssertion {
+	assertions := s.repo.ListUserBadgeAssertions(userID)
+	for i := range assertions {
+		if bc, ok := s.repo.GetBadgeClass(assertions[i].BadgeClassID); ok {
+			assertions[i].BadgeClass = &bc
+		}
+		if user, ok := s.repo.GetUser(userID); ok {
+			assertions[i].UserName = user.Name
+			assertions[i].UserEmail = user.Email
+		}
+	}
+	return assertions
+}
+
+func (s *PlatformService) GetBadgeAssertionView(assertionID string) (map[string]interface{}, error) {
+	a, ok := s.repo.GetBadgeAssertion(assertionID)
+	if !ok {
+		return nil, errors.New("certificación no encontrada")
+	}
+	if bc, ok := s.repo.GetBadgeClass(a.BadgeClassID); ok {
+		a.BadgeClass = &bc
+	}
+	if user, ok := s.repo.GetUser(a.UserID); ok {
+		a.UserName = user.Name
+		a.UserEmail = user.Email
+	}
+	return map[string]interface{}{
+		"id":            a.ID,
+		"badgeClassId":  a.BadgeClassID,
+		"userId":        a.UserID,
+		"userName":      a.UserName,
+		"userEmail":     a.UserEmail,
+		"issuedOn":      a.IssuedOn,
+		"badgeClass":    a.BadgeClass,
+		"founderName":   s.founderName,
+	}, nil
+}
+
+func (s *PlatformService) GetBadgeAssertionLD(assertionID string) (*domain.BadgeAssertionLD, error) {
+	a, ok := s.repo.GetBadgeAssertion(assertionID)
+	if !ok {
+		return nil, errors.New("certificación no encontrada")
+	}
+
+	if a.BadgeClass == nil {
+		return nil, errors.New("badge class no encontrada")
+	}
+
+	user, ok := s.repo.GetUser(a.UserID)
+	if !ok {
+		return nil, errors.New("usuario no encontrado")
+	}
+
+	bc := a.BadgeClass
+
+	ld := &domain.BadgeAssertionLD{
+		Context: []string{"https://w3id.org/openbadges/v3"},
+		Type:    []string{"Assertion"},
+		ID:      fmt.Sprintf("https://koko.academy/api/badges/%s", a.ID),
+		Recipient: map[string]string{
+			"type":     "email",
+			"identity": user.Email,
+			"hashed":   "false",
+		},
+		Badge: map[string]any{
+			"type":        "BadgeClass",
+			"id":          fmt.Sprintf("https://koko.academy/api/badge-classes/%s", bc.ID),
+			"name":        bc.Name,
+			"description": bc.Description,
+			"image":       map[string]string{"id": bc.ImageURL},
+			"criteria":    map[string]string{"narrative": bc.CriteriaURL},
+			"issuer": map[string]string{
+				"id":    bc.IssuerID,
+				"name":  bc.IssuerName,
+				"url":   bc.IssuerURL,
+				"email": bc.IssuerEmail,
+			},
+		},
+		Verification: map[string]string{
+			"type": "HostedBadge",
+		},
+		IssuedOn: a.IssuedOn.Format(time.RFC3339),
+	}
+
+	if a.EvidenceURL != "" {
+		ld.Evidence = []map[string]string{
+			{"id": a.EvidenceURL, "type": "Evidence"},
+		}
+	}
+
+	return ld, nil
+}
+
+func (s *PlatformService) AutoIssueBadgeOnCourseCompletion(userID, courseID string) error {
+	bc, ok := s.repo.GetBadgeClassByCourse(courseID)
+	if !ok {
+		// Try matching by learning path ID
+		if course, courseOk := s.repo.GetGuidedCourse(courseID); courseOk {
+			bc, ok = s.repo.GetBadgeClassByCourse(course.LearningPathID)
+		}
+	}
+	if !ok {
+		// Try matching by domain prefix in course ID (e.g. "compilers" in "compilers-introduccion...")
+		courseIDLower := strings.ToLower(courseID)
+		for _, domain := range []string{"compilers", "operating-systems", "ai", "data-structures", "networks", "databases", "cybersecurity"} {
+			if strings.Contains(courseIDLower, domain) {
+				bc, ok = s.repo.GetBadgeClassByCourse("lp-" + domain)
+				if ok { break }
+			}
+		}
+	}
+	if !ok {
+		return nil // No badge configured, skip
+	}
+
+	if s.repo.HasBadgeAssertion(userID, bc.ID) {
+		return nil // Already awarded
+	}
+
+	assertion := domain.BadgeAssertion{
+		ID:           "assert-" + uuid.New().String()[:8],
+		BadgeClassID: bc.ID,
+		UserID:       userID,
+	}
+	_, err := s.repo.CreateBadgeAssertion(assertion)
+	if err != nil {
+		return err
+	}
+
+	s.repo.AddAuditLog(domain.AuditLog{
+		ID:       "log-" + uuid.New().String()[:8],
+		ActorID:  userID,
+		Action:   "badge_issued",
+		Entity:   "badge_assertion",
+		EntityID: assertion.ID,
+		Meta:     map[string]string{"badge_class_id": bc.ID, "course_id": courseID},
+	})
+
+	return nil
 }
 

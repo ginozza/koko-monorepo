@@ -24,6 +24,11 @@ type MockRepository struct {
 	CourseProgress     map[string]domain.CourseProgress
 	CatalogVersions    []domain.ContentCatalogVersion
 	CatalogState       domain.ContentCatalogState
+	Polls              map[string]domain.SessionPoll
+	PollOptions        map[string][]domain.SessionPollOption
+	PollVotes          map[string][]domain.SessionPollVote
+	BadgeClasses       map[string]domain.BadgeClass
+	BadgeAssertions    map[string]domain.BadgeAssertion
 }
 
 func NewMockRepository() *MockRepository {
@@ -37,6 +42,11 @@ func NewMockRepository() *MockRepository {
 			PaymentEvents:      make(map[string]domain.PaymentEvent),
 			IdempotencyResults: make(map[string]string),
 			CourseProgress:     make(map[string]domain.CourseProgress),
+			Polls:              make(map[string]domain.SessionPoll),
+			PollOptions:        make(map[string][]domain.SessionPollOption),
+			PollVotes:          make(map[string][]domain.SessionPollVote),
+			BadgeClasses:       make(map[string]domain.BadgeClass),
+			BadgeAssertions:    make(map[string]domain.BadgeAssertion),
 		}
 	}
 
@@ -129,6 +139,7 @@ func (m *MockRepository) DeleteLearningPath(id string) bool { return true }
 func (m *MockRepository) ListGuidedCourses() []domain.GuidedCourse { return nil }
 func (m *MockRepository) GetGuidedCourse(id string) (domain.GuidedCourse, bool) { return domain.GuidedCourse{}, false }
 func (m *MockRepository) UpsertGuidedCourse(gc domain.GuidedCourse) {}
+func (m *MockRepository) SyncApprovedCourse(lp domain.LearningPath, gc domain.GuidedCourse, modules []domain.Module, lessons []domain.Lesson, contents []domain.ContentItem) error { return nil }
 func (m *MockRepository) DeleteGuidedCourse(id string) bool { return true }
 func (m *MockRepository) GetModule(id string) (domain.Module, bool) { return domain.Module{}, false }
 func (m *MockRepository) UpsertModule(mod domain.Module) {}
@@ -293,6 +304,7 @@ func (m *MockRepository) SetNXWithTTL(key string, value string, ttl time.Duratio
 	m.IdempotencyResults[key] = value
 	return true
 }
+
 func (m *MockRepository) IncrRefundCount(userID string) (int, error) { return 0, nil }
 func (m *MockRepository) GetRefundCount(userID string) (int, error) { return 0, nil }
 func (m *MockRepository) SetRefundLock(paymentID string) bool { return true }
@@ -301,3 +313,184 @@ func (m *MockRepository) SetRefundEligibilityCache(paymentID string, resultJSON 
 func (m *MockRepository) GetRefundEligibilityCache(paymentID string) (string, bool) { return "", false }
 func (m *MockRepository) RecordClientError(userID string, err domain.AuditLog) error { return nil }
 func (m *MockRepository) RecordMonitorLoginAttempt(userID, outcome, reason string) {}
+func (m *MockRepository) GetMonthlyRevenue(since time.Time) []domain.MonthlyAggregation { return nil }
+func (m *MockRepository) GetMonthlyUserRegistrations(since time.Time) []domain.MonthlyCount { return nil }
+func (m *MockRepository) GetPlanDistribution() map[string]int { return nil }
+func (m *MockRepository) GetPaymentSummaryByStatus() map[string]int { return nil }
+func (m *MockRepository) GetMentoringSessionStats() (total int, avgFillRate float64) { return 0, 0.0 }
+func (m *MockRepository) ListAuditLogsByAction(action string, since time.Time, limit int) []domain.AuditLog { return nil }
+func (m *MockRepository) CountActiveUsers(since time.Time) int { return 0 }
+func (m *MockRepository) CountActiveUsersByPeriod(since time.Time) []domain.DailyActiveUser { return nil }
+func (m *MockRepository) CountExpiredPlans() int { return 0 }
+func (m *MockRepository) CountPaidUsers() int { return 0 }
+func (m *MockRepository) GetCourseEnrollmentStats() []domain.CourseEnrollmentStat { return nil }
+func (m *MockRepository) CountClientErrorsByRoute(since time.Time) []domain.RouteErrorStat { return nil }
+func (m *MockRepository) GetMonthlyCosts() domain.MonthlyCostsConfig { return domain.MonthlyCostsConfig{} }
+func (m *MockRepository) SetMonthlyCosts(config domain.MonthlyCostsConfig) {}
+
+// Session Polls
+
+func (m *MockRepository) CreatePoll(poll domain.SessionPoll, options []domain.SessionPollOption) (domain.SessionPoll, error) {
+	poll.PollID = fmt.Sprintf("poll-%d", len(m.Polls)+1)
+	poll.CreatedAt = time.Now()
+	for i := range options {
+		options[i].PollID = poll.PollID
+		options[i].OptionID = fmt.Sprintf("opt-%d", len(m.PollVotes)+i+1)
+	}
+	m.Polls[poll.PollID] = poll
+	m.PollOptions[poll.PollID] = options
+	return poll, nil
+}
+
+func (m *MockRepository) GetPollBySession(sessionID string) (domain.SessionPollWithOptions, bool) {
+	for _, p := range m.Polls {
+		if p.SessionID == sessionID {
+			opts := m.PollOptions[p.PollID]
+			if opts == nil {
+				opts = []domain.SessionPollOption{}
+			}
+			// compute vote tallies per option
+			totalVotes := 0
+			for i, o := range opts {
+				for _, v := range m.PollVotes[o.OptionID] {
+					opts[i].VoteCount++
+					opts[i].WeightedSum += v.Weight
+					totalVotes++
+				}
+			}
+			return domain.SessionPollWithOptions{
+				SessionPoll: p,
+				Options:     opts,
+				TotalVotes:  totalVotes,
+			}, true
+		}
+	}
+	return domain.SessionPollWithOptions{}, false
+}
+
+func (m *MockRepository) GetPoll(pollID string) (domain.SessionPoll, bool) {
+	p, ok := m.Polls[pollID]
+	return p, ok
+}
+
+func (m *MockRepository) CastVote(optionID, userID string, weight int) error {
+	m.PollVotes[optionID] = append(m.PollVotes[optionID], domain.SessionPollVote{
+		OptionID:  optionID,
+		UserID:    userID,
+		Weight:    weight,
+		CreatedAt: time.Now(),
+	})
+	return nil
+}
+
+func (m *MockRepository) GetUserVoteInPoll(userID, pollID string) (string, bool) {
+	opts := m.PollOptions[pollID]
+	for _, o := range opts {
+		for _, v := range m.PollVotes[o.OptionID] {
+			if v.UserID == userID {
+				return o.OptionID, true
+			}
+		}
+	}
+	return "", false
+}
+
+func (m *MockRepository) ResolvePoll(pollID string, resolvedAt time.Time) error {
+	if p, ok := m.Polls[pollID]; ok {
+		p.Status = domain.PollStatusResolved
+		p.ResolvedAt = &resolvedAt
+		m.Polls[pollID] = p
+	}
+	return nil
+}
+
+func (m *MockRepository) CancelPoll(pollID string) error {
+	if p, ok := m.Polls[pollID]; ok {
+		p.Status = domain.PollStatusCancelled
+		m.Polls[pollID] = p
+	}
+	return nil
+}
+
+func (m *MockRepository) CountPollVotesByOption(pollID string) (map[string][2]int, int) {
+	result := make(map[string][2]int)
+	total := 0
+	for _, o := range m.PollOptions[pollID] {
+		votes := 0
+		weighted := 0
+		for _, v := range m.PollVotes[o.OptionID] {
+			votes++
+			weighted += v.Weight
+		}
+		result[o.OptionID] = [2]int{votes, weighted}
+		total += votes
+	}
+	return result, total
+}
+
+// OpenBadges
+
+func (m *MockRepository) ListBadgeClasses() []domain.BadgeClass {
+	var list []domain.BadgeClass
+	for _, bc := range m.BadgeClasses {
+		list = append(list, bc)
+	}
+	return list
+}
+
+func (m *MockRepository) GetBadgeClass(id string) (domain.BadgeClass, bool) {
+	bc, ok := m.BadgeClasses[id]
+	return bc, ok
+}
+
+func (m *MockRepository) GetBadgeClassByCourse(courseID string) (domain.BadgeClass, bool) {
+	for _, bc := range m.BadgeClasses {
+		if bc.CourseID == courseID {
+			return bc, true
+		}
+	}
+	return domain.BadgeClass{}, false
+}
+
+func (m *MockRepository) CreateBadgeClass(bc domain.BadgeClass) domain.BadgeClass {
+	bc.CreatedAt = time.Now()
+	m.BadgeClasses[bc.ID] = bc
+	return bc
+}
+
+func (m *MockRepository) CreateBadgeAssertion(a domain.BadgeAssertion) (domain.BadgeAssertion, error) {
+	a.ID = fmt.Sprintf("assert-%d", len(m.BadgeAssertions)+1)
+	a.IssuedOn = time.Now()
+	a.CreatedAt = time.Now()
+	m.BadgeAssertions[a.ID] = a
+	return a, nil
+}
+
+func (m *MockRepository) GetBadgeAssertion(id string) (domain.BadgeAssertion, bool) {
+	a, ok := m.BadgeAssertions[id]
+	return a, ok
+}
+
+func (m *MockRepository) ListUserBadgeAssertions(userID string) []domain.BadgeAssertion {
+	var list []domain.BadgeAssertion
+	for _, a := range m.BadgeAssertions {
+		if a.UserID == userID {
+			if bc, ok := m.BadgeClasses[a.BadgeClassID]; ok {
+				a.BadgeClass = &bc
+			}
+			list = append(list, a)
+		}
+	}
+	return list
+}
+
+func (m *MockRepository) HasBadgeAssertion(userID, badgeClassID string) bool {
+	for _, a := range m.BadgeAssertions {
+		if a.UserID == userID && a.BadgeClassID == badgeClassID {
+			return true
+		}
+	}
+	return false
+}
+
+

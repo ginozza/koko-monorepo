@@ -9,6 +9,7 @@ import RetroAvatar from "@/components/profile/RetroAvatar";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import LandingFooter from "@/components/landing/LandingFooter";
 import { useAuth } from "@/contexts/AuthContext";
+import { csrfHeaders } from "@/lib/csrf";
 
 type GuidedCourse = {
   id: string;
@@ -64,7 +65,7 @@ type Lesson = {
 type ContentItem = {
   id: string;
   lessonId: string;
-  type: "exercise" | "exam" | "project" | "lab";
+  type: "exercise" | "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code";
   title: string;
   statement: string;
   monitorIds: string[];
@@ -95,7 +96,7 @@ type TimelineItem = {
   moduleTitle: string;
   lessonTitle: string;
   title: string;
-  kind: "video" | "theory" | "exam" | "lab" | "exercise" | "project";
+  kind: ContentItem["type"] | "video" | "theory";
   uploadedAt?: string;
 };
 
@@ -119,20 +120,32 @@ type CourseReview = {
 
 const contentKindLabel: Record<TimelineItem["kind"], string> = {
   video: "Video",
-  theory: "Teoria",
+  theory: "Teoría",
   exam: "Examen",
   lab: "Laboratorio",
   exercise: "Ejercicio",
   project: "Proyecto",
+  reading: "Lectura",
+  mcq: "Quiz",
+  true_false: "V/F",
+  fill_blank: "Completar",
+  short_answer: "Resp. corta",
+  output_prediction: "Predicción",
+  matching: "Emparejar",
+  code: "Código",
 };
 
 const formatDate = (value?: string) => (value ? new Date(value).toLocaleDateString("es-CO") : "Sin registro");
 
+const levelLabel: Record<string, string> = { beginner: "Principiante", intermediate: "Intermedio", advanced: "Avanzado" };
+const formatLevel = (level?: string) => level ? (levelLabel[level] ?? level) : null;
+
 const CourseInfo = () => {
   const { courseID = "" } = useParams();
 
-  const { user, loading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [course, setCourse] = useState<GuidedCourse | null>(null);
+  const [loadingCourse, setLoadingCourse] = useState(true);
   const [learningPath, setLearningPath] = useState<LearningPath | null>(null);
   const [modules, setModules] = useState<Module[]>([]);
   const [lessonsByModule, setLessonsByModule] = useState<Record<string, Lesson[]>>({});
@@ -149,11 +162,16 @@ const CourseInfo = () => {
   const [enrollment, setEnrollment] = useState<CourseEnrollment | null>(null);
   const [loadingModules, setLoadingModules] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
+  const [enrollError, setEnrollError] = useState("");
 
   useEffect(() => {
-    if (!courseID) return;
+    if (!courseID) {
+      setLoadingCourse(false);
+      return;
+    }
     const loadCourse = async () => {
       try {
+        setLoadingCourse(true);
         const res = await fetch(`/api/guided-courses/${courseID}`, { credentials: "include" });
         if (!res.ok) {
           setCourse(null);
@@ -168,9 +186,12 @@ const CourseInfo = () => {
         } else {
           setLearningPath(null);
         }
-      } catch {
+      } catch (err) {
+        console.error("[CourseInfo] Failed to load course:", err);
         setCourse(null);
         setLearningPath(null);
+      } finally {
+        setLoadingCourse(false);
       }
     };
     loadCourse().catch(() => {});
@@ -184,17 +205,10 @@ const CourseInfo = () => {
           fetch(`/api/public/courses/${courseID}/metadata`, { credentials: "include" }),
           fetch(`/api/public/courses/${courseID}/reviews`, { credentials: "include" }),
         ]);
-        if (metaRes.ok) {
-          setCourseMetadata((await metaRes.json()) as CourseMetadata);
-        } else {
-          setCourseMetadata(null);
-        }
-        if (reviewsRes.ok) {
-          setCourseReviews((await reviewsRes.json()) as CourseReview[]);
-        } else {
-          setCourseReviews([]);
-        }
-      } catch {
+        setCourseMetadata(metaRes.ok ? ((await metaRes.json()) ?? null) as CourseMetadata : null);
+        setCourseReviews(reviewsRes.ok ? ((await reviewsRes.json()) ?? []) as CourseReview[] : []);
+      } catch (err) {
+        console.error("[CourseInfo] Failed to load metadata:", err);
         setCourseMetadata(null);
         setCourseReviews([]);
       }
@@ -203,24 +217,25 @@ const CourseInfo = () => {
   }, [courseID]);
 
   useEffect(() => {
-    if (!course?.moduleIds.length) return;
+    if (!course?.moduleIds?.length) return;
+    const moduleIds = course.moduleIds;
     const loadModules = async () => {
       setLoadingModules(true);
       try {
         const mods = await Promise.all(
-          course.moduleIds.map(async (id) => {
+          moduleIds.map(async (id) => {
             const res = await fetch(`/api/modules/${id}`, { credentials: "include" });
             if (!res.ok) return null;
             return (await res.json()) as Module;
           })
         );
-        const orderedModules = mods.filter((m): m is Module => m !== null).sort((a, b) => a.order - b.order);
+        const orderedModules = mods.filter((m): m is Module => m !== null).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
         setModules(orderedModules);
 
         const moduleLessonsEntries = await Promise.all(
           orderedModules.map(async (moduleItem) => {
             const lessons = await Promise.all(
-              moduleItem.lessonIds.map(async (lessonID) => {
+              (moduleItem.lessonIds ?? []).map(async (lessonID) => {
                 const lessonRes = await fetch(`/api/lessons/${lessonID}`, { credentials: "include" });
                 if (!lessonRes.ok) return null;
                 return (await lessonRes.json()) as Lesson;
@@ -237,7 +252,7 @@ const CourseInfo = () => {
         const contentEntries = await Promise.all(
           lessonList.map(async (lesson) => {
             const content = await Promise.all(
-              lesson.contentIds.map(async (contentID) => {
+              (lesson.contentIds ?? []).map(async (contentID) => {
                 const contentRes = await fetch(`/api/content/${contentID}`, { credentials: "include" });
                 if (!contentRes.ok) return null;
                 return (await contentRes.json()) as ContentItem;
@@ -250,12 +265,9 @@ const CourseInfo = () => {
         setContentByLesson(nextContentByLesson);
 
         const monitorsRes = await fetch(`/api/public/courses/${courseID}/monitors`, { credentials: "include" });
-        if (monitorsRes.ok) {
-          setMonitorProfiles((await monitorsRes.json()) as PublicProfile[]);
-        } else {
-          setMonitorProfiles([]);
-        }
-      } catch {
+        setMonitorProfiles(monitorsRes.ok ? ((await monitorsRes.json()) ?? []) as PublicProfile[] : []);
+      } catch (err) {
+        console.error("[CourseInfo] Failed to load modules/lessons/content:", err);
         setModules([]);
         setLessonsByModule({});
         setContentByLesson({});
@@ -282,48 +294,33 @@ const CourseInfo = () => {
           .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime())
           .slice(0, 4);
         setUpcomingSessions(filtered);
-      } catch {
+      } catch (err) {
+        console.error("[CourseInfo] Failed to load sessions:", err);
         setUpcomingSessions([]);
       }
     };
     loadUpcomingSessions().catch(() => {});
   }, [courseID]);
 
-  const durationByKind: Record<TimelineItem["kind"], number> = useMemo(
-    () => ({ video: 18, theory: 14, exercise: 25, lab: 55, exam: 35, project: 120 }),
-    [],
-  );
+  const durationByKind: Record<string, number> = { video: 18, theory: 14, exercise: 25, lab: 55, exam: 35, project: 120, reading: 12, mcq: 8, true_false: 5, fill_blank: 7, short_answer: 8, output_prediction: 6, matching: 10, code: 25 };
 
   const contentItemsByModule: Array<{
     moduleId: string;
     moduleTitle: string;
-    lessons: Array<{
-      lessonId: string;
-      lessonTitle: string;
-      items: Array<TimelineItem & { minutes: number }>;
-    }>;
+    items: Array<TimelineItem & { minutes: number }>;
   }> = useMemo(() => {
     return modules.map((moduleItem) => {
+      const items: Array<TimelineItem & { minutes: number }> = [];
       const lessons = lessonsByModule[moduleItem.id] || [];
-      const lessonGroups = lessons.map((lesson) => {
-        const items: Array<TimelineItem & { minutes: number }> = [];
-        items.push({
-          id: `theory-${lesson.id}`,
-          moduleTitle: moduleItem.title,
-          lessonTitle: lesson.title,
-          title: "Teoría",
-          kind: "theory",
-          uploadedAt: lesson.updatedAt || lesson.createdAt || moduleItem.updatedAt || moduleItem.createdAt,
-          minutes: durationByKind.theory,
-        });
+      lessons.forEach((lesson) => {
         if (lesson.videoUrl) {
           items.push({
             id: `video-${lesson.id}`,
             moduleTitle: moduleItem.title,
             lessonTitle: lesson.title,
-            title: "Video",
+            title: lesson.title,
             kind: "video",
-            uploadedAt: lesson.updatedAt || lesson.createdAt || moduleItem.updatedAt || moduleItem.createdAt,
+            uploadedAt: lesson.updatedAt || lesson.createdAt,
             minutes: durationByKind.video,
           });
         }
@@ -334,27 +331,26 @@ const CourseInfo = () => {
             lessonTitle: lesson.title,
             title: content.title,
             kind: content.type,
-            uploadedAt: content.updatedAt || content.createdAt || lesson.updatedAt || lesson.createdAt,
-            minutes: durationByKind[content.type],
+            uploadedAt: content.updatedAt || content.createdAt,
+            minutes: durationByKind[content.type] || 0,
           });
         });
-        return { lessonId: lesson.id, lessonTitle: lesson.title, items };
       });
-      return { moduleId: moduleItem.id, moduleTitle: moduleItem.title, lessons: lessonGroups };
+      return { moduleId: moduleItem.id, moduleTitle: moduleItem.title, items };
     });
-  }, [modules, lessonsByModule, contentByLesson, durationByKind]);
+  }, [modules, lessonsByModule, contentByLesson]);
 
   const estimatedTotalMinutes = useMemo(() => {
     return contentItemsByModule.reduce((acc, mod) => {
-      return (
-        acc +
-        mod.lessons.reduce((sum, lesson) => sum + lesson.items.reduce((s, item) => s + (item.minutes || 0), 0), 0)
-      );
+      return acc + mod.items.reduce((sum, item) => sum + (item.minutes || 0), 0);
     }, 0);
   }, [contentItemsByModule]);
 
-  const courseRating = courseMetadata?.ratingAverage && courseMetadata.ratingAverage > 0 ? courseMetadata.ratingAverage : 4.7;
-  const ratingCount = courseMetadata?.ratingCount ?? 138;
+  const hasRealContent = contentItemsByModule.some((m) => m.items.length > 0);
+
+  const hasRealRating = courseMetadata?.ratingCount && courseMetadata.ratingCount > 0;
+  const courseRating = hasRealRating && courseMetadata ? courseMetadata.ratingAverage : 0;
+  const ratingCount = courseMetadata?.ratingCount ?? 0;
 
   useEffect(() => {
     if (!user || !course) return;
@@ -366,7 +362,8 @@ const CourseInfo = () => {
           return;
         }
         setProgress(await res.json());
-      } catch {
+      } catch (err) {
+        console.error("[CourseInfo] Failed to load progress:", err);
         setProgress(null);
       }
     };
@@ -384,7 +381,8 @@ const CourseInfo = () => {
         }
         const payload = (await res.json()) as CourseEnrollment;
         setEnrollment(payload);
-      } catch {
+      } catch (err) {
+        console.error("[CourseInfo] Failed to load enrollment:", err);
         setEnrollment(null);
       }
     };
@@ -394,12 +392,18 @@ const CourseInfo = () => {
   const onEnroll = async () => {
     if (!user || !course?.id) return;
     setEnrolling(true);
+    setEnrollError("");
     try {
-      const res = await fetch(`/api/courses/${course.id}/enroll`, { method: "POST", credentials: "include" });
+      const res = await fetch(`/api/courses/${course.id}/enroll`, { method: "POST", credentials: "include", headers: { ...csrfHeaders() } });
       if (res.ok) {
         const payload = (await res.json()) as CourseEnrollment;
         setEnrollment(payload);
+      } else {
+        const body = await res.json().catch(() => ({}));
+        setEnrollError(body.error || "No se pudo inscribir. Verifica tu plan.");
       }
+    } catch {
+      setEnrollError("Error de conexión al inscribir.");
     } finally {
       setEnrolling(false);
     }
@@ -428,7 +432,7 @@ const CourseInfo = () => {
   };
 
 
-  if (!loading && !course) {
+  if (!authLoading && !loadingCourse && !course) {
     return (
       <div className="bn-page">
         <PlatformHeader user={user} />
@@ -436,7 +440,7 @@ const CourseInfo = () => {
           <Card className="border-border/60 bg-card/40">
             <CardHeader>
               <CardTitle className="text-foreground">Curso no encontrado</CardTitle>
-              <CardDescription>Este curso no existe.</CardDescription>
+              <CardDescription>Este curso no existe o no está disponible.</CardDescription>
             </CardHeader>
             <CardFooter>
               <Button asChild><Link to="/courses">Volver</Link></Button>
@@ -448,13 +452,13 @@ const CourseInfo = () => {
     );
   }
 
-  if (loading) {
+  if (authLoading || loadingCourse) {
     return <CourseInfoSkeleton />;
   }
 
   const enrollmentStatus = enrollment?.status;
   const isCompleted = enrollmentStatus === "completed" || progress?.completed;
-  const isEnrolled = enrollmentStatus === "enrolled" || enrollmentStatus === "completed" || (!!progress && progress.updatedAt);
+  const isEnrolled = enrollmentStatus === "enrolled" || enrollmentStatus === "completed";
 
   return (
     <div className="bn-page">
@@ -488,28 +492,39 @@ const CourseInfo = () => {
                       <Link to={`/courses/${course.id}`}>Ir al curso &rarr;</Link>
                     </Button>
                   ) : (
-                    <Button className="h-10 px-4" onClick={onEnroll} disabled={enrolling}>
-                      {enrolling ? "Inscribiendo..." : "Inscribirme"}
-                    </Button>
+                    <div className="flex flex-col items-end gap-1">
+                      <Button className="h-10 px-4" onClick={onEnroll} disabled={enrolling}>
+                        {enrolling ? "Inscribiendo..." : "Inscribirme"}
+                      </Button>
+                      {enrollError && <p className="text-xs text-destructive">{enrollError}</p>}
+                    </div>
                   )}
                 </div>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                 <span className="inline-flex items-center gap-1 text-foreground">
-                  <Star className="h-4 w-4 text-primary" /> {courseRating.toFixed(1)}
+                  <Star className="h-4 w-4 text-primary" />{" "}
+                  {hasRealRating ? `${courseRating.toFixed(1)} (${ratingCount})` : "Sin calificaciones"}
                 </span>
-                <span>({ratingCount} calificaciones)</span>
-                <span className="text-muted-foreground/60">•</span>
-                <span className="inline-flex items-center gap-1">
-                  <GraduationCap className="h-4 w-4 text-primary" /> Nivel:{" "}
-                  <span className="text-foreground">{learningPath?.level || "intermediate"}</span>
-                </span>
-                <span className="text-muted-foreground/60">•</span>
-                <span className="inline-flex items-center gap-1">
-                  <Clock3 className="h-4 w-4 text-primary" /> Duración estimada:{" "}
-                  <span className="text-foreground">{Math.max(1, Math.round(estimatedTotalMinutes / 60))} h</span>
-                </span>
+                {formatLevel(learningPath?.level) ? (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="text-muted-foreground/60">•</span>
+                    <GraduationCap className="h-4 w-4 text-primary" />{" "}
+                    <span className="text-foreground">Nivel: {formatLevel(learningPath?.level)}</span>
+                  </span>
+                ) : null}
+                {(courseMetadata?.estimatedDurationHours && courseMetadata.estimatedDurationHours > 0) || estimatedTotalMinutes > 0 ? (
+                  <span className="inline-flex items-center gap-1">
+                    <span className="text-muted-foreground/60">•</span>
+                    <Clock3 className="h-4 w-4 text-primary" />{" "}
+                    <span className="text-foreground">
+                      {courseMetadata?.estimatedDurationHours && courseMetadata.estimatedDurationHours > 0
+                        ? `${courseMetadata.estimatedDurationHours} h`
+                        : `${Math.round(estimatedTotalMinutes / 60)} h`}
+                    </span>
+                  </span>
+                ) : null}
               </div>
 
             </div>
@@ -523,10 +538,14 @@ const CourseInfo = () => {
                     <p className="mb-2 text-xs uppercase tracking-[0.14em] text-muted-foreground">Monitores</p>
                     <div className="flex flex-wrap gap-2">
                       {monitorProfiles.map((monitor) => (
-                        <div key={monitor.id} className="inline-flex items-center gap-2 rounded-full border border-border/40 bg-background/55 px-2.5 py-1">
+                        <Link
+                          key={monitor.id}
+                          to={`/profiles/${monitor.username}`}
+                          className="inline-flex items-center gap-2 rounded-full border border-border/40 bg-background/55 px-2.5 py-1 transition-colors hover:bg-primary/10 hover:border-primary/30"
+                        >
                           <RetroAvatar avatarPreset={monitor.avatarPreset} className="h-6 w-6" />
                           <span className="text-xs text-foreground">{monitor.name || monitor.username}</span>
-                        </div>
+                        </Link>
                       ))}
                     </div>
                   </div>
@@ -540,14 +559,27 @@ const CourseInfo = () => {
                   </Badge>
                   <Badge variant="outline">{course?.moduleCount} módulos</Badge>
                 </div>
-                {progress ? (
-                  <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                    <CheckCircle2 className="h-4 w-4 text-primary" />
-                    {progress.completed ? "Completado" : "En progreso"}
+                {user && isEnrolled && isCompleted ? (
+                  <div className="inline-flex items-center gap-2 text-xs text-emerald-600">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Completado
                   </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">Inicia sesión para ver tu progreso.</p>
-                )}
+                ) : user && isEnrolled && progress ? (
+                  <div className="inline-flex items-center gap-2 text-xs text-primary">
+                    <CheckCircle2 className="h-4 w-4" />
+                    En progreso
+                  </div>
+                ) : user && !isEnrolled ? (
+                  <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                    <BookOpen className="h-4 w-4" />
+                    Inscríbete para empezar el curso.
+                  </div>
+                ) : !user ? (
+                  <div className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                    <BookOpen className="h-4 w-4" />
+                    Inicia sesión para inscribirte.
+                  </div>
+                ) : null}
               </CardHeader>
             </Card>
           </aside>
@@ -557,7 +589,6 @@ const CourseInfo = () => {
           <Card className="border-border/60 bg-card/30">
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Contenido</CardTitle>
-              <CardDescription>Todo atomizado: teoría, video y actividades por separado.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 pt-0">
               {loadingModules ? (
@@ -566,43 +597,41 @@ const CourseInfo = () => {
                     <Skeleton key={index} className="h-4 w-full rounded-md" />
                   ))}
                 </div>
+              ) : !hasRealContent ? (
+                <p className="text-sm text-muted-foreground py-2">El contenido detallado estará disponible pronto.</p>
               ) : (
                 <div className="space-y-4">
-                  {contentItemsByModule.map((mod) => (
+                  {contentItemsByModule.map((mod) => {
+                    if (!mod.items.length) return null;
+                    return (
                     <div key={mod.moduleId} className="rounded-2xl border border-border/35 bg-background/40 p-4">
-                      <p className="text-sm font-semibold text-foreground">{mod.moduleTitle}</p>
-                      <div className="mt-3 space-y-3">
-                        {mod.lessons.map((lesson) => (
-                          <div key={lesson.lessonId} className="rounded-xl border border-border/25 bg-background/55 p-3">
-                            <div className="flex items-center justify-between gap-3">
-                              <p className="text-sm font-medium text-foreground">{lesson.lessonTitle}</p>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-auto border-0 px-1 py-0 text-xs font-medium text-muted-foreground/70 hover:bg-transparent hover:text-muted-foreground"
-                                onClick={() => setExpandedLessons((prev) => ({ ...prev, [lesson.lessonId]: !prev[lesson.lessonId] }))}
-                              >
-                                {expandedLessons[lesson.lessonId] ? "Mostrar menos" : "Mostrar más"}
-                              </Button>
-                            </div>
-                            {expandedLessons[lesson.lessonId] ? (
-                              <div className="mt-2 space-y-2">
-                                {lesson.items.map((item) => (
-                                  <div key={item.id} className="flex items-start justify-between gap-3 rounded-lg border border-border/20 bg-background/40 px-3 py-2">
-                                    <div>
-                                      <p className="text-sm text-foreground">{item.title}</p>
-                                      <p className="text-xs text-muted-foreground">{contentKindLabel[item.kind]}</p>
-                                    </div>
-                                    <span className="text-xs text-muted-foreground">{item.minutes} min</span>
-                                  </div>
-                                ))}
-                              </div>
-                            ) : null}
-                          </div>
-                        ))}
+                      <div className="flex items-center justify-between gap-3">
+                        <p className="text-sm font-semibold text-foreground">{mod.moduleTitle}</p>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-auto border-0 px-1 py-0 text-xs font-medium text-muted-foreground/70 hover:bg-transparent hover:text-muted-foreground"
+                          onClick={() => setExpandedLessons((prev) => ({ ...prev, [mod.moduleId]: !prev[mod.moduleId] }))}
+                        >
+                          {expandedLessons[mod.moduleId] ? "Mostrar menos" : "Mostrar más"}
+                        </Button>
                       </div>
+                      {expandedLessons[mod.moduleId] ? (
+                        <div className="mt-3 space-y-2">
+                          {mod.items.map((item) => (
+                            <div key={item.id} className="flex items-start justify-between gap-3 rounded-lg border border-border/20 bg-background/55 px-3 py-2">
+                              <div>
+                                <p className="text-sm text-foreground">{item.title}</p>
+                                <p className="text-xs text-muted-foreground">{contentKindLabel[item.kind]}</p>
+                              </div>
+                              <span className="text-xs text-muted-foreground whitespace-nowrap">{item.minutes} min</span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </CardContent>
@@ -629,15 +658,15 @@ const CourseInfo = () => {
                 <CardDescription>Lo que obtendrás al completar este curso.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2 pt-0">
-                {(courseMetadata?.whatYouWillLearn?.length ? courseMetadata.whatYouWillLearn : [
-                  "Entender el modelo mental y las primitives clave del dominio.",
-                  "Resolver ejercicios con feedback y validación determinista.",
-                  "Aplicar lo aprendido en laboratorios y proyectos cortos.",
-                ]).map((item) => (
-                  <p key={item} className="flex items-start gap-2 text-sm text-muted-foreground">
-                    <CheckCircle2 className="mt-0.5 h-4 w-4 text-primary" /> <span>{item}</span>
-                  </p>
-                ))}
+                {courseMetadata?.whatYouWillLearn?.length ? (
+                  courseMetadata.whatYouWillLearn.map((item) => (
+                    <p key={item} className="flex items-start gap-2 text-sm text-muted-foreground">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 text-primary" /> <span>{item}</span>
+                    </p>
+                  ))
+                ) : (
+                  <p className="text-sm text-muted-foreground">Próximamente.</p>
+                )}
               </CardContent>
             </Card>
 
@@ -647,11 +676,15 @@ const CourseInfo = () => {
                 <CardDescription>Lo que te llevas al terminar.</CardDescription>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2 pt-0">
-                {(courseMetadata?.skills?.length ? courseMetadata.skills : ["Parsing", "Testing", "Debugging", "Fundamentos rigurosos", "Pensamiento algorítmico"]).map((skill) => (
-                  <Badge key={skill} variant="outline" className="bg-primary/15 text-primary border-primary/30">
-                    {skill}
-                  </Badge>
-                ))}
+                {courseMetadata?.skills?.length ? (
+                  courseMetadata.skills.map((skill) => (
+                    <Badge key={skill} variant="outline" className="bg-primary/15 text-primary border-primary/30">
+                      {skill}
+                    </Badge>
+                  ))
+                ) : (
+                  <p className="text-sm text-muted-foreground">Próximamente.</p>
+                )}
               </CardContent>
             </Card>
 
@@ -661,7 +694,10 @@ const CourseInfo = () => {
                 <CardDescription>Comentarios y calificaciones.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3 pt-0">
-                {courseReviews.map((review) => (
+                {courseReviews.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Aún no hay reseñas para este curso.</p>
+                ) : (
+                  courseReviews.map((review) => (
                   <div key={review.id} className="rounded-xl border border-border/30 bg-background/45 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <div className="inline-flex items-center gap-2">
@@ -675,7 +711,8 @@ const CourseInfo = () => {
                     </div>
                     <p className="mt-2 text-sm text-muted-foreground">{review.comment}</p>
                   </div>
-                ))}
+                ))
+                )}
               </CardContent>
             </Card>
 

@@ -3,10 +3,12 @@ import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
 const ActivityRenderer = lazy(() => import("@/components/courses/ActivityRenderer"));
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
+import { csrfHeaders } from "@/lib/csrf";
+import { playSound } from "@/lib/sound";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 
 interface GuidedCourse {
@@ -33,10 +35,12 @@ interface Lesson {
   contentIds: string[];
 }
 
+type ActivityType = "exercise" | "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code";
+
 interface ContentItem {
   id: string;
   lessonId: string;
-  type: "exercise" | "exam" | "project" | "lab";
+  type: ActivityType;
   title: string;
   statement: string;
   language: string;
@@ -45,13 +49,16 @@ interface ContentItem {
   requiresLibraries?: boolean;
   testCases: Array<{ input: string; expectedOutput: string }>;
   xpReward: number;
+  readingContent?: string;
+  options?: string[];
+  correctIndexes?: number[];
 }
 
 interface WorkspaceStep {
   id: string;
   index: number;
   title: string;
-  kind: "video" | "exercise" | "exam" | "project" | "lab";
+  kind: ActivityType | "video" | "theory";
   lessonID: string;
   lessonTitle: string;
   lessonTheory: string;
@@ -70,6 +77,21 @@ const CourseWorkspace = () => {
   const [currentModuleIndex, setCurrentModuleIndex] = useState(0);
   const [activeStepIndex, setActiveStepIndex] = useState(0);
   const [completedByStep, setCompletedByStep] = useState<Record<string, boolean>>({});
+  const [activityScores, setActivityScores] = useState<Record<string, number>>({});
+  const [courseCompleted, setCourseCompleted] = useState(false);
+  const [earnedBadge, setEarnedBadge] = useState<{id:string;name:string;description:string;imageUrl:string}|null>(null);
+
+  const saveProgress = async (completed: Record<string, boolean>, scores: Record<string, number>, classIdx: number, pageIdx: number) => {
+    if (!courseID || !user) return;
+    try {
+      await fetch(`/api/progress/courses/${courseID}`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+        body: JSON.stringify({ classIndex: classIdx, pageIndex: pageIdx, viewMode: "page", activityScores: scores, completed: false }),
+      });
+    } catch {}
+  };
 
   useEffect(() => {
     if (!courseID) return;
@@ -111,7 +133,6 @@ const CourseWorkspace = () => {
           .sort((a, b) => (a.order || 0) - (b.order || 0));
 
         setModules(ordered);
-        setCurrentModuleIndex(0);
       } catch (error) {
         console.error("Failed to load modules:", error);
       }
@@ -119,6 +140,25 @@ const CourseWorkspace = () => {
 
     loadModules().finally(() => setLoading(false));
   }, [course]);
+
+  useEffect(() => {
+    if (!courseID || !user) return;
+    fetch(`/api/progress/courses/${courseID}`, { credentials: "include" })
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (data?.activityScores) {
+          setCurrentModuleIndex(data.classIndex ?? 0);
+          setActiveStepIndex(data.pageIndex ?? 0);
+          setActivityScores(data.activityScores);
+          const completed: Record<string, boolean> = {};
+          Object.entries(data.activityScores || {}).forEach(([id, score]) => {
+            if ((score as number) > 0) completed[id] = true;
+          });
+          setCompletedByStep(completed);
+        }
+      })
+      .catch(() => {});
+  }, [courseID, user]);
 
   useEffect(() => {
     const currentModule = modules[currentModuleIndex];
@@ -245,6 +285,25 @@ const CourseWorkspace = () => {
     }
   };
 
+  const finishCourse = async () => {
+    setCourseCompleted(true);
+    playSound("success");
+    setTimeout(() => playSound("chime"), 200);
+    const res = await fetch(`/api/progress/courses/${courseID}`, {
+      method: "PUT",
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
+      body: JSON.stringify({ classIndex: currentModuleIndex, pageIndex: activeStepIndex, viewMode: "page", activityScores, completed: true }),
+    }).catch(() => {});
+    if (user) {
+      const badgeRes = await fetch(`/api/profiles/${user.username}/badges`, { credentials: "include" }).catch(() => null);
+      if (badgeRes?.ok) {
+        const badges = await badgeRes.json();
+        if (badges?.length > 0) setEarnedBadge(badges[badges.length - 1]);
+      }
+    }
+  };
+
   const goToNext = () => {
     if (activeStepIndex < steps.length - 1) {
       setActiveStepIndex((value) => value + 1);
@@ -253,7 +312,10 @@ const CourseWorkspace = () => {
 
     if (currentModuleIndex < modules.length - 1) {
       setCurrentModuleIndex((value) => value + 1);
+      return;
     }
+
+    finishCourse();
   };
 
   const videoEmbedURL = useMemo(() => {
@@ -340,38 +402,55 @@ const CourseWorkspace = () => {
     );
   }
 
+  if (courseCompleted) {
+    return (
+      <div className="bn-page">
+        <PlatformHeader user={user} />
+        <main className="bn-container py-16">
+          <div className="mx-auto max-w-lg text-center">
+            <div className="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/20">
+              <CheckCircle2 className="h-10 w-10 text-emerald-500" />
+            </div>
+            <h1 className="text-3xl font-bold text-foreground">Curso completado</h1>
+            <p className="mt-3 text-muted-foreground">Has finalizado <strong>{course?.title}</strong>.</p>
+            {earnedBadge && (
+              <div className="mt-6 rounded-2xl border border-border/40 bg-card/40 p-5">
+                <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground mb-3">Certificación obtenida</p>
+                <div className="flex items-center gap-4 justify-center">
+                  {earnedBadge.imageUrl && (
+                    <img src={earnedBadge.imageUrl} alt={earnedBadge.name} className="h-16 w-16 rounded-xl" />
+                  )}
+                  <div className="text-left">
+                    <p className="text-sm font-semibold text-foreground">{earnedBadge.name}</p>
+                    <p className="text-xs text-muted-foreground">{earnedBadge.description}</p>
+                  </div>
+                </div>
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Verificable en <Link to={`/badges/${earnedBadge.id}`} target="_blank" className="text-primary underline" rel="noreferrer">koko.academy/badges/{earnedBadge.id}</Link>
+                </p>
+              </div>
+            )}
+            <p className="mt-4 text-sm text-muted-foreground">+{earnedBadge ? "100" : "100"} XP</p>
+            <div className="mt-8 flex items-center justify-center gap-3">
+              <Button asChild>
+                <Link to="/dashboard">Ir al inicio</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link to={`/courses/${courseID}/info`}>Ver curso</Link>
+              </Button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className="bn-page">
       <main className="bn-container py-6 md:py-8">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-foreground">{course.title}</h1>
-            <p className="text-sm text-muted-foreground">{course.description}</p>
-          </div>
-          <div className="flex items-center gap-2">
-            {modules.map((module, idx) => (
-              <Button
-                key={module.id}
-                type="button"
-                size="sm"
-                variant={idx === currentModuleIndex ? "default" : "outline"}
-                onClick={() => setCurrentModuleIndex(idx)}
-              >
-                M{idx + 1}
-              </Button>
-            ))}
-          </div>
+        <div className="mb-4">
+          <h1 className="text-2xl font-bold text-foreground">{course.title}</h1>
         </div>
-
-        <Card className="mb-4 border-border/60 bg-card/40">
-          <CardContent className="pt-6">
-            <div className="mb-2 flex items-center justify-between text-xs text-muted-foreground">
-              <span>Progreso del módulo</span>
-              <span>{progressValue}%</span>
-            </div>
-            <Progress value={progressValue} />
-          </CardContent>
-        </Card>
 
         <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
           <aside className="rounded-2xl border border-border/60 bg-card/35 p-3">
@@ -380,6 +459,7 @@ const CourseWorkspace = () => {
             <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">
               {steps.map((step, idx) => {
                 const active = idx === activeStepIndex;
+                const isCompleted = Boolean(completedByStep[step.id]);
                 return (
                   <button
                     key={step.id}
@@ -388,17 +468,19 @@ const CourseWorkspace = () => {
                     className={`flex w-full items-start gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
                       active
                         ? "border-primary/60 bg-primary/10"
+                        : isCompleted
+                        ? "border-emerald-500/30 bg-emerald-500/5"
                         : "border-border/40 bg-background/50 hover:border-border/70 hover:bg-background/70"
                     }`}
                   >
                     <span className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                      active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                      active ? "bg-primary text-primary-foreground" : isCompleted ? "bg-emerald-500/20 text-emerald-600" : "bg-muted text-muted-foreground"
                     }`}>
                       {step.index}
                     </span>
                     <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-foreground">{step.title}</span>
-                      <span className="block text-[11px] uppercase tracking-[0.08em] text-muted-foreground">{step.kind}</span>
+                      <span className={`block truncate text-sm font-medium ${isCompleted ? "text-emerald-600" : "text-foreground"}`}>{step.title}</span>
+                      <span className={`block text-[11px] uppercase tracking-[0.08em] ${isCompleted ? "text-emerald-500/70" : "text-muted-foreground"}`}>{step.kind}</span>
                     </span>
                   </button>
                 );
@@ -440,12 +522,14 @@ const CourseWorkspace = () => {
                     <ActivityRenderer
                       activity={activeStep.content}
                       completed={Boolean(completedByStep[activeStep.id])}
-                      onComplete={() => {
-                        setCompletedByStep((current) => ({
-                          ...current,
-                          [activeStep.id]: true,
-                        }));
-                        goToNext();
+                      onComplete={(activityID, _score) => {
+                        const stepId = activeStep.id;
+                        const nextCompleted = { ...completedByStep, [stepId]: true };
+                        const nextScores = { ...activityScores, [activityID]: _score };
+                        setCompletedByStep((prev) => ({ ...prev, [stepId]: true }));
+                        setActivityScores((prev) => ({ ...prev, [activityID]: _score }));
+                        saveProgress(nextCompleted, nextScores, currentModuleIndex, activeStepIndex);
+                        if (_score > 0) setTimeout(() => goToNext(), 800);
                       }}
                       onRunCode={async (params) => {
                         const response = await fetch(`/api/content/${activeStep.content?.id}/submit`, {
@@ -476,26 +560,36 @@ const CourseWorkspace = () => {
               <div className="text-sm text-muted-foreground">No hay pasos disponibles en este módulo.</div>
             )}
           </section>
+        </div>
 
-          <div className="lg:col-span-2">
-            <Card className="border-border/60 bg-card/40">
-              <CardContent className="flex items-center justify-between gap-2 pt-6">
-                <Button type="button" variant="outline" onClick={goToPrevious}>
-                  <ChevronLeft className="mr-1 h-4 w-4" />
-                  Anterior
-                </Button>
+        <Card className="mt-4 border-border/60 bg-card/40">
+          <CardContent className="pt-4 pb-3">
+            <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
+              <span>Progreso del módulo {currentModuleIndex + 1} de {modules.length}</span>
+              <span>{progressValue}%</span>
+            </div>
+            <Progress value={progressValue} />
+          </CardContent>
+        </Card>
 
-                <p className="text-xs text-muted-foreground">
-                  Módulo {currentModuleIndex + 1} de {modules.length} · Paso {Math.min(activeStepIndex + 1, Math.max(steps.length, 1))} de {Math.max(steps.length, 1)}
-                </p>
+        <div className="mt-4">
+          <Card className="border-border/60 bg-card/40">
+            <CardContent className="flex items-center justify-between gap-2 pt-4 pb-4">
+              <Button type="button" variant="outline" onClick={goToPrevious}>
+                <ChevronLeft className="mr-1 h-4 w-4" />
+                Anterior
+              </Button>
 
-                <Button type="button" onClick={goToNext}>
-                  Siguiente
-                  <ChevronRight className="ml-1 h-4 w-4" />
-                </Button>
-              </CardContent>
-            </Card>
-          </div>
+              <p className="text-xs text-muted-foreground">
+                Paso {Math.min(activeStepIndex + 1, Math.max(steps.length, 1))} de {Math.max(steps.length, 1)}
+              </p>
+
+              <Button type="button" onClick={goToNext}>
+                Siguiente
+                <ChevronRight className="ml-1 h-4 w-4" />
+              </Button>
+            </CardContent>
+          </Card>
         </div>
       </main>
     </div>

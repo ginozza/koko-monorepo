@@ -130,7 +130,12 @@ const Terms = () => {
           </section>
 
           <section>
-            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">16. Ley Aplicable.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">16. Analitica del Sitio.</h2>
+            <p>Koko utiliza Plausible Analytics auto-alojado para medir el trafico en sus paginas publicas. Esta herramienta no utiliza cookies, no recolecta datos personales ni informacion de identificacion personal (PII), y opera exclusivamente en servidores propios. Para mas informacion, consulte nuestra Politica de Privacidad.</p>
+          </section>
+
+          <section>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">17. Ley Aplicable.</h2>
             <p>Estos Términos se rigen por las leyes de Colombia.</p>
           </section>
         </div>

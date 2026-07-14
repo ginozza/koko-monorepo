@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/mail"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -53,7 +54,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -70,13 +71,13 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 
 	password := strings.TrimSpace(req.Password)
 	if _, err := mail.ParseAddress(email); err != nil || password == "" {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "credenciales invalidas"})
 		return
 	}
 
 	token, user, err := h.service.Login(email, password)
 	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "credenciales invalidas"})
 		return
 	}
 
@@ -102,7 +103,7 @@ func (h *Handler) MonitorLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -110,14 +111,14 @@ func (h *Handler) MonitorLogin(w http.ResponseWriter, r *http.Request) {
 	password := strings.TrimSpace(req.Password)
 	if _, err := mail.ParseAddress(email); err != nil || password == "" {
 		h.service.RecordMonitorLoginAttempt("anonymous", "denied_credentials", "invalid_email_or_password")
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "credenciales invalidas"})
 		return
 	}
 
 	token, user, err := h.service.Login(email, password)
 	if err != nil {
 		h.service.RecordMonitorLoginAttempt("anonymous", "denied_credentials", "invalid_credentials")
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "credenciales invalidas"})
 		return
 	}
 
@@ -142,7 +143,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -170,7 +171,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := mail.ParseAddress(email); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid credentials"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "credenciales invalidas"})
 		return
 	}
 	if err := usecase.ValidateStrongPassword(password); err != nil {
@@ -205,7 +206,7 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -231,7 +232,7 @@ func (h *Handler) ForgotPassword(w http.ResponseWriter, r *http.Request) {
 
 	if appEnv != "production" && os.Getenv("DEBUG_AUTH") == "true" && resetToken != "" {
 		response["resetToken"] = resetToken
-		response["resetUrl"] = "/reset-password?token=" + resetToken
+		response["resetUrl"] = "/reset-password?token=" + resetToken + "&email=" + url.QueryEscape(req.Email)
 	}
 
 	writeJSON(w, http.StatusOK, response)
@@ -247,7 +248,7 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -287,13 +288,13 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
 	token, user, requiresBilling, err := h.service.LoginWithGoogle(strings.TrimSpace(req.IDToken))
 	if err != nil {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "credenciales invalidas"})
 		return
 	}
 
@@ -316,7 +317,7 @@ func (h *Handler) Logout(w http.ResponseWriter, _ *http.Request) {
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 	writeJSON(w, http.StatusOK, user)
@@ -325,7 +326,7 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -340,7 +341,7 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -412,7 +413,7 @@ func (h *Handler) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) GetPublicProfile(w http.ResponseWriter, r *http.Request) {
 	if _, ok := currentUser(r); !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -428,7 +429,7 @@ func (h *Handler) GetPublicProfile(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) GetPublicProfileByID(w http.ResponseWriter, r *http.Request) {
 	if _, ok := currentUser(r); !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -466,7 +467,7 @@ func (h *Handler) GetPublicProfileByIDPublic(w http.ResponseWriter, r *http.Requ
 func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -475,7 +476,7 @@ func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -552,7 +553,7 @@ func (h *Handler) GetContent(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetProgressMe(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 	writeJSONCached(w, http.StatusOK, h.service.GetProgress(user.ID), 60)
@@ -560,13 +561,13 @@ func (h *Handler) GetProgressMe(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) GetRankings(w http.ResponseWriter, r *http.Request) {
 	if _, ok := currentUser(r); !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
 	limit, err := queryIntDefault(r, "limit", 20)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid limit"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "limite invalido"})
 		return
 	}
 
@@ -575,7 +576,7 @@ func (h *Handler) GetRankings(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ListShopItems(w http.ResponseWriter, r *http.Request) {
 	if _, ok := currentUser(r); !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -585,7 +586,7 @@ func (h *Handler) ListShopItems(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetShopMe(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -601,7 +602,7 @@ func (h *Handler) GetShopMe(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) UnlockShopItem(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -610,7 +611,7 @@ func (h *Handler) UnlockShopItem(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -626,7 +627,7 @@ func (h *Handler) UnlockShopItem(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) EquipShopItem(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -635,7 +636,7 @@ func (h *Handler) EquipShopItem(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -651,7 +652,7 @@ func (h *Handler) EquipShopItem(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -661,13 +662,13 @@ func (h *Handler) ListMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListMyActivity(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
 	limit, err := queryIntDefault(r, "limit", 12)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid limit"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "limite invalido"})
 		return
 	}
 
@@ -677,13 +678,13 @@ func (h *Handler) ListMyActivity(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
 	if courseID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "curso no encontrado"})
 		return
 	}
 
@@ -693,20 +694,20 @@ func (h *Handler) GetMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) SaveMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
 	if courseID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "curso no encontrado"})
 		return
 	}
 
 	var req usecase.CourseProgressUpsertRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -722,12 +723,12 @@ func (h *Handler) SaveMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetMyCourseEnrollment(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
 	if courseID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "curso no encontrado"})
 		return
 	}
 	item, exists := h.service.GetMyCourseEnrollment(user.ID, courseID)
@@ -741,7 +742,7 @@ func (h *Handler) GetMyCourseEnrollment(w http.ResponseWriter, r *http.Request) 
 func (h *Handler) EnrollInCourse(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
@@ -762,7 +763,7 @@ func (h *Handler) EnrollInCourse(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetCourseMetadataPublic(w http.ResponseWriter, r *http.Request) {
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
 	if courseID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "curso no encontrado"})
 		return
 	}
 	writeJSONCached(w, http.StatusOK, h.service.GetCourseMetadata(courseID), 300)
@@ -771,7 +772,7 @@ func (h *Handler) GetCourseMetadataPublic(w http.ResponseWriter, r *http.Request
 func (h *Handler) ListCourseMonitorsPublic(w http.ResponseWriter, r *http.Request) {
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
 	if courseID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "curso no encontrado"})
 		return
 	}
 	writeJSON(w, http.StatusOK, h.service.ListCourseMonitors(courseID))
@@ -780,7 +781,7 @@ func (h *Handler) ListCourseMonitorsPublic(w http.ResponseWriter, r *http.Reques
 func (h *Handler) UpsertCourseMetadata(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
@@ -792,7 +793,7 @@ func (h *Handler) UpsertCourseMetadata(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	item, err := h.service.UpsertCourseMetadata(user.ID, domain.CourseMetadata{
@@ -812,7 +813,7 @@ func (h *Handler) UpsertCourseMetadata(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListCourseReviewsPublic(w http.ResponseWriter, r *http.Request) {
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
 	if courseID == "" {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid course id"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "curso no encontrado"})
 		return
 	}
 	writeJSONCached(w, http.StatusOK, h.service.ListCourseReviews(courseID, 10), 300)
@@ -821,7 +822,7 @@ func (h *Handler) ListCourseReviewsPublic(w http.ResponseWriter, r *http.Request
 func (h *Handler) UpsertCourseReview(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
@@ -831,7 +832,7 @@ func (h *Handler) UpsertCourseReview(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	item, err := h.service.UpsertCourseReview(user.ID, courseID, req.Rating, req.Comment)
@@ -845,14 +846,14 @@ func (h *Handler) UpsertCourseReview(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ReportClientError(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
 	var req usecase.ClientErrorTelemetryRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -867,14 +868,14 @@ func (h *Handler) ReportClientError(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ReportAccessAttempt(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
 	var req usecase.AccessAttemptAuditRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -889,14 +890,14 @@ func (h *Handler) ReportAccessAttempt(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) SubmitContent(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
 	var req usecase.ExecuteRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<18) // 256KB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -938,7 +939,7 @@ func (h *Handler) GetPost(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -957,7 +958,7 @@ func (h *Handler) CreatePost(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -978,7 +979,7 @@ func (h *Handler) ListPostReplies(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CreatePostReply(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -995,7 +996,7 @@ func (h *Handler) CreatePostReply(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1011,7 +1012,7 @@ func (h *Handler) CreatePostReply(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ReportPost(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -1020,7 +1021,7 @@ func (h *Handler) ReportPost(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1036,7 +1037,7 @@ func (h *Handler) ReportPost(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ReportReply(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -1045,7 +1046,7 @@ func (h *Handler) ReportReply(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1061,7 +1062,7 @@ func (h *Handler) ReportReply(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) VerifyReply(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -1087,12 +1088,12 @@ func (h *Handler) VerifyReply(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) InstructorQueue(w http.ResponseWriter, r *http.Request) {
 	page, err := queryIntDefault(r, "page", 1)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid page"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "pagina invalida"})
 		return
 	}
 	pageSize, err := queryIntDefault(r, "pageSize", 8)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid page size"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tamano de pagina invalido"})
 		return
 	}
 
@@ -1161,12 +1162,12 @@ func (h *Handler) InstructorReportHistory(w http.ResponseWriter, r *http.Request
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
 	page, err := queryIntDefault(r, "page", 1)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid page"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "pagina invalida"})
 		return
 	}
 	pageSize, err := queryIntDefault(r, "pageSize", 12)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid page size"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "tamano de pagina invalido"})
 		return
 	}
 	days, err := queryIntDefault(r, "days", 30)
@@ -1192,14 +1193,14 @@ func (h *Handler) InstructorReportHistory(w http.ResponseWriter, r *http.Request
 func (h *Handler) InstructorSubmitProposal(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
 	var req usecase.ProposalSubmissionRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1215,7 +1216,7 @@ func (h *Handler) InstructorSubmitProposal(w http.ResponseWriter, r *http.Reques
 func (h *Handler) InstructorMyProposals(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -1228,7 +1229,7 @@ func (h *Handler) AdminUpsertLearningPath(w http.ResponseWriter, r *http.Request
 	var item domain.LearningPath
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	h.service.UpsertLearningPath(user.ID, item)
@@ -1240,7 +1241,7 @@ func (h *Handler) AdminUpsertGuidedCourse(w http.ResponseWriter, r *http.Request
 	var item domain.GuidedCourse
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	h.service.UpsertGuidedCourse(user.ID, item)
@@ -1252,7 +1253,7 @@ func (h *Handler) AdminUpsertModule(w http.ResponseWriter, r *http.Request) {
 	var item domain.Module
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	h.service.UpsertModule(user.ID, item)
@@ -1264,7 +1265,7 @@ func (h *Handler) AdminUpsertLesson(w http.ResponseWriter, r *http.Request) {
 	var item domain.Lesson
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	h.service.UpsertLesson(user.ID, item)
@@ -1276,7 +1277,7 @@ func (h *Handler) AdminUpsertContent(w http.ResponseWriter, r *http.Request) {
 	var item domain.ContentItem
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<22) // 4MB limit
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	h.service.UpsertContent(user.ID, item)
@@ -1299,17 +1300,17 @@ func (h *Handler) GetContentCatalog(w http.ResponseWriter, _ *http.Request) {
 func (h *Handler) ReplaceContentCatalog(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 	body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
 	if err != nil || len(strings.TrimSpace(string(body))) == 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	var parsed []json.RawMessage
 	if err := json.Unmarshal(body, &parsed); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	if err := h.service.ReplaceContentCatalog(user.ID, body); err != nil {
@@ -1338,7 +1339,7 @@ func (h *Handler) AdminGetContentCatalogState(w http.ResponseWriter, _ *http.Req
 func (h *Handler) AdminPublishContentCatalogVersion(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -1350,7 +1351,7 @@ func (h *Handler) AdminPublishContentCatalogVersion(w http.ResponseWriter, r *ht
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	if strings.ToUpper(strings.TrimSpace(req.Confirm)) != "PUBLICAR" {
@@ -1367,7 +1368,7 @@ func (h *Handler) AdminPublishContentCatalogVersion(w http.ResponseWriter, r *ht
 func (h *Handler) AdminRollbackContentCatalogVersion(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -1379,7 +1380,7 @@ func (h *Handler) AdminRollbackContentCatalogVersion(w http.ResponseWriter, r *h
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	if strings.ToUpper(strings.TrimSpace(req.Confirm)) != "ROLLBACK" {
@@ -1419,7 +1420,7 @@ func (h *Handler) AdminUpdateXPConfig(w http.ResponseWriter, r *http.Request) {
 	var cfg domain.XPConfig
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 	h.service.UpdateXPConfig(user.ID, cfg)
@@ -1440,7 +1441,7 @@ func (h *Handler) AdminCreateMonitor(w http.ResponseWriter, r *http.Request) {
 	var req usecase.AdminCreateMonitorRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1470,7 +1471,7 @@ func (h *Handler) AdminUpdateMonitor(w http.ResponseWriter, r *http.Request) {
 	var req usecase.AdminUpdateMonitorRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1526,7 +1527,7 @@ func (h *Handler) AdminSetUserStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1593,6 +1594,36 @@ func (h *Handler) AdminAuditLogs(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.service.ListAuditLogs())
 }
 
+func (h *Handler) AdminTimeSeries(w http.ResponseWriter, r *http.Request) {
+	months, _ := queryIntDefault(r, "months", 12)
+	if months < 1 {
+		months = 1
+	}
+	if months > 36 {
+		months = 36
+	}
+	writeJSON(w, http.StatusOK, h.service.GetAdminTimeSeries(months))
+}
+
+func (h *Handler) AdminAuditLogsFiltered(w http.ResponseWriter, r *http.Request) {
+	action := strings.TrimSpace(r.URL.Query().Get("action"))
+	days, _ := queryIntDefault(r, "days", 7)
+	if days < 1 {
+		days = 1
+	}
+	if days > 365 {
+		days = 365
+	}
+	limit, _ := queryIntDefault(r, "limit", 100)
+	if limit < 1 {
+		limit = 1
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	writeJSON(w, http.StatusOK, h.service.ListAuditLogsFiltered(action, days, limit))
+}
+
 func (h *Handler) AdminListProposals(w http.ResponseWriter, r *http.Request) {
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
 	writeJSON(w, http.StatusOK, h.service.ListProposals(status))
@@ -1641,7 +1672,7 @@ func (h *Handler) AdminUpdateAuthRateLimit(w http.ResponseWriter, r *http.Reques
 	var req domain.AuthRateLimitConfig
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1659,14 +1690,14 @@ func (h *Handler) AdminUpdateAuthRateLimit(w http.ResponseWriter, r *http.Reques
 func (h *Handler) CreatePayment(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
 	var req domain.CreatePaymentRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1692,7 +1723,7 @@ func (h *Handler) PaymentWebhook(w http.ResponseWriter, r *http.Request) {
 	var req domain.PaymentWebhookRequest
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
 
@@ -1708,7 +1739,7 @@ func (h *Handler) PaymentWebhook(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetPayment(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -1720,7 +1751,7 @@ func (h *Handler) GetPayment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if payment.UserID != user.ID && user.Role != domain.RoleAdmin {
-		writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "acceso denegado"})
 		return
 	}
 
@@ -1730,7 +1761,7 @@ func (h *Handler) GetPayment(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CheckRefund(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -1747,7 +1778,7 @@ func (h *Handler) CheckRefund(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) GetPaymentActivitySummary(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
 
@@ -1810,7 +1841,7 @@ func shouldUseSecureCookies() bool {
 
 func setAuthCookie(w http.ResponseWriter, token string, secure bool) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     authCookieName,
+		Name:     sessionCookieName(),
 		Value:    token,
 		Path:     "/",
 		HttpOnly: true,
@@ -1822,7 +1853,7 @@ func setAuthCookie(w http.ResponseWriter, token string, secure bool) {
 	// CSRF token cookie (readable by JS for double-submit cookie pattern)
 	csrfToken := generateCSRFToken()
 	http.SetCookie(w, &http.Cookie{
-		Name:     "__Host-csrf_token",
+		Name:     csrfCookieName(),
 		Value:    csrfToken,
 		Path:     "/",
 		HttpOnly: false,
@@ -1834,7 +1865,7 @@ func setAuthCookie(w http.ResponseWriter, token string, secure bool) {
 
 func clearAuthCookie(w http.ResponseWriter, secure bool) {
 	http.SetCookie(w, &http.Cookie{
-		Name:     authCookieName,
+		Name:     sessionCookieName(),
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
@@ -1844,7 +1875,7 @@ func clearAuthCookie(w http.ResponseWriter, secure bool) {
 		Expires:  time.Unix(0, 0),
 	})
 	http.SetCookie(w, &http.Cookie{
-		Name:     "__Host-csrf_token",
+		Name:     csrfCookieName(),
 		Value:    "",
 		Path:     "/",
 		HttpOnly: false,
@@ -1924,4 +1955,55 @@ func (h *Handler) ListMyBookings(w http.ResponseWriter, r *http.Request) {
 	userID := user.ID
 	bookings := h.service.ListMyBookings(userID)
 	writeJSON(w, http.StatusOK, bookings)
+}
+
+func (h *Handler) AdminGetCosts(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.service.GetMonthlyCosts())
+}
+
+func (h *Handler) AdminUpdateCosts(w http.ResponseWriter, r *http.Request) {
+	var req domain.MonthlyCostsConfig
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
+		return
+	}
+	h.service.UpdateMonthlyCosts(req)
+	writeJSON(w, http.StatusOK, h.service.GetMonthlyCosts())
+}
+
+func (h *Handler) AdminAnalyticsProxy(w http.ResponseWriter, r *http.Request) {
+	plausibleURL := os.Getenv("PLAUSIBLE_URL")
+	plausibleKey := os.Getenv("PLAUSIBLE_API_KEY")
+	if plausibleURL == "" {
+		plausibleURL = "http://host.docker.internal:8000"
+	}
+
+	target := plausibleURL + "/api/v1/stats" + strings.TrimPrefix(r.URL.Path, "/api/admin/analytics")
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+
+	req, err := http.NewRequestWithContext(r.Context(), "GET", target, nil)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "analytics proxy error"})
+		return
+	}
+	if plausibleKey != "" {
+		req.Header.Set("Authorization", "Bearer "+plausibleKey)
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "analytics unreachable"})
+		return
+	}
+	defer resp.Body.Close()
+
+	for k, vs := range resp.Header {
+		for _, v := range vs {
+			w.Header().Add(k, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, resp.Body)
 }

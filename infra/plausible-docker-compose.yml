@@ -1,0 +1,73 @@
+# Plausible Analytics — self-hosted (Community Edition)
+# PostgreSQL + ClickHouse
+#
+# Uso: docker compose -f infra/plausible-docker-compose.yml --env-file .env up -d
+# Acceso: http://localhost:8000
+# Primer login: crear cuenta con cualquier email (primer usuario es admin)
+
+services:
+  plausible-db:
+    image: postgres:16-alpine
+    container_name: plausible-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=plausible
+      - POSTGRES_PASSWORD=plausible
+      - POSTGRES_DB=plausible
+    volumes:
+      - plausible-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U plausible"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  plausible-clickhouse:
+    image: clickhouse/clickhouse-server:24-alpine
+    container_name: plausible-clickhouse
+    restart: unless-stopped
+    ulimits:
+      nofile: 262144
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  plausible-migrate:
+    image: plausible/analytics:latest
+    container_name: plausible-migrate
+    depends_on:
+      plausible-db:
+        condition: service_healthy
+      plausible-clickhouse:
+        condition: service_healthy
+    environment:
+      - BASE_URL=http://localhost:8000
+      - DATABASE_URL=postgres://plausible:plausible@plausible-db:5432/plausible
+      - CLICKHOUSE_DATABASE_URL=http://plausible-clickhouse:8123/plausible
+      - SECRET_KEY_BASE=${PLAUSIBLE_SECRET_KEY:-plausible-dev-key-change-in-production-64chars}
+      - DISABLE_REGISTRATION=false
+      - ENABLE_EMAIL_VERIFICATION=false
+    command: sh -c "/entrypoint.sh db createdb && /entrypoint.sh db migrate"
+    restart: "no"
+
+  plausible:
+    image: plausible/analytics:latest
+    container_name: plausible
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - BASE_URL=http://localhost:8000
+      - DATABASE_URL=postgres://plausible:plausible@plausible-db:5432/plausible
+      - CLICKHOUSE_DATABASE_URL=http://plausible-clickhouse:8123/plausible
+      - SECRET_KEY_BASE=${PLAUSIBLE_SECRET_KEY:-plausible-dev-key-change-in-production-64chars}
+      - DISABLE_REGISTRATION=false
+      - ENABLE_EMAIL_VERIFICATION=false
+    depends_on:
+      plausible-migrate:
+        condition: service_completed_successfully
+
+volumes:
+  plausible-pgdata:

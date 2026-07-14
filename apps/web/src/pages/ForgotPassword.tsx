@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Ghost, Loader2 } from "lucide-react";
+import { SubmitButton } from "@/components/ui/SubmitButton";
+import { translateApiError } from "@/lib/utils";
 
 const API_URL = "/api";
 
@@ -28,7 +28,8 @@ const ForgotPassword = () => {
       });
 
       if (!response.ok) {
-        setError("No se pudo procesar la solicitud.");
+        const body = await response.json().catch(() => ({})) as { error?: string };
+        setError(translateApiError(body.error) || "No se pudo procesar la solicitud.");
         return;
       }
 
@@ -46,7 +47,14 @@ const ForgotPassword = () => {
       <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
         <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
            <Link to="/" className="flex items-center gap-2">
-            <Ghost className="h-6 w-6 text-terracotta" />
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="h-6 w-6 text-terracotta">
+              <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5v11.8l2.2-1.8 2.8 2.2 3-2.2 3 2.2 2.8-2.2 2.2 1.8V9.5A7.5 7.5 0 0 0 12 2z"/>
+              <circle cx="9.5" cy="10.5" r="2.5" fill="currentColor"/>
+              <circle cx="14.5" cy="10.5" r="2.5" fill="currentColor"/>
+              <path d="M12 10.5h1"/>
+              <path d="M7 10.5l-2.5-2"/>
+              <path d="M17 10.5l2.5-2"/>
+            </svg>
             <span className="text-xl font-serif font-semibold tracking-tight text-foreground">
               koko
             </span>
@@ -82,14 +90,9 @@ const ForgotPassword = () => {
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             {message ? <p className="text-sm text-emerald-500">{message}</p> : null}
 
-            <Button type="submit" className="h-11 w-full" disabled={loading}>
-              {loading ? (
-                <span className="inline-flex items-center gap-2">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Enviando...
-                </span>
-              ) : "Enviar"}
-            </Button>
+            <SubmitButton loading={loading} loadingText="Enviando..." className="w-full">
+              Enviar
+            </SubmitButton>
           </form>
 
           <div className="mt-6 text-center text-sm text-muted-foreground">

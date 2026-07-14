@@ -7,7 +7,8 @@ import { Progress } from "@/components/ui/progress";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Binary, BookOpen, BrainCircuit, MonitorCog, TreePine, Network, Database, Search, Shield } from "lucide-react";
+import { Binary, BookOpen, BrainCircuit, MonitorCog, TreePine, Network, Database, Search, Shield, Atom } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import LandingFooter from "@/components/landing/LandingFooter";
@@ -37,67 +38,59 @@ type CourseProgressMeta = {
   updatedAt: string;
 };
 
-type BranchID = "compilers" | "operating-systems" | "ai" | "data-structures" | "networks" | "databases" | "cybersecurity";
-
-const branchMeta: Record<BranchID, { title: string; subtitle: string; shieldClassName: string; icon: typeof Binary }> = {
-  compilers: {
-    title: "Rama de Compiladores",
-    subtitle: "IR, parsing, optimización y ejecución",
-    shieldClassName: "border-cyan-400/40 bg-cyan-400/15 text-cyan-200",
-    icon: Binary,
-  },
-  "operating-systems": {
-    title: "Rama de Sistemas Operativos",
-    subtitle: "Procesos, memoria, scheduler y concurrencia",
-    shieldClassName: "border-emerald-400/40 bg-emerald-400/15 text-emerald-200",
-    icon: MonitorCog,
-  },
-  ai: {
-    title: "Rama de IA",
-    subtitle: "ML, redes neuronales y deep learning",
-    shieldClassName: "border-amber-400/40 bg-amber-400/15 text-amber-200",
-    icon: BrainCircuit,
-  },
-  "data-structures": {
-    title: "Estructuras de Datos",
-    subtitle: "Arboles, grafos, hash tables y complejidad algoritmica",
-    shieldClassName: "border-violet-400/40 bg-violet-400/15 text-violet-200",
-    icon: TreePine,
-  },
-  networks: {
-    title: "Redes",
-    subtitle: "Modelos OSI/TCP-IP, protocolos, enrutamiento y seguridad",
-    shieldClassName: "border-sky-400/40 bg-sky-400/15 text-sky-200",
-    icon: Network,
-  },
-  databases: {
-    title: "Bases de Datos",
-    subtitle: "SQL, NoSQL, modelado relacional y optimizacion de consultas",
-    shieldClassName: "border-rose-400/40 bg-rose-400/15 text-rose-200",
-    icon: Database,
-  },
-  cybersecurity: {
-    title: "Ciberseguridad",
-    subtitle: "Criptografia, hardening, analisis forense y ethical hacking",
-    shieldClassName: "border-red-400/40 bg-red-400/15 text-red-200",
-    icon: Shield,
-  },
+type LearningPath = {
+  id: string;
+  slug: string;
+  domain: string;
+  title: string;
+  description: string;
+  level: string;
+  moduleIds: string[];
 };
 
-const domainToBranch: Record<string, BranchID> = {
-  compilers: "compilers",
-  "operating-systems": "operating-systems",
-  ai: "ai",
-  "data-structures": "data-structures",
-  networks: "networks",
-  databases: "databases",
-  cybersecurity: "cybersecurity",
+type BranchMeta = {
+  title: string;
+  subtitle: string;
+  shieldClassName: string;
+  icon: LucideIcon;
 };
+
+const PALETTE_ICONS: LucideIcon[] = [Binary, BrainCircuit, MonitorCog, TreePine, Network, Database, Shield, Atom, BookOpen];
+const PALETTE_COLORS: string[] = [
+  "border-cyan-400/40 bg-cyan-400/15 text-cyan-200",
+  "border-emerald-400/40 bg-emerald-400/15 text-emerald-200",
+  "border-amber-400/40 bg-amber-400/15 text-amber-200",
+  "border-violet-400/40 bg-violet-400/15 text-violet-200",
+  "border-sky-400/40 bg-sky-400/15 text-sky-200",
+  "border-rose-400/40 bg-rose-400/15 text-rose-200",
+  "border-red-400/40 bg-red-400/15 text-red-200",
+  "border-orange-400/40 bg-orange-400/15 text-orange-200",
+  "border-indigo-400/40 bg-indigo-400/15 text-indigo-200",
+];
+
+function hashDomain(domain: string): number {
+  let h = 0;
+  for (let i = 0; i < domain.length; i++) {
+    h = (Math.imul(31, h) + domain.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+function resolveBranchMeta(lp: LearningPath): BranchMeta {
+  const idx = hashDomain(lp.domain) % PALETTE_ICONS.length;
+  return {
+    title: lp.title,
+    subtitle: lp.description || lp.domain,
+    shieldClassName: PALETTE_COLORS[idx % PALETTE_COLORS.length],
+    icon: PALETTE_ICONS[idx],
+  };
+}
 
 const Courses = () => {
   const { user, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(true);
   const [courses, setCourses] = useState<GuidedCourse[]>([]);
+  const [learningPaths, setLearningPaths] = useState<LearningPath[]>([]);
   const [progressByCourse, setProgressByCourse] = useState<Record<string, CourseProgressMeta>>({});
   const [openBranches, setOpenBranches] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
@@ -106,8 +99,12 @@ const Courses = () => {
     if (authLoading) return;
     const loadData = async () => {
       try {
-        const coursesRes = await fetch("/api/guided-courses", { credentials: "include" });
-        if (coursesRes.ok) setCourses(await coursesRes.json());
+        const [coursesRes, pathsRes] = await Promise.all([
+          fetch("/api/guided-courses", { credentials: "include" }),
+          fetch("/api/learning-paths", { credentials: "include" }),
+        ]);
+        if (coursesRes.ok) setCourses((await coursesRes.json()) ?? []);
+        if (pathsRes.ok) setLearningPaths((await pathsRes.json()) ?? []);
 
         if (user) {
           const progressRes = await fetch("/api/progress/courses", { credentials: "include" });
@@ -116,7 +113,7 @@ const Courses = () => {
             const mapped = (payload || []).reduce<Record<string, CourseProgressMeta>>(
               (acc, item: { courseId: string; completed?: boolean; classIndex?: number; updatedAt: string }) => {
                 acc[item.courseId] = {
-                  percent: Math.round(((item.completed ? 1 : (item.classIndex || 0) / 1) * 100)),
+                  percent: item.completed ? 100 : Math.min(99, Math.round(((item.classIndex || 0) / 5) * 100)),
                   completed: item.completed || false,
                   updatedAt: item.updatedAt,
                 };
@@ -139,39 +136,34 @@ const Courses = () => {
     loadData();
   }, [authLoading, user]);
 
+  const branchMetaByDomain = useMemo(() => {
+    const map: Record<string, BranchMeta> = {};
+    for (const lp of learningPaths) {
+      map[lp.domain] = resolveBranchMeta(lp);
+    }
+    return map;
+  }, [learningPaths]);
+
   const coursesByBranch = useMemo(() => {
-    const branches: Record<BranchID, GuidedCourse[]> = {
-      compilers: [],
-      "operating-systems": [],
-      ai: [],
-      "data-structures": [],
-      networks: [],
-      databases: [],
-      cybersecurity: [],
-    };
-    courses.forEach((course) => {
-      const branch = domainToBranch[course.domain] || ("operating-systems" as BranchID);
-      if (branches[branch]) {
-        branches[branch].push(course);
-      }
-    });
+    const branches: Record<string, GuidedCourse[]> = {};
+    for (const lp of learningPaths) {
+      branches[lp.domain] = [];
+    }
+    for (const course of courses) {
+      const domain = course.domain || "general";
+      if (!branches[domain]) branches[domain] = [];
+      branches[domain].push(course);
+    }
+    // ensure a branch exists for courses whose learning path wasn't fetched
     return branches;
-  }, [courses]);
+  }, [courses, learningPaths]);
 
   const filteredCoursesByBranch = useMemo(() => {
     if (!searchQuery.trim()) return coursesByBranch;
     const q = searchQuery.toLowerCase().trim();
-    const result: Record<BranchID, GuidedCourse[]> = {
-      compilers: [],
-      "operating-systems": [],
-      ai: [],
-      "data-structures": [],
-      networks: [],
-      databases: [],
-      cybersecurity: [],
-    };
-    for (const branchID of Object.keys(result) as BranchID[]) {
-      result[branchID] = (coursesByBranch[branchID] || []).filter(
+    const result: Record<string, GuidedCourse[]> = {};
+    for (const [domain, branchCourses] of Object.entries(coursesByBranch)) {
+      result[domain] = branchCourses.filter(
         (course) =>
           course.title.toLowerCase().includes(q) ||
           course.description.toLowerCase().includes(q),
@@ -185,12 +177,19 @@ const Courses = () => {
       setOpenBranches([]);
       return;
     }
-    const q = searchQuery.toLowerCase().trim();
-    const matchingBranches = (Object.keys(branchMeta) as BranchID[]).filter((branchID) =>
-      filteredCoursesByBranch[branchID].length > 0,
+    const matchingBranches = Object.keys(filteredCoursesByBranch).filter(
+      (domain) => filteredCoursesByBranch[domain].length > 0,
     );
     setOpenBranches(matchingBranches);
   }, [searchQuery, filteredCoursesByBranch]);
+
+  const visibleDomains = useMemo(() => {
+    return Object.keys(coursesByBranch).sort((a, b) => {
+      const aMeta = branchMetaByDomain[a];
+      const bMeta = branchMetaByDomain[b];
+      return (aMeta?.title || a).localeCompare(bMeta?.title || b);
+    });
+  }, [coursesByBranch, branchMetaByDomain]);
 
   const renderCompactCourses = (courseList: GuidedCourse[]) => {
     if (courseList.length === 0) {
@@ -278,15 +277,16 @@ const Courses = () => {
             onValueChange={setOpenBranches}
             className="rounded-2xl border border-border/30 bg-background/30 px-5"
           >
-            {(Object.keys(branchMeta) as BranchID[]).map((branchID) => {
-              const meta = branchMeta[branchID];
+            {visibleDomains.map((domain) => {
+              const meta = branchMetaByDomain[domain];
+              if (!meta) return null;
               const BranchIcon = meta.icon;
-              const branchCourses = filteredCoursesByBranch[branchID];
+              const branchCourses = filteredCoursesByBranch[domain] || [];
               const baseCount = branchCourses.filter((item) => item.requiresPlan === "base").length;
               const premiumCount = branchCourses.filter((item) => item.requiresPlan === "guiado").length;
 
               return (
-                <AccordionItem key={branchID} value={branchID} className="border-border/25">
+                <AccordionItem key={domain} value={domain} className="border-border/25">
                   <AccordionTrigger className="hover:no-underline">
                     <div className="flex w-full items-center justify-between gap-3 pr-4 text-left">
                       <div className="flex items-center gap-3">

@@ -4,9 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Eye, EyeOff, Ghost, Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { clearBillingState, setBillingRequired } from "@/lib/billing";
 import { STRONG_PASSWORD_HINT, validateStrongPassword } from "@/lib/password";
+import { translateApiError } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 
 declare global {
@@ -75,7 +76,7 @@ const Register = () => {
 
         if (!response.ok) {
           const errorData = await response.json().catch(() => ({}));
-          setError(errorData.error || "No se pudo completar el registro con Google.");
+          setError(translateApiError(errorData.error) || "No se pudo completar el registro con Google.");
           return;
         }
 
@@ -215,7 +216,14 @@ const Register = () => {
       <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
         <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
           <Link to="/" className="flex items-center gap-2">
-            <Ghost className="h-6 w-6 text-terracotta" />
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" className="h-6 w-6 text-terracotta">
+              <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5v11.8l2.2-1.8 2.8 2.2 3-2.2 3 2.2 2.8-2.2 2.2 1.8V9.5A7.5 7.5 0 0 0 12 2z"/>
+              <circle cx="9.5" cy="10.5" r="2.5" fill="currentColor"/>
+              <circle cx="14.5" cy="10.5" r="2.5" fill="currentColor"/>
+              <path d="M12 10.5h1"/>
+              <path d="M7 10.5l-2.5-2"/>
+              <path d="M17 10.5l2.5-2"/>
+            </svg>
             <span className="text-xl font-serif font-semibold tracking-tight text-foreground">
               koko
             </span>

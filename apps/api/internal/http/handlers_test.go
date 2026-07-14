@@ -52,12 +52,18 @@ func newTestFixture() *testFixture {
 	hashedJuan, _ := usecase.HashPassword("juan123")
 	store.SaveUser(domain.User{ID: "u-juan", Email: "juansimancas007@koko.dev", Password: hashedJuan, Username: "juan", Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 500, IsActive: true})
 
+	hashedPlus, _ := usecase.HashPassword("plus123")
+	store.SaveUser(domain.User{ID: "u-plus", Email: "plus@koko.dev", Password: hashedPlus, Username: "plususer", Role: domain.RoleUser, Plan: domain.PlanPlus, GlobalXP: 200, IsActive: true})
+
+	hashedInstructor, _ := usecase.HashPassword("instructor123")
+	store.SaveUser(domain.User{ID: "u-instructor", Email: "instructor@koko.dev", Password: hashedInstructor, Username: "instructor", Role: domain.RoleInstructor, Plan: domain.PlanBase, IsActive: true})
+
 	// Seed some content
 	store.UpsertSession(domain.MentoringSession{ID: "session-1", Title: "Sesión Test", Status: domain.SessionStatusUpcoming, ScheduledAt: time.Now().Add(24 * time.Hour)})
 	store.AddPost(domain.CommunityPost{ID: "post-1", Title: "Post 1", Body: "Cuerpo 1"})
 	store.AddPostReply(domain.CommunityReply{ID: "reply-1", PostID: "post-1", Body: "Respuesta de prueba", AuthorID: "u-juan"})
 
-	service := usecase.NewPlatformService(store, "test-secret", "http://executor.invalid", "", "", mail.NewMailer("", "", "", "", ""), usecase.PaymentConfig{})
+	service := usecase.NewPlatformService(store, "test-secret", "http://executor.invalid", "", "", "", mail.NewMailer("", "", "", "", ""), usecase.PaymentConfig{})
 	handler := NewHandler(service, "http://localhost:3000")
 
 	return &testFixture{
