@@ -19,7 +19,7 @@ const activityIcon: Record<string, typeof FileText> = {
 };
 
 const activityLabel: Record<string, string> = {
-  reading: "Lectura", mcq: "Multiple", true_false: "V/F",
+  reading: "Lectura", mcq: "Pregunta", true_false: "V/F",
   fill_blank: "Fill in", short_answer: "Respuesta corta", output_prediction: "Prediccion",
   matching: "Emparejar", code: "Codigo", lab: "Laboratorio", video: "Video",
 };

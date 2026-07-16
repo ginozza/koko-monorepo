@@ -22,6 +22,7 @@ import { TagInput } from "@/components/forms/TagInput";
 import { MonitorMultiSelect } from "@/components/forms/MonitorMultiSelect";
 import { ClassEditor } from "@/components/forms/ClassEditor";
 import { StyledSelect } from "@/components/ui/StyledSelect";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 const API_URL = "/api";
 
@@ -35,7 +36,6 @@ type SessionUser = {
 };
 
 type CourseStatus = "draft" | "pending" | "published";
-type DomainType = "compilers" | "operating-systems" | "ai" | "data-structures" | "networks" | "databases" | "cybersecurity";
 type TierType = "base" | "pro";
 type CodeLanguage = "python" | "c";
 type RuntimeProfile = "minimal" | "posix" | "libs" | "posix-libs";
@@ -104,7 +104,7 @@ type CourseDraft = {
   title: string;
   subtitle: string;
   videoUrl: string;
-  domain: DomainType;
+  domain: string;
   tier: TierType;
   estimatedHours: number;
   completionXP: number;
@@ -122,7 +122,7 @@ type NewCourseDraft = {
   title: string;
   subtitle: string;
   videoUrl: string;
-  domain: DomainType;
+  domain: string;
   tier: TierType;
 };
 
@@ -137,7 +137,7 @@ const slugify = (value: string) => value
   .replace(/[^a-z0-9]+/g, "-")
   .replace(/^-+|-+$/g, "")
   .slice(0, 32);
-const buildCourseID = (title: string, domain: DomainType) => `${domain}-${slugify(title) || "curso"}-${randomSuffix()}`;
+const buildCourseID = (title: string, domain: string) => `${domain}-${slugify(title) || "curso"}-${randomSuffix()}`;
 
 const monacoLangFromCodeLanguage = (language: CodeLanguage): "python" | "c" => (
   language === "c" ? "c" : "python"
@@ -282,8 +282,8 @@ const emptyClass = (): ClassDraft => ({
 });
 
 const activityTypeLabel: Record<ActivityType, string> = {
-  reading: "Solo lectura",
-  mcq: "Respuesta multiple",
+  reading: "Lectura",
+  mcq: "Pregunta",
   true_false: "Verdadero/Falso",
   fill_blank: "Fill in",
   short_answer: "Respuesta corta",
@@ -398,6 +398,10 @@ const ContentManagement = () => {
   const [classEditOpen, setClassEditOpen] = useState(false);
   const [courseError, setCourseError] = useState("");
   const [courseSuccess, setCourseSuccess] = useState("");
+  const [learningPaths, setLearningPaths] = useState<{ id: string; domain: string; title: string }[]>([]);
+  const uniqueLearningPaths = learningPaths.filter(
+    (lp, i, arr) => arr.findIndex((p) => p.domain === lp.domain) === i
+  );
 
   // Bunny CDN connectivity is checked server-side. API keys are never exposed to the frontend.
   // Video uploads flow through POST /api/instructor/upload to keep credentials secure.
@@ -426,6 +430,12 @@ const ContentManagement = () => {
         }
 
         setAuthorized(true);
+        fetch(`${API_URL}/learning-paths?limit=100`)
+          .then((r) => r.ok ? r.json() : null)
+          .then((data) => {
+            if (data?.items) setLearningPaths(data.items);
+          })
+          .catch(() => {});
         setCoursesLoading(true);
         const loaded = await readRemoteCourses();
         if (loaded && loaded.length > 0) {
@@ -931,20 +941,25 @@ const ContentManagement = () => {
               </div>
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
-                  <label className="block text-sm font-semibold text-foreground">Dominio</label>
-                  <StyledSelect
-                    className="mt-2"
-                    value={newCourse.domain}
-                    onChange={(event) => setNewCourse({ ...newCourse, domain: event.target.value as DomainType })}
-                  >
-                    <option value="compilers">Compiladores</option>
-                    <option value="operating-systems">Sistemas Operativos</option>
-                    <option value="ai">IA</option>
-                    <option value="data-structures">Estructuras de Datos</option>
-                    <option value="networks">Redes</option>
-                    <option value="databases">Bases de Datos</option>
-                    <option value="cybersecurity">Ciberseguridad</option>
-                  </StyledSelect>
+                  <label className="block text-sm font-semibold text-foreground">Rama (Learning Path)</label>
+                  {learningPaths.length > 0 ? (
+                    <SearchableSelect
+                      options={uniqueLearningPaths}
+                      value={newCourse.domain}
+                      onChange={(v) => setNewCourse({ ...newCourse, domain: v })}
+                      placeholder="Selecciona una rama..."
+                      searchPlaceholder="Buscar rama..."
+                      emptyMessage="Sin ramas disponibles"
+                      getOptionValue={(lp) => lp.domain}
+                      getOptionLabel={(lp) => `${lp.title} (${lp.domain})`}
+                    />
+                  ) : (
+                    <Input
+                      value={newCourse.domain}
+                      onChange={(event) => setNewCourse({ ...newCourse, domain: event.target.value })}
+                      placeholder="ej: compilers"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Tipo</label>
@@ -1052,6 +1067,27 @@ const ContentManagement = () => {
                     value={editingCourse.videoUrl || ""}
                     onChange={(event) => setEditingCourse({ ...editingCourse, videoUrl: event.target.value })}
                   />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-foreground">Rama (Learning Path)</label>
+                  {learningPaths.length > 0 ? (
+                    <SearchableSelect
+                      options={uniqueLearningPaths}
+                      value={editingCourse.domain}
+                      onChange={(v) => setEditingCourse({ ...editingCourse, domain: v })}
+                      placeholder="Selecciona una rama..."
+                      searchPlaceholder="Buscar rama..."
+                      emptyMessage="Sin ramas disponibles"
+                      getOptionValue={(lp) => lp.domain}
+                      getOptionLabel={(lp) => `${lp.title} (${lp.domain})`}
+                    />
+                  ) : (
+                    <Input
+                      value={editingCourse.domain}
+                      onChange={(event) => setEditingCourse({ ...editingCourse, domain: event.target.value })}
+                      placeholder={editingCourse.domain}
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-semibold text-foreground">Tipo de curso</label>

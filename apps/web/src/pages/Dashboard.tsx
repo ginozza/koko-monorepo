@@ -296,17 +296,24 @@ const Dashboard = () => {
   useEffect(() => {
     const loadCatalogTitles = async () => {
       try {
-        const response = await fetch(`${API_URL}/guided-courses`, {
-          method: "GET",
-          credentials: "include",
-        });
+        const [gcRes, lpRes] = await Promise.all([
+          fetch(`${API_URL}/guided-courses`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/learning-paths`, { method: "GET", credentials: "include" })
+        ]);
 
-        if (!response.ok) {
-          return;
+        const newMap = new Map<string, string>();
+
+        if (gcRes.ok) {
+          const gcData = (await gcRes.json()) as { items: Array<{ id: string; title: string }> };
+          (gcData.items || []).forEach((item) => newMap.set(item.id, item.title));
         }
 
-        const guidedCourses = (await response.json()) as Array<{ id: string; title: string }>;
-        setCourseTitleByID(new Map(guidedCourses.map((item) => [item.id, item.title])));
+        if (lpRes.ok) {
+          const lpData = (await lpRes.json()) as { items: Array<{ id: string; title: string }> };
+          (lpData.items || []).forEach((item) => newMap.set(item.id, item.title));
+        }
+
+        setCourseTitleByID(newMap);
       } catch {
         // Leave the map empty if the catalog endpoint is unavailable.
       }

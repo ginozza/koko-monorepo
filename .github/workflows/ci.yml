@@ -60,3 +60,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify Docker Compose Config
         run: docker compose -f infra/docker-compose.yml config
+        env:
+          JWT_SECRET: ci-dummy-secret-for-config-validation

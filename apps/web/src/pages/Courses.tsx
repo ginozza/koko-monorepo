@@ -94,17 +94,30 @@ const Courses = () => {
   const [progressByCourse, setProgressByCourse] = useState<Record<string, CourseProgressMeta>>({});
   const [openBranches, setOpenBranches] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCourses, setTotalCourses] = useState(0);
+  const PAGE_SIZE = 50;
 
   useEffect(() => {
     if (authLoading) return;
     const loadData = async () => {
       try {
+        setLoading(true);
         const [coursesRes, pathsRes] = await Promise.all([
-          fetch("/api/guided-courses", { credentials: "include" }),
+          fetch(`/api/guided-courses?page=${page}&limit=${PAGE_SIZE}`, { credentials: "include" }),
           fetch("/api/learning-paths", { credentials: "include" }),
         ]);
-        if (coursesRes.ok) setCourses((await coursesRes.json()) ?? []);
-        if (pathsRes.ok) setLearningPaths((await pathsRes.json()) ?? []);
+        if (coursesRes.ok) {
+          const coursesData = await coursesRes.json();
+          setCourses(coursesData.items ?? coursesData ?? []);
+          setTotalPages(coursesData.pages ?? 1);
+          setTotalCourses(coursesData.total ?? 0);
+        }
+        if (pathsRes.ok) {
+          const pathsData = await pathsRes.json();
+          setLearningPaths(pathsData.items ?? pathsData ?? []);
+        }
 
         if (user) {
           const progressRes = await fetch("/api/progress/courses", { credentials: "include" });
@@ -134,7 +147,7 @@ const Courses = () => {
     };
 
     loadData();
-  }, [authLoading, user]);
+  }, [authLoading, user, page]);
 
   const branchMetaByDomain = useMemo(() => {
     const map: Record<string, BranchMeta> = {};
@@ -329,6 +342,30 @@ const Courses = () => {
               );
             })}
           </Accordion>
+
+          {totalPages > 1 ? (
+            <div className="mt-6 flex items-center justify-center gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1 || loading}
+              >
+                Anterior
+              </Button>
+              <span className="text-sm text-muted-foreground">
+                Página {page} de {totalPages} ({totalCourses} cursos)
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages || loading}
+              >
+                Siguiente
+              </Button>
+            </div>
+          ) : null}
         </section>
       </main>
       {!user && <LandingFooter />}

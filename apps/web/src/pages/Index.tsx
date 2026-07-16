@@ -1,3 +1,4 @@
+import { Helmet } from "react-helmet-async";
 import LandingHeader from "@/components/landing/LandingHeader";
 import HeroSection from "@/components/landing/HeroSection";
 import PathsSection from "@/components/landing/PathsSection";
@@ -5,24 +6,33 @@ import HowItWorksSection from "@/components/landing/HowItWorksSection";
 import PlatformPreviewSection from "@/components/landing/PlatformPreviewSection";
 import CommunitySection from "@/components/landing/CommunitySection";
 import WhyDifferentSection from "@/components/landing/WhyDifferentSection";
+import FAQSection from "@/components/landing/FAQSection";
 import PricingSection from "@/components/landing/PricingSection";
 import LandingFooter from "@/components/landing/LandingFooter";
 
 const Index = () => {
   return (
-    <div className="min-h-screen bg-background text-foreground force-light">
-      <LandingHeader />
-      <main>
-        <HeroSection />
-        <PathsSection />
-        <HowItWorksSection />
-        <PlatformPreviewSection />
-        <CommunitySection />
-        <WhyDifferentSection />
-        <PricingSection />
-      </main>
-      <LandingFooter />
-    </div>
+    <>
+      <Helmet>
+        <title>koko — Aprende compiladores, IA y sistemas operativos</title>
+        <meta name="description" content="Plataforma académica universitaria. Teoría, práctica y ejecución real de código en compiladores, inteligencia artificial y sistemas operativos." />
+        <link rel="canonical" href="https://koko.dev" />
+      </Helmet>
+      <div className="min-h-screen bg-background text-foreground force-light">
+        <LandingHeader />
+        <main>
+          <HeroSection />
+          <PathsSection />
+          <PlatformPreviewSection />
+          <HowItWorksSection />
+          <WhyDifferentSection />
+          <CommunitySection />
+          <PricingSection />
+          <FAQSection />
+        </main>
+        <LandingFooter />
+      </div>
+    </>
   );
 };
 

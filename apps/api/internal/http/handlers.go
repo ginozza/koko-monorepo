@@ -489,8 +489,22 @@ func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, updated)
 }
 
-func (h *Handler) ListLearningPaths(w http.ResponseWriter, _ *http.Request) {
-	writeJSONCached(w, http.StatusOK, h.service.ListLearningPaths(), 300)
+func (h *Handler) ListLearningPaths(w http.ResponseWriter, r *http.Request) {
+	page, _ := queryIntDefault(r, "page", 1)
+	pageSize, _ := queryIntDefault(r, "limit", 50)
+	if page < 1 { page = 1 }
+	if pageSize < 1 { pageSize = 1 }
+	if pageSize > 500 { pageSize = 500 }
+	offset := (page - 1) * pageSize
+
+	items, total := h.service.ListLearningPaths(offset, pageSize)
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
+	writeJSONCached(w, http.StatusOK, map[string]interface{}{
+		"items": items,
+		"total": total,
+		"page":  page,
+		"pages": (total + pageSize - 1) / max(pageSize, 1),
+	}, 60)
 }
 
 func (h *Handler) GetLearningPath(w http.ResponseWriter, r *http.Request) {
@@ -507,7 +521,21 @@ func (h *Handler) ListGuidedCourses(w http.ResponseWriter, r *http.Request) {
 	if user, ok := h.OptionalAuth(r); ok {
 		plan = user.Plan
 	}
-	writeJSONCached(w, http.StatusOK, h.service.ListGuidedCourses(plan), 300)
+	page, _ := queryIntDefault(r, "page", 1)
+	pageSize, _ := queryIntDefault(r, "limit", 50)
+	if page < 1 { page = 1 }
+	if pageSize < 1 { pageSize = 1 }
+	if pageSize > 500 { pageSize = 500 }
+	offset := (page - 1) * pageSize
+
+	items, total := h.service.ListGuidedCourses(plan, offset, pageSize)
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
+	writeJSONCached(w, http.StatusOK, map[string]interface{}{
+		"items": items,
+		"total": total,
+		"page":  page,
+		"pages": (total + pageSize - 1) / max(pageSize, 1),
+	}, 60)
 }
 
 func (h *Handler) GetGuidedCourse(w http.ResponseWriter, r *http.Request) {
@@ -1234,6 +1262,14 @@ func (h *Handler) AdminUpsertLearningPath(w http.ResponseWriter, r *http.Request
 	}
 	h.service.UpsertLearningPath(user.ID, item)
 	writeJSON(w, http.StatusCreated, map[string]string{"status": "ok"})
+}
+
+func (h *Handler) AdminDeleteLearningPath(w http.ResponseWriter, r *http.Request) {
+	if err := h.service.DeleteLearningPath(chi.URLParam(r, "id")); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
 func (h *Handler) AdminUpsertGuidedCourse(w http.ResponseWriter, r *http.Request) {

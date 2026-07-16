@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth, User } from "@/contexts/AuthContext";
+import { csrfHeaders } from "@/lib/csrf";
 import { useSessionPoll } from "@/hooks/use-session-poll";
 
 const API_URL = "/api";
@@ -36,6 +37,7 @@ type MentoringSession = {
   scheduledAt: string;
   durationMinutes: number;
   status: SessionStatus;
+  pricePerSeat?: number;
 };
 
 const PLATFORM_OPTIONS: { value: SessionPlatform; label: string }[] = [
@@ -298,6 +300,25 @@ const LiveMentoring = () => {
   const [sessions, setSessions] = useState<MentoringSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalSession, setModalSession] = useState<MentoringSession | "new" | null>(null);
+  const [bookingState, setBookingState] = useState<Record<string, "idle" | "booking" | "booked" | "error">>({});
+
+  const handleBook = async (sessionID: string) => {
+    setBookingState((s) => ({ ...s, [sessionID]: "booking" }));
+    try {
+      const res = await fetch(`${API_URL}/sessions/${sessionID}/book`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+      });
+      if (res.ok) {
+        setBookingState((s) => ({ ...s, [sessionID]: "booked" }));
+      } else {
+        setBookingState((s) => ({ ...s, [sessionID]: "error" }));
+      }
+    } catch {
+      setBookingState((s) => ({ ...s, [sessionID]: "error" }));
+    }
+  };
 
   useEffect(() => {
     const loadSessions = async () => {
@@ -331,6 +352,8 @@ const LiveMentoring = () => {
 
   const isMonitor = user?.role === "admin" || user?.role === "instructor";
   const isProOrHigher = user?.plan === "pro" || user?.plan === "plus" || isMonitor;
+  const isBase = user?.plan === "base";
+  const isFreeTrial = user?.plan === "free_trial";
   const upcoming = sessions.filter(s => s.status === "upcoming" || s.status === "live");
   const past = sessions.filter(s => s.status === "ended");
 
@@ -344,11 +367,23 @@ const LiveMentoring = () => {
         />
       )}
 
-      {!isProOrHigher && (
+      {isFreeTrial && (
         <div className="border-b border-primary/20 bg-primary/5 px-4 py-2.5">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
             <p className="text-sm text-foreground/80">
-              <span className="font-semibold text-primary">Plan Base</span> — Puedes ver las sesiones programadas, pero unirte requiere el Plan Guiado.
+              <span className="font-semibold text-primary">Periodo de prueba</span> — Mejora a un plan Base, Pro o Plus para agendar sesiones de monitoría.
+            </p>
+            <Button asChild size="sm" className="shrink-0">
+              <a href="/billing">Ver planes</a>
+            </Button>
+          </div>
+        </div>
+      )}
+      {isBase && (
+        <div className="border-b border-amber-500/20 bg-amber-500/5 px-4 py-2.5">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
+            <p className="text-sm text-foreground/80">
+              <span className="font-semibold text-amber-600">Plan Base</span> — Puedes agendar sesiones. El precio por sesión lo define cada monitor. Mejora a Pro o Plus para acceso gratuito ilimitado.
             </p>
             <Button asChild size="sm" className="shrink-0">
               <a href="/billing">Mejorar plan</a>
@@ -387,7 +422,7 @@ const LiveMentoring = () => {
           ) : (
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {upcoming.map(s => (
-                <SessionCard key={s.id} session={s} user={user} isProOrHigher={isProOrHigher}
+                <SessionCard key={s.id} session={s} user={user} isProOrHigher={isProOrHigher} isBase={isBase} isFreeTrial={isFreeTrial} bookingState={bookingState} onBook={handleBook}
                   onEdit={() => setModalSession(s)} onDelete={() => handleDelete(s.id)} />
               ))}
             </div>
@@ -448,12 +483,17 @@ const getPlatformLabel = (p: SessionPlatform) => {
 };
 
 const SessionCard = ({
-  session, user, isPast = false, isProOrHigher = false, onEdit, onDelete,
+  session, user, isPast = false, isProOrHigher = false, isBase = false, isFreeTrial = false,
+  bookingState = {}, onBook, onEdit, onDelete,
 }: {
   session: MentoringSession;
   user: User | null;
   isPast?: boolean;
   isProOrHigher?: boolean;
+  isBase?: boolean;
+  isFreeTrial?: boolean;
+  bookingState?: Record<string, "idle" | "booking" | "booked" | "error">;
+  onBook?: (id: string) => void;
   onEdit: () => void;
   onDelete: () => void;
 }) => {
@@ -512,10 +552,29 @@ const SessionCard = ({
               Unirse a sesión <ExternalLink className="ml-2 h-4 w-4" />
             </a>
           </Button>
+        ) : isBase ? (
+          (() => {
+            const state = bookingState?.[session.id];
+            const price = session.pricePerSeat && session.pricePerSeat > 0
+              ? `$${session.pricePerSeat.toLocaleString("es-CO")} COP`
+              : "Gratis";
+            if (state === "booked") {
+              return <Button disabled className="w-full bg-emerald-600 hover:bg-emerald-600 text-white">Agendado</Button>;
+            }
+            return (
+              <Button
+                onClick={() => onBook?.(session.id)}
+                disabled={state === "booking"}
+                className="w-full"
+              >
+                {state === "booking" ? "Agendando..." : `Agendar — ${price}`}
+              </Button>
+            );
+          })()
         ) : (
           <Button asChild variant="outline" className="w-full border-primary/40 text-primary hover:bg-primary/10">
             <a href="/billing">
-              Requiere Plan Guiado — Mejorar
+              Requiere un plan — Mejorar
             </a>
           </Button>
         )}

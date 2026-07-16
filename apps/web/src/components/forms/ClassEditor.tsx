@@ -70,7 +70,7 @@ const deriveRuntimeProfile = (posix: boolean, libs: boolean): RuntimeProfile => 
 };
 
 const activityTypeLabel: Record<string, string> = {
-  reading: "Solo lectura", mcq: "Respuesta multiple", true_false: "Verdadero/Falso",
+  reading: "Lectura", mcq: "Pregunta", true_false: "Verdadero/Falso",
   fill_blank: "Fill in", short_answer: "Respuesta corta", output_prediction: "Prediccion de salida",
   matching: "Emparejar", code: "Codigo", lab: "Laboratorio", video: "Video",
 };

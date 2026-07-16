@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import Editor from "@monaco-editor/react";
-import { Badge } from "@/components/ui/badge";
+
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { playSound } from "@/lib/sound";
 
 type ActivityType = "exercise" | "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code";
@@ -42,12 +42,6 @@ type ActivityRendererProps = {
 
 const codeTypes = new Set(["exercise", "exam", "project", "lab", "code"]);
 
-const typeLabel: Record<string, string> = {
-  lab: "Laboratorio", project: "Proyecto", exam: "Examen", exercise: "Ejercicio",
-  reading: "Lectura", mcq: "Quiz", video: "Video", true_false: "V/F",
-  fill_blank: "Completar", short_answer: "Resp. corta", output_prediction: "Predicción",
-  matching: "Emparejar", code: "Código",
-};
 
 const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: ActivityRendererProps) => {
   const [codeDraft, setCodeDraft] = useState("// escribe tu solucion aqui\n");
@@ -59,7 +53,6 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
   const [shortAnswer, setShortAnswer] = useState("");
 
   const isCode = codeTypes.has(activity.type);
-  const label = typeLabel[activity.type] || activity.type;
 
   const editorLanguage = useMemo(() => {
     const normalized = (activity.language || "text").toLowerCase();
@@ -190,7 +183,6 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
   if (activity.type === "reading" || activity.type === "true_false" || activity.type === "output_prediction" || activity.type === "matching" || activity.type === "video") {
     return (
       <div className="space-y-3">
-        <Badge variant={completed ? "default" : "outline"}>{completed ? "Completado" : label}</Badge>
         {activity.readingContent || activity.statement ? (
           <div
             className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert"
@@ -214,7 +206,6 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
     const mcqCompleted = completed || mcqFeedback === "correct";
     return (
       <div className="space-y-3">
-        <Badge variant={mcqCompleted ? "default" : "outline"}>{mcqCompleted ? "Completado" : label}</Badge>
         {activity.statement && <p className="text-sm font-medium text-foreground">{activity.statement}</p>}
         {mcqFeedback === "wrong" && (
           <p className="text-sm text-red-500 font-medium">Incorrecto. Intenta de nuevo.</p>
@@ -253,7 +244,6 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
   if (activity.type === "short_answer" || activity.type === "fill_blank") {
     return (
       <div className="space-y-3">
-        <Badge variant={completed ? "default" : "outline"}>{completed ? "Completado" : label}</Badge>
         {activity.statement && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{activity.statement}</p>}
         <textarea
           value={shortAnswer}
@@ -273,12 +263,6 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
 
   return (
     <Card className="border-border/60 bg-background/60">
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between gap-2">
-          <Badge variant={completed ? "default" : "outline"}>{completed ? "Completado" : label}</Badge>
-        </div>
-      </CardHeader>
-
       <CardContent className="space-y-3">
         <div className="overflow-hidden rounded-md border border-border/60">
           <Editor

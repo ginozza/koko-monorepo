@@ -332,6 +332,7 @@ type MentoringSession struct {
 	Status           SessionStatus   `json:"status"`
 	MaxAttendees     int             `json:"maxAttendees"`
 	CurrentAttendees int             `json:"currentAttendees"`
+	PricePerSeat     int             `json:"pricePerSeat"`
 	CreatedAt        time.Time       `json:"createdAt"`
 	UpdatedAt        time.Time       `json:"updatedAt"`
 }

@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 const faqItems = [
   {
     q: "Que es Koko y como funciona?",
-    a: "Koko es una plataforma educativa en linea enfocada en ciencias de la computacion de bajo nivel. Ofrecemos cursos con teoria rigurosa y ejecucion de codigo real en sandboxes aislados. Puedes inscribirte, elegir una ruta de aprendizaje y empezar a estudiar inmediatamente.",
+    a: "Koko es una plataforma educativa en linea con teoria rigurosa y ejecucion de codigo real en sandboxes aislados. Empezamos con ciencias de la computacion de bajo nivel (compiladores, sistemas operativos, inteligencia artificial) y expandiremos a otras areas. Puedes inscribirte, elegir una ruta de aprendizaje y empezar a estudiar inmediatamente.",
   },
   {
     q: "Necesito experiencia previa para empezar?",

@@ -83,7 +83,7 @@ func TestCreatePollWithWrongDateCount(t *testing.T) {
 	}
 }
 
-func TestVoteAsProUser(t *testing.T) {
+func TestVoteAsProUserIsRejected(t *testing.T) {
 	fx := newTestFixture()
 	seedSessionForPolls(fx)
 
@@ -97,24 +97,19 @@ func TestVoteAsProUser(t *testing.T) {
 	json.NewDecoder(resp.Body).Decode(&poll)
 	optionID := poll.Options[0].OptionID
 
-	// Vote as Pro user (weight=1)
+	// Vote as Pro user — should be rejected (only Plus can vote)
 	proAuth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
 	voteBody, _ := json.Marshal(map[string]string{"optionId": optionID})
 	voteResp := performRequest(fx.router, http.MethodPost, "/sessions/session-pollable/poll/vote", proAuth, voteBody)
-	if voteResp.Code != http.StatusOK {
-		t.Fatalf("expected 200 for pro vote, got %d: %s", voteResp.Code, voteResp.Body.String())
+	if voteResp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for pro vote, got %d: %s", voteResp.Code, voteResp.Body.String())
 	}
-
-	// Verify vote counted
-	getResp := performRequest(fx.router, http.MethodGet, "/sessions/session-pollable/poll", proAuth, nil)
-	var getPoll domain.SessionPollWithOptions
-	json.NewDecoder(getResp.Body).Decode(&getPoll)
-	if getPoll.TotalVotes != 1 {
-		t.Fatalf("expected 1 vote, got %d", getPoll.TotalVotes)
+	if !strings.Contains(voteResp.Body.String(), "Plus") {
+		t.Fatalf("expected error mentioning Plus, got %s", voteResp.Body.String())
 	}
 }
 
-func TestVoteAsPlusUserHasDoubleWeight(t *testing.T) {
+func TestVoteAsPlusUser(t *testing.T) {
 	fx := newTestFixture()
 	seedSessionForPolls(fx)
 
@@ -128,17 +123,20 @@ func TestVoteAsPlusUserHasDoubleWeight(t *testing.T) {
 	json.NewDecoder(resp.Body).Decode(&poll)
 	optionID := poll.Options[0].OptionID
 
-	// Vote as Plus user
+	// Vote as Plus user (weight = 1)
 	plusAuth := authHeader(t, fx.service, "plus@koko.dev", "plus123")
 	voteBody, _ := json.Marshal(map[string]string{"optionId": optionID})
-	performRequest(fx.router, http.MethodPost, "/sessions/session-pollable/poll/vote", plusAuth, voteBody)
+	voteResp := performRequest(fx.router, http.MethodPost, "/sessions/session-pollable/poll/vote", plusAuth, voteBody)
+	if voteResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 for plus vote, got %d: %s", voteResp.Code, voteResp.Body.String())
+	}
 
-	// Verify weighted sum is 2
+	// Verify vote count is 1
 	getResp := performRequest(fx.router, http.MethodGet, "/sessions/session-pollable/poll", plusAuth, nil)
 	var getPoll domain.SessionPollWithOptions
 	json.NewDecoder(getResp.Body).Decode(&getPoll)
-	if getPoll.Options[0].WeightedSum != 2 {
-		t.Fatalf("expected weighted sum 2 for plus vote, got %d", getPoll.Options[0].WeightedSum)
+	if getPoll.TotalVotes != 1 {
+		t.Fatalf("expected 1 vote, got %d", getPoll.TotalVotes)
 	}
 }
 
@@ -162,8 +160,8 @@ func TestVoteAsBaseUserReturnsError(t *testing.T) {
 	if voteResp.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 for base vote, got %d", voteResp.Code)
 	}
-	if !strings.Contains(voteResp.Body.String(), "Base") {
-		t.Fatalf("expected error mentioning Base plan, got %s", voteResp.Body.String())
+	if !strings.Contains(voteResp.Body.String(), "Plus") {
+		t.Fatalf("expected error mentioning Plus, got %s", voteResp.Body.String())
 	}
 }
 

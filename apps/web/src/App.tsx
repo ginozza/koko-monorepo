@@ -1,13 +1,14 @@
 import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { HelmetProvider } from "react-helmet-async";
 import { Toaster as Sonner } from "@/components/ui/sonner";
-import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "./contexts/AuthContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { AppLayout } from "./components/layout/AppLayout";
 import { AppErrorBoundary } from "./components/layout/AppErrorBoundary";
+import { SectionErrorBoundary } from "./components/layout/SectionErrorBoundary";
 import RequireRole from "@/components/auth/RequireRole";
 import { isBillingRequired } from "@/lib/billing";
 import { ScrollToTop } from "./components/layout/ScrollToTop";
@@ -117,7 +118,11 @@ const PublicRoutes = () => (
       <Route path="/register" element={<Register />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
-      <Route path="/billing" element={<Billing />} />
+      <Route path="/billing" element={
+        <SectionErrorBoundary name="Facturación" route="/billing">
+          <Billing />
+        </SectionErrorBoundary>
+      } />
       <Route path="/pricing" element={<Pricing />} />
       <Route path="/terms" element={<Terms />} />
       <Route path="/privacy" element={<Privacy />} />
@@ -155,7 +160,9 @@ const PrivateRoutes = () => (
             path="/community"
             element={
               <RequireRole roles={["user", "admin", "instructor"]}>
-                <Community />
+                <SectionErrorBoundary name="Comunidad" route="/community">
+                  <Community />
+                </SectionErrorBoundary>
               </RequireRole>
             }
           />
@@ -163,7 +170,9 @@ const PrivateRoutes = () => (
             path="/community/posts/:postID"
             element={
               <RequireRole roles={["user", "admin", "instructor"]}>
-                <CommunityPostPage />
+                <SectionErrorBoundary name="Hilo de comunidad" route="/community/posts/:postID">
+                  <CommunityPostPage />
+                </SectionErrorBoundary>
               </RequireRole>
             }
           />
@@ -249,7 +258,9 @@ const PrivateRoutes = () => (
             element={
               <RequireNoPendingBilling>
                 <RequireRole roles={["instructor", "admin"]}>
-                  <ContentManagement />
+                  <SectionErrorBoundary name="Gestión de contenido" route="/instructor/content">
+                    <ContentManagement />
+                  </SectionErrorBoundary>
                 </RequireRole>
               </RequireNoPendingBilling>
             }
@@ -267,13 +278,13 @@ const RouteSwitch = () => {
 };
 
 const App = () => (
-  <ThemeProvider>
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <AuthProvider>
-          <BrowserRouter>
+  <HelmetProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <AuthProvider>
+            <BrowserRouter>
+            <Sonner />
             <ScrollToTop />
             <PlausibleAnalytics />
             <RouteSwitch />
@@ -282,6 +293,7 @@ const App = () => (
       </TooltipProvider>
     </QueryClientProvider>
   </ThemeProvider>
+  </HelmetProvider>
 );
 
 export default App;

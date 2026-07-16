@@ -7,6 +7,7 @@ export function cn(...inputs: ClassValue[]) {
 
 const ERROR_TRANSLATIONS: Record<string, string> = {
   "invalid credentials": "Credenciales invalidas. Revisa tu correo y contraseña.",
+  "credenciales invalidas": "Credenciales invalidas. Revisa tu correo y contraseña.",
   "invalid username": "El nombre de usuario no es valido. Usa entre 3 y 40 caracteres: letras, numeros, punto, guion o guion bajo.",
   "email already registered": "Este correo ya esta registrado. Usa otro o inicia sesion.",
   "email already exists": "Este correo ya esta registrado.",

@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Image as ImageIcon, MessageSquare, Shield } from "lucide-react";
+import { useScrollReveal } from "@/hooks/use-scroll-reveal";
 
 // Retro pixel-art avatars as inline SVGs
 const RetroAvatar = ({ colors, seed }: { colors: string[]; seed: number }) => {
@@ -79,17 +80,27 @@ const messages = [
 ];
 
 const CommunitySection = () => {
+  const { ref, isVisible } = useScrollReveal({ threshold: 0.08 });
+
   return (
-    <section className="py-24 bg-parchment">
+    <section className="py-24 bg-[#f0eee4]">
       <div className="container mx-auto px-4 md:px-8">
         <div className="mb-16 text-center">
-          <h2 className="mb-4 text-3xl font-serif font-medium text-foreground">Una comunidad que aprende junta</h2>
+          <h2 className="mb-4 text-3xl font-semibold tracking-tight text-foreground">Una comunidad que aprende junta</h2>
           <p className="text-warm-gray max-w-xl mx-auto leading-relaxed">
             Resuelve dudas, comparte logros y colabora con otros estudiantes que entienden lo que estudias.
           </p>
         </div>
 
-        <div className="mx-auto max-w-2xl rounded-xl border border-cream-border bg-ivory overflow-hidden shadow-sm ring-shadow">
+        <div
+          ref={ref}
+          className="mx-auto max-w-2xl rounded-xl border border-cream-border bg-ivory overflow-hidden shadow-sm ring-shadow transition-all"
+          style={{
+            opacity: isVisible ? 1 : 0,
+            transform: isVisible ? "translateY(0)" : "translateY(20px)",
+            transition: "all 600ms cubic-bezier(0.16, 1, 0.3, 1)",
+          }}
+        >
           {/* Chat header */}
           <div className="flex items-center gap-2 border-b border-cream-border px-5 py-3 bg-[#f0eee4]">
             <MessageSquare className="h-4 w-4 text-terracotta" />

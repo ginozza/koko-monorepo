@@ -24,7 +24,7 @@ import { csrfHeaders } from "@/lib/csrf";
 import { baseAvatarPresetIDs } from "@/lib/avatarGallery";
 import { clearBillingState, setSelectedBillingPlan } from "@/lib/billing";
 import { CosmeticKind, getCosmeticVisual } from "@/lib/cosmetics";
-import { toast } from "@/hooks/use-toast";
+import { toast } from "sonner";
 import { useBadges } from "@/hooks/use-badges";
 
 const API_URL = "/api";
@@ -174,17 +174,24 @@ const Profile = () => {
   useEffect(() => {
     const loadCourseTitles = async () => {
       try {
-        const response = await fetch(`${API_URL}/guided-courses`, {
-          method: "GET",
-          credentials: "include",
-        });
+        const [gcRes, lpRes] = await Promise.all([
+          fetch(`${API_URL}/guided-courses`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/learning-paths`, { method: "GET", credentials: "include" })
+        ]);
 
-        if (!response.ok) {
-          return;
+        const newMap = new Map<string, string>();
+
+        if (gcRes.ok) {
+          const gcData = (await gcRes.json()) as { items: Array<{ id: string; title: string }> };
+          (gcData.items || []).forEach((item) => newMap.set(item.id, item.title));
         }
 
-        const guidedCourses = (await response.json()) as Array<{ id: string; title: string }>;
-        setCourseTitleByID(new Map(guidedCourses.map((item) => [item.id, item.title])));
+        if (lpRes.ok) {
+          const lpData = (await lpRes.json()) as { items: Array<{ id: string; title: string }> };
+          (lpData.items || []).forEach((item) => newMap.set(item.id, item.title));
+        }
+
+        setCourseTitleByID(newMap);
       } catch {
         // keep fallback ids when catalog is unavailable
       }
@@ -257,19 +264,15 @@ const Profile = () => {
     const normalizedEmail = emailDraft.trim().toLowerCase();
 
     if (!usernameRegex.test(normalizedUsername)) {
-      toast({
-        title: "Username inválido",
+      toast.error("Username inválido", {
         description: "Usa entre 3 y 40 caracteres: a-z, 0-9, punto, guion o guion bajo.",
-        variant: "destructive",
       });
       return;
     }
 
     if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      toast({
-        title: "Correo inválido",
+      toast.error("Correo inválido", {
         description: "Ingresa un correo válido para actualizar tu perfil.",
-        variant: "destructive",
       });
       return;
     }
@@ -288,10 +291,8 @@ const Profile = () => {
     });
 
     if (invalidLink) {
-      toast({
-        title: "Link inválido",
+      toast.error("Link inválido", {
         description: `Verifica la URL: ${invalidLink}`,
-        variant: "destructive",
       });
       return;
     }
@@ -320,10 +321,8 @@ const Profile = () => {
         const failure = (await response.json().catch(() => ({ error: "No fue posible actualizar el perfil." }))) as {
           error?: string;
         };
-        toast({
-          title: "No se pudo guardar",
+        toast.error("No se pudo guardar", {
           description: failure.error || "No fue posible actualizar el perfil.",
-          variant: "destructive",
         });
         return;
       }
@@ -338,15 +337,12 @@ const Profile = () => {
       setLinksDraft(preparedLinks.length > 0 ? preparedLinks : [""]);
       setAvatarPresetDraft(payload.avatarPreset || 0);
 
-      toast({
-        title: "Perfil actualizado",
+      toast.success("Perfil actualizado", {
         description: "Los cambios se guardaron correctamente.",
       });
     } catch {
-      toast({
-        title: "No se pudo guardar",
+      toast.error("No se pudo guardar", {
         description: "No fue posible conectar con el servidor.",
-        variant: "destructive",
       });
     } finally {
       setSaving(false);
@@ -394,25 +390,20 @@ const Profile = () => {
         const failure = (await response.json().catch(() => ({ error: "No fue posible actualizar la membresía." }))) as {
           error?: string;
         };
-        toast({
-          title: "No se pudo actualizar",
+        toast.error("No se pudo actualizar", {
           description: failure.error || "No fue posible actualizar la membresía.",
-          variant: "destructive",
         });
         return;
       }
 
       const updatedUser = (await response.json()) as SessionUser;
       setUser(updatedUser);
-      toast({
-        title: "Membresía actualizada",
+      toast.success("Membresía actualizada", {
         description: "Tu plan ahora es Base.",
       });
     } catch {
-      toast({
-        title: "No se pudo actualizar",
+      toast.error("No se pudo actualizar", {
         description: "No fue posible conectar con el servidor.",
-        variant: "destructive",
       });
     } finally {
       setUpdatingMembership(false);
@@ -439,10 +430,8 @@ const Profile = () => {
         const failure = (await response.json().catch(() => ({ error: "No fue posible equipar este cosmético." }))) as {
           error?: string;
         };
-        toast({
-          title: "No se pudo equipar",
+        toast.error("No se pudo equipar", {
           description: failure.error || "No fue posible equipar este cosmético.",
-          variant: "destructive",
         });
         return;
       }
@@ -450,10 +439,8 @@ const Profile = () => {
       const payload = (await response.json()) as ShopState;
       setShopState(payload);
     } catch {
-      toast({
-        title: "No se pudo equipar",
+      toast.error("No se pudo equipar", {
         description: "No fue posible conectar con el servidor.",
-        variant: "destructive",
       });
     } finally {
       setEquippingItemID("");

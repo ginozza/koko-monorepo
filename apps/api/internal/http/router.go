@@ -127,6 +127,7 @@ func (h *Handler) Router() http.Handler {
 
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Route("/admin", func(r chi.Router) {
 		r.Post("/learning-paths", h.AdminUpsertLearningPath)
+		r.Delete("/learning-paths/{id}", h.AdminDeleteLearningPath)
 		r.Post("/guided-courses", h.AdminUpsertGuidedCourse)
 		r.Post("/modules", h.AdminUpsertModule)
 		r.Post("/lessons", h.AdminUpsertLesson)

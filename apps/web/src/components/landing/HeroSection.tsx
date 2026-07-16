@@ -7,6 +7,12 @@ import { useEffect, useState } from "react";
 const HeroSection = () => {
   const [emblaRef, emblaApi] = useEmblaCarousel({ loop: true });
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const [entered, setEntered] = useState(false);
+
+  useEffect(() => {
+    const t = setTimeout(() => setEntered(true), 100);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     if (!emblaApi) return;
@@ -14,7 +20,7 @@ const HeroSection = () => {
       setSelectedIndex(emblaApi.selectedScrollSnap());
     };
     emblaApi.on("select", onSelect);
-    
+
     const intervalId = setInterval(() => {
       emblaApi.scrollNext();
     }, 5000);
@@ -122,17 +128,24 @@ const HeroSection = () => {
 
       <div className="container relative mx-auto px-4 md:px-8">
         <div className="grid gap-12 lg:grid-cols-2 lg:gap-16 items-center">
-          <div className="max-w-2xl">
+          <div
+            className="max-w-2xl"
+            style={{
+              opacity: entered ? 1 : 0,
+              transform: entered ? "translateY(0)" : "translateY(20px)",
+              transition: "all 700ms cubic-bezier(0.16, 1, 0.3, 1)",
+            }}
+          >
             <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-terracotta/20 bg-terracotta/5 px-4 py-1.5 text-xs font-medium text-terracotta">
               Academia Koko
             </div>
             <h1 className="mb-6 text-4xl font-serif font-medium leading-[1.1] tracking-tight text-foreground md:text-5xl lg:text-[64px]">
-              Construye bases sólidas para tu carrera.
+              Construye bases solidas para tu carrera.
             </h1>
             <p className="mb-8 text-lg text-warm-gray leading-relaxed max-w-[500px]">
-              Cursos rigurosos en compiladores, sistemas operativos e inteligencia artificial. Estudia a tu propio ritmo, ejecuta código real y consolida tu perfil técnico en un entorno académico profundo.
+              Cursos rigurosos en compiladores, sistemas operativos e inteligencia artificial. Estudia a tu propio ritmo, ejecuta codigo real y consolida tu perfil tecnico en un entorno academico profundo.
             </p>
-            <Button asChild size="lg" className="bg-terracotta text-white hover:bg-terracotta-hover gap-2 shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0 px-8 h-12">
+            <Button asChild size="lg" className="bg-terracotta text-white hover:bg-terracotta-hover gap-2 shadow-lg transition-all hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.98] px-8 h-12">
               <Link to="/register">
                 Prueba gratis ahora
                 <ArrowRight className="h-4 w-4" />
@@ -140,7 +153,14 @@ const HeroSection = () => {
             </Button>
           </div>
 
-          <div className="hidden lg:block relative group">
+          <div
+            className="hidden lg:block relative group"
+            style={{
+              opacity: entered ? 1 : 0,
+              transform: entered ? "translateY(0)" : "translateY(30px)",
+              transition: "all 700ms cubic-bezier(0.16, 1, 0.3, 1) 150ms",
+            }}
+          >
             <div className="rounded-xl border border-cream-border bg-ivory shadow-xl ring-1 ring-black/5 overflow-hidden">
               <div className="flex items-center justify-between border-b border-cream-border px-4 py-3 bg-[#f0eee4]">
                 <div className="flex items-center gap-2">

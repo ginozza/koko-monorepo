@@ -66,6 +66,13 @@ interface WorkspaceStep {
   content?: ContentItem;
 }
 
+const kindLabel: Record<string, string> = {
+  reading: "Lectura", mcq: "Pregunta", video: "Video", theory: "Teoría",
+  true_false: "V/F", fill_blank: "Completar", short_answer: "Resp. corta",
+  output_prediction: "Predicción", matching: "Emparejar", code: "Código",
+  lab: "Laboratorio", exercise: "Ejercicio", exam: "Examen", project: "Proyecto",
+};
+
 const CourseWorkspace = () => {
   const { courseID } = useParams<{ courseID: string }>();
   const [loading, setLoading] = useState(true);
@@ -480,7 +487,7 @@ const CourseWorkspace = () => {
                     </span>
                     <span className="min-w-0">
                       <span className={`block truncate text-sm font-medium ${isCompleted ? "text-emerald-600" : "text-foreground"}`}>{step.title}</span>
-                      <span className={`block text-[11px] uppercase tracking-[0.08em] ${isCompleted ? "text-emerald-500/70" : "text-muted-foreground"}`}>{step.kind}</span>
+                      <span className={`block text-[11px] uppercase tracking-[0.08em] ${isCompleted ? "text-emerald-500/70" : "text-muted-foreground"}`}>{kindLabel[step.kind] || step.kind}</span>
                     </span>
                   </button>
                 );

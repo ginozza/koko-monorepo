@@ -220,7 +220,7 @@ const Shop = () => {
             <p className="mt-3 text-xs text-muted-foreground">Completa laboratorios y proyectos para comprar cosméticos premium.</p>
             <div className="mt-5 flex items-center gap-2 text-xs text-muted-foreground">
               <Gem className="h-3.5 w-3.5 text-primary" />
-              <span>{state?.unlockedItems.length || 0} ítems desbloqueados</span>
+              <span>{state?.unlockedItems?.length || 0} ítems desbloqueados</span>
             </div>
           </div>
         </section>
@@ -235,20 +235,20 @@ const Shop = () => {
                 <div className="mt-4 flex items-center gap-3">
                   <ProfileAvatar
                     avatarPreset={user?.avatarPreset}
-                    iconItemID={state?.equipped.icon}
-                    frameItemID={state?.equipped.frame}
+                    iconItemID={state?.equipped?.icon}
+                    frameItemID={state?.equipped?.frame}
                     thickFrame
                     className="h-16 w-16"
                   />
                   <div>
                     <p className="text-sm font-semibold text-foreground">@{user?.username || "estudiante"}</p>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      {(state?.equipped.badges || []).length > 0
-                        ? state?.equipped.badges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
+                      {(state?.equipped?.badges || []).length > 0
+                        ? state?.equipped?.badges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
                         : <p className="text-xs text-muted-foreground">{getCosmeticLabel("badge", undefined)}</p>}
                     </div>
-                    <p className="mt-1 text-xs text-muted-foreground">{getCosmeticLabel("frame", state?.equipped.frame)}</p>
-                    <p className="text-xs text-muted-foreground">{getCosmeticLabel("icon", state?.equipped.icon)}</p>
+                    <p className="mt-1 text-xs text-muted-foreground">{getCosmeticLabel("frame", state?.equipped?.frame)}</p>
+                    <p className="text-xs text-muted-foreground">{getCosmeticLabel("icon", state?.equipped?.icon)}</p>
                   </div>
                 </div>
               </div>
@@ -288,7 +288,7 @@ const Shop = () => {
                             ) : item.kind === "frame" ? (
                               <ProfileAvatar
                                 avatarPreset={user?.avatarPreset}
-                                iconItemID={state?.equipped.icon}
+                                iconItemID={state?.equipped?.icon}
                                 frameItemID={item.id}
                                 thickFrame
                                 className="h-14 w-14"

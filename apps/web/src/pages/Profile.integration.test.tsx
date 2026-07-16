@@ -53,16 +53,16 @@ describe("Profile integration", () => {
       if (url.endsWith("/progress/courses")) {
         return apiResponse([
           {
-            courseId: "compilers-base-text",
+            courseId: "compilers-introduccion-a-compiladores-9lfe2",
             completed: false,
             updatedAt: "2026-04-12T10:00:00Z",
           },
         ]);
       }
       if (url.endsWith("/guided-courses")) {
-        return apiResponse([
-          { id: "compilers-base-text", title: "Compiladores Base" },
-        ]);
+        return apiResponse({ items: [
+          { id: "compilers-introduccion-a-compiladores-9lfe2", title: "Introducción a Compiladores" },
+        ]});
       }
       return apiResponse({}, false, 404);
     });
@@ -77,7 +77,7 @@ describe("Profile integration", () => {
     expect(screen.getAllByText("210").length).toBeGreaterThan(0);
     expect(screen.getByTestId("skill-hexagon")).toBeInTheDocument();
     expect(screen.getByText("Cursos inscritos actuales")).toBeInTheDocument();
-    expect(screen.getByText("Compiladores Base")).toBeInTheDocument();
+    expect(screen.getByText("Introducción a Compiladores")).toBeInTheDocument();
 
     expect(fetchMock).toHaveBeenCalled();
   });

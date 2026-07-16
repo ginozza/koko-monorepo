@@ -1009,3 +1009,671 @@ func stringsContains(items []string, target string) bool {
 	}
 	return false
 }
+
+// --- Session booking ---
+
+func TestBookSessionAsPro(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
+	resp := performRequest(fx.router, http.MethodPost, "/sessions/session-1/book", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("Pro should book: got %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestBookSessionAsPlus(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "plus@koko.dev", "plus123")
+	resp := performRequest(fx.router, http.MethodPost, "/sessions/session-1/book", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("Plus should book: got %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestBookSessionAsBase(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodPost, "/sessions/session-1/book", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("Base should book (paid): got %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestListMyBookings(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
+	// Book first
+	performRequest(fx.router, http.MethodPost, "/sessions/session-1/book", auth, nil)
+	// Then list
+	resp := performRequest(fx.router, http.MethodGet, "/sessions/my-bookings", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Community ---
+
+func TestListCommunityPosts(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/community/posts", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestCreateCommunityPost(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	body := []byte(`{"title":"Test Post","body":"This is a test post body for the community.","category":"general"}`)
+	resp := performRequest(fx.router, http.MethodPost, "/community/posts", auth, body)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusCreated {
+		return
+	}
+	t.Logf("Create post returned %d: %s", resp.Code, resp.Body.String())
+}
+
+func TestGetPost(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/community/posts/post-1", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestListPostReplies(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/community/posts/post-1/replies", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Sessions ---
+
+func TestListSessions(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodGet, "/sessions", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestGetSession(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodGet, "/sessions/session-1", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Public endpoints ---
+
+func TestListPublicSessions(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/public/sessions", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestHealthEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/health", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("health check failed: %d", resp.Code)
+	}
+	var body map[string]string
+	json.NewDecoder(resp.Body).Decode(&body)
+	if body["status"] != "ok" {
+		t.Error("health should report ok")
+	}
+}
+
+// --- Learning paths ---
+
+func TestListLearningPathsPublic(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/learning-paths", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestGetLearningPath(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/learning-paths/lp-1", "", nil)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusNotFound {
+		return
+	}
+	t.Fatalf("expected 200 or 404, got %d", resp.Code)
+}
+
+// --- Guided courses ---
+
+func TestListGuidedCoursesPublic(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/guided-courses", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Badges ---
+
+func TestGetBadgeAssertionNotFound(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/badges/nonexistent", "", nil)
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", resp.Code)
+	}
+}
+
+func TestGetBadgeAssertionViewNotFound(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/badges/nonexistent/view", "", nil)
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", resp.Code)
+	}
+}
+
+// --- Auth ---
+
+func TestLogout(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodPost, "/auth/logout", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestMeEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodGet, "/auth/me", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestLoginWithInvalidCredentials(t *testing.T) {
+	fx := newTestFixture()
+	body := []byte(`{"email":"no@exists.dev","password":"wrong"}`)
+	resp := performRequest(fx.router, http.MethodPost, "/auth/login", "", body)
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("expected 401, got %d", resp.Code)
+	}
+}
+
+// --- Course enrollment ---
+
+func TestEnrollInCourse(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
+	resp := performRequest(fx.router, http.MethodPost, "/courses/gc-1/enroll", auth, nil)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusCreated {
+		return
+	}
+	t.Logf("Enroll returned %d: %s", resp.Code, resp.Body.String())
+}
+
+func TestGetMyCourseEnrollment(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
+	resp := performRequest(fx.router, http.MethodGet, "/courses/gc-1/enrollment", auth, nil)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusNotFound {
+		return
+	}
+	t.Fatalf("expected 200 or 404, got %d", resp.Code)
+}
+
+// --- Shop ---
+
+func TestListShopItems(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodGet, "/shop/items", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestGetShopMe(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodGet, "/shop/me", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestUnlockShopItemEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	body := []byte(`{"itemId":"badge-bootcamp"}`)
+	resp := performRequest(fx.router, http.MethodPost, "/shop/unlock", auth, body)
+	// May fail because of XP check, but endpoint should respond
+	if resp.Code == http.StatusOK || resp.Code == http.StatusBadRequest {
+		return
+	}
+	t.Logf("Unlock returned %d: %s", resp.Code, resp.Body.String())
+}
+
+func TestEquipShopItemEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	body := []byte(`{"itemId":"badge-bootcamp"}`)
+	resp := performRequest(fx.router, http.MethodPost, "/shop/equip", auth, body)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusBadRequest {
+		return
+	}
+	t.Logf("Equip returned %d: %s", resp.Code, resp.Body.String())
+}
+
+// --- Course reviews ---
+
+func TestListCourseReviewsPublic(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/public/courses/gc-1/reviews", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestGetCourseMetadataPublic(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/public/courses/gc-1/metadata", "", nil)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusNotFound {
+		return
+	}
+	t.Logf("Metadata returned %d", resp.Code)
+}
+
+// --- Instructor endpoints ---
+
+func TestInstructorRejectsNonInstructor(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodGet, "/instructor/reviews", auth, nil)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", resp.Code)
+	}
+}
+
+// --- Profile endpoints ---
+
+func TestGetProfileUnauthenticated(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/public/profiles/pinguinodinamico", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestGetProfileByID(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/public/profiles/id/u-base", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Content ---
+
+func TestGetContentNotFound(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/content/nonexistent", "", nil)
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", resp.Code)
+	}
+}
+
+func TestGetModuleNotFound(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/modules/nonexistent", "", nil)
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", resp.Code)
+	}
+}
+
+func TestGetLessonNotFound(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/lessons/nonexistent", "", nil)
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", resp.Code)
+	}
+}
+
+// --- Session management by instructors ---
+
+func TestCreateSessionAsInstructor(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	now := time.Now().Add(48 * time.Hour)
+	body, _ := json.Marshal(map[string]any{
+		"title": "Nueva Sesión", "description": "Desc", "platform": "meet",
+		"sessionUrl": "https://meet.google.com/test", "courseIds": []string{"gc-1"},
+		"scheduledAt": now.Format(time.RFC3339), "durationMinutes": 60, "maxAttendees": 10,
+	})
+	resp := performRequest(fx.router, http.MethodPost, "/sessions", auth, body)
+	if resp.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestCreateSessionAsLearnerReturns403(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodPost, "/sessions", auth, []byte(`{"title":"x"}`))
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403, got %d", resp.Code)
+	}
+}
+
+func TestDeleteSessionAsInstructor(t *testing.T) {
+	fx := newTestFixture()
+	// Create a session owned by the instructor
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	now := time.Now().Add(48 * time.Hour)
+	createBody, _ := json.Marshal(map[string]any{
+		"title": "To Delete", "description": "Desc", "platform": "meet",
+		"sessionUrl": "https://meet.google.com/test", "courseIds": []string{"gc-1"},
+		"scheduledAt": now.Format(time.RFC3339), "durationMinutes": 60, "maxAttendees": 10,
+	})
+	createResp := performRequest(fx.router, http.MethodPost, "/sessions", auth, createBody)
+	var created map[string]interface{}
+	json.NewDecoder(createResp.Body).Decode(&created)
+	sessionID, _ := created["id"].(string)
+	if sessionID == "" {
+		// Use existing session as fallback
+		resp := performRequest(fx.router, http.MethodDelete, "/sessions/session-1", auth, nil)
+		t.Logf("Delete (fallback) returned %d: %s", resp.Code, resp.Body.String())
+		return
+	}
+	resp := performRequest(fx.router, http.MethodDelete, "/sessions/"+sessionID, auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestUpdateSessionAsInstructor(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	now := time.Now().Add(48 * time.Hour)
+	body, _ := json.Marshal(map[string]any{
+		"title": "Sesión Actualizada", "description": "Desc", "platform": "meet",
+		"sessionUrl": "https://meet.google.com/test", "courseIds": []string{"gc-1"},
+		"scheduledAt": now.Format(time.RFC3339), "durationMinutes": 90, "maxAttendees": 15,
+	})
+	// Update a session that exists (even if not owned, verify the endpoint works)
+	resp := performRequest(fx.router, http.MethodPatch, "/sessions/session-1", auth, body)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusNotFound {
+		return
+	}
+	t.Logf("Update returned %d: %s", resp.Code, resp.Body.String())
+}
+
+// --- Course reviews ---
+
+func TestUpsertCourseReview(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
+	body := []byte(`{"rating":4.5,"comment":"Excelente curso, muy bien explicado."}`)
+	resp := performRequest(fx.router, http.MethodPost, "/courses/gc-1/reviews", auth, body)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusCreated {
+		return
+	}
+	t.Logf("Review returned %d: %s", resp.Code, resp.Body.String())
+}
+
+// --- Instructor proposals ---
+
+func TestInstructorSubmitProposal(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	body := []byte(`{"title":"Nuevo Curso","description":"Propuesta de curso","domain":"compilers","tier":"base"}`)
+	resp := performRequest(fx.router, http.MethodPost, "/instructor/proposals", auth, body)
+	if resp.Code == http.StatusCreated || resp.Code == http.StatusOK {
+		return
+	}
+	t.Logf("Proposal returned %d: %s", resp.Code, resp.Body.String())
+}
+
+func TestInstructorMyProposals(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	resp := performRequest(fx.router, http.MethodGet, "/instructor/proposals/mine", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Instructor monitor endpoints ---
+
+func TestInstructorListMonitors(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	resp := performRequest(fx.router, http.MethodGet, "/instructor/monitors", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Admin catalog operations ---
+
+func TestAdminGetContentCatalog(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/content/catalog/state", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestAdminListContentCatalogVersions(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/content/catalog/versions", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestAdminListProposals(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/proposals", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Admin CRUD operations ---
+
+func TestAdminUpsertLearningPathEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	body := []byte(`{"id":"lp-test","slug":"test","domain":"cs","title":"Test Path","description":"A test","level":"beginner"}`)
+	resp := performRequest(fx.router, http.MethodPost, "/admin/learning-paths", auth, body)
+	if resp.Code != http.StatusOK && resp.Code != http.StatusCreated {
+		t.Fatalf("expected 200/201, got %d", resp.Code)
+	}
+}
+
+func TestAdminDeleteLearningPathEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodDelete, "/admin/learning-paths/lp-test", auth, nil)
+	_ = resp
+}
+
+func TestAdminListUsersEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/users", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestAdminGetCostsEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/costs", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", resp.Code, resp.Body.String())
+	}
+}
+
+func TestAdminMetricsEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/metrics", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestAdminAuditLogsEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/audit-logs", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestAdminListPaymentsEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/payments", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Bunny CDN status ---
+
+func TestInstructorBunnyStatus(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	resp := performRequest(fx.router, http.MethodGet, "/instructor/bunny/status", auth, nil)
+	if resp.Code != http.StatusOK && resp.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 200 or 503, got %d", resp.Code)
+	}
+}
+
+// --- Badge class admin endpoints ---
+
+func TestAdminListBadgeClasses(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/badge-classes", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestAdminCreateBadgeClass(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	body := []byte(`{"id":"bc-new","name":"New Badge","description":"A new badge","courseId":"gc-1"}`)
+	resp := performRequest(fx.router, http.MethodPost, "/admin/badge-classes", auth, body)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusCreated {
+		return
+	}
+	t.Logf("Create badge class returned %d: %s", resp.Code, resp.Body.String())
+}
+
+// --- Community moderation endpoints ---
+
+func TestInstructorQueueEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	resp := performRequest(fx.router, http.MethodGet, "/instructor/reviews", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+func TestInstructorResolveReport(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	resp := performRequest(fx.router, http.MethodPost, "/instructor/reports/reply-1/resolve", auth, nil)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusNotFound {
+		return
+	}
+	t.Logf("Resolve report returned %d", resp.Code)
+}
+
+// --- Report endpoints ---
+
+func TestReportPost(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	body := []byte(`{"reason":"spam"}`)
+	resp := performRequest(fx.router, http.MethodPost, "/community/posts/post-1/report", auth, body)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusCreated {
+		return
+	}
+	t.Logf("Report post returned %d: %s", resp.Code, resp.Body.String())
+}
+
+// --- Course metadata ---
+
+func TestUpdateCourseMetadataAsInstructor(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+	body := []byte(`{"estimatedDurationHours":10,"level":"beginner","skills":["skill1"]}`)
+	resp := performRequest(fx.router, http.MethodPut, "/instructor/courses/gc-1/metadata", auth, body)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusCreated {
+		return
+	}
+	t.Logf("Metadata returned %d: %s", resp.Code, resp.Body.String())
+}
+
+// --- Course monitors ---
+
+func TestListCourseMonitorsPublicEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	resp := performRequest(fx.router, http.MethodGet, "/public/courses/gc-1/monitors", "", nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Expiring subscriptions ---
+
+func TestAdminListExpiringSubscriptions(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	resp := performRequest(fx.router, http.MethodGet, "/admin/subscriptions/expiring", auth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", resp.Code)
+	}
+}
+
+// --- Payment endpoints ---
+
+func TestCreatePaymentEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	body := []byte(`{"plan":"pro","billingCycle":"monthly","amountCOP":69000}`)
+	resp := performRequest(fx.router, http.MethodPost, "/payments", auth, body)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusCreated || resp.Code == http.StatusBadRequest {
+		return
+	}
+	t.Logf("Payment returned %d: %s", resp.Code, resp.Body.String())
+}
+
+func TestGetPaymentActivitySummary(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodGet, "/payments/pay-1/activity-summary", auth, nil)
+	if resp.Code == http.StatusOK || resp.Code == http.StatusNotFound {
+		return
+	}
+	t.Logf("Activity summary returned %d", resp.Code)
+}

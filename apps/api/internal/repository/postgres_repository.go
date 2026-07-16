@@ -712,7 +712,7 @@ func (r *PostgresRepository) UpdatePostReport(report domain.CommunityReport) boo
 // --- Mentoring ---
 
 func (r *PostgresRepository) ListSessions(courseID, status string) []domain.MentoringSession {
-	query := `SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, created_at, updated_at FROM mentoring_sessions`
+	query := `SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, price_per_seat, created_at, updated_at FROM mentoring_sessions`
 	var args []interface{}
 	whereCount := 0
 
@@ -744,7 +744,7 @@ func (r *PostgresRepository) ListSessions(courseID, status string) []domain.Ment
 	for rows.Next() {
 		var s domain.MentoringSession
 		var courseIDs []byte
-		rows.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.CreatedAt, &s.UpdatedAt)
+		rows.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.PricePerSeat, &s.CreatedAt, &s.UpdatedAt)
 		json.Unmarshal(courseIDs, &s.CourseIDs)
 		sessions = append(sessions, s)
 	}
@@ -752,10 +752,10 @@ func (r *PostgresRepository) ListSessions(courseID, status string) []domain.Ment
 }
 
 func (r *PostgresRepository) GetSession(id string) (domain.MentoringSession, bool) {
-	row := r.db.QueryRow(`SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, created_at, updated_at FROM mentoring_sessions WHERE id = $1`, id)
+	row := r.db.QueryRow(`SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, price_per_seat, created_at, updated_at FROM mentoring_sessions WHERE id = $1`, id)
 	var s domain.MentoringSession
 	var courseIDs []byte
-	err := row.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.CreatedAt, &s.UpdatedAt)
+	err := row.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.PricePerSeat, &s.CreatedAt, &s.UpdatedAt)
 	if err != nil {
 		return s, false
 	}
@@ -766,11 +766,11 @@ func (r *PostgresRepository) GetSession(id string) (domain.MentoringSession, boo
 func (r *PostgresRepository) UpsertSession(s domain.MentoringSession) {
 	courseIDs, _ := json.Marshal(s.CourseIDs)
 	_, err := r.db.Exec(`
-		INSERT INTO mentoring_sessions (id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, NOW(), NOW())
+		INSERT INTO mentoring_sessions (id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, price_per_seat, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW(), NOW())
 		ON CONFLICT (id) DO UPDATE SET
-			monitor_name = EXCLUDED.monitor_name, monitor_username = EXCLUDED.monitor_username, course_id = EXCLUDED.course_id, course_ids = EXCLUDED.course_ids, title = EXCLUDED.title, description = EXCLUDED.description, platform = EXCLUDED.platform, session_url = EXCLUDED.session_url, recording_url = EXCLUDED.recording_url, scheduled_at = EXCLUDED.scheduled_at, duration_minutes = EXCLUDED.duration_minutes, status = EXCLUDED.status, max_attendees = EXCLUDED.max_attendees, updated_at = NOW()`,
-		s.ID, s.MonitorID, s.MonitorName, s.MonitorUsername, s.CourseID, courseIDs, s.Title, s.Description, s.Platform, s.SessionURL, s.RecordingURL, s.ScheduledAt, s.DurationMinutes, s.Status, s.MaxAttendees, s.CurrentAttendees,
+			monitor_name = EXCLUDED.monitor_name, monitor_username = EXCLUDED.monitor_username, course_id = EXCLUDED.course_id, course_ids = EXCLUDED.course_ids, title = EXCLUDED.title, description = EXCLUDED.description, platform = EXCLUDED.platform, session_url = EXCLUDED.session_url, recording_url = EXCLUDED.recording_url, scheduled_at = EXCLUDED.scheduled_at, duration_minutes = EXCLUDED.duration_minutes, status = EXCLUDED.status, max_attendees = EXCLUDED.max_attendees, price_per_seat = EXCLUDED.price_per_seat, updated_at = NOW()`,
+		s.ID, s.MonitorID, s.MonitorName, s.MonitorUsername, s.CourseID, courseIDs, s.Title, s.Description, s.Platform, s.SessionURL, s.RecordingURL, s.ScheduledAt, s.DurationMinutes, s.Status, s.MaxAttendees, s.CurrentAttendees, s.PricePerSeat,
 	)
 	if err != nil {
 		fmt.Printf("Error upserting session: %v\n", err)
@@ -826,7 +826,7 @@ func (r *PostgresRepository) ListUserBookings(userID string) []domain.MentoringS
 	for rows.Next() {
 		var s domain.MentoringSession
 		var courseIDs []byte
-		rows.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.CreatedAt, &s.UpdatedAt)
+		rows.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.PricePerSeat, &s.CreatedAt, &s.UpdatedAt)
 		json.Unmarshal(courseIDs, &s.CourseIDs)
 		sessions = append(sessions, s)
 	}
@@ -1458,36 +1458,42 @@ func (r *PostgresRepository) RecordMonitorLoginAttempt(userID, outcome, reason s
 
 // --- LMS Content ---
 
-func (r *PostgresRepository) ListLearningPaths() []domain.LearningPath {
-	rows, err := r.db.Query(`SELECT id, slug, domain, title, description, level FROM learning_paths ORDER BY id ASC`)
+func (r *PostgresRepository) ListLearningPaths(offset, limit int) ([]domain.LearningPath, int) {
+	var total int
+	r.db.QueryRow(`SELECT COUNT(*) FROM learning_paths`).Scan(&total)
+
+	rows, err := r.db.Query(`SELECT id, slug, domain, title, description, level, COALESCE(module_ids, '{}') FROM learning_paths ORDER BY id ASC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
-		return nil
+		return nil, 0
 	}
 	defer rows.Close()
 
 	var list []domain.LearningPath
 	for rows.Next() {
 		var p domain.LearningPath
-		rows.Scan(&p.ID, &p.Slug, &p.Domain, &p.Title, &p.Description, &p.Level)
+		rows.Scan(&p.ID, &p.Slug, &p.Domain, &p.Title, &p.Description, &p.Level, pq.Array(&p.ModuleIDs))
 		list = append(list, p)
 	}
-	return list
+	return list, total
 }
 
 func (r *PostgresRepository) GetLearningPath(id string) (domain.LearningPath, bool) {
-	row := r.db.QueryRow(`SELECT id, slug, domain, title, description, level FROM learning_paths WHERE id = $1`, id)
+	row := r.db.QueryRow(`SELECT id, slug, domain, title, description, level, COALESCE(module_ids, '{}') FROM learning_paths WHERE id = $1`, id)
 	var p domain.LearningPath
-	err := row.Scan(&p.ID, &p.Slug, &p.Domain, &p.Title, &p.Description, &p.Level)
+	err := row.Scan(&p.ID, &p.Slug, &p.Domain, &p.Title, &p.Description, &p.Level, pq.Array(&p.ModuleIDs))
 	if err != nil {
 		return p, false
 	}
 	return p, true
 }
 
-func (r *PostgresRepository) ListGuidedCourses() []domain.GuidedCourse {
-	rows, err := r.db.Query(`SELECT id, learning_path_id, title, description, video_url, requires_plan, module_ids, monitor_ids FROM guided_courses ORDER BY id ASC`)
+func (r *PostgresRepository) ListGuidedCourses(offset, limit int) ([]domain.GuidedCourse, int) {
+	var total int
+	r.db.QueryRow(`SELECT COUNT(*) FROM guided_courses`).Scan(&total)
+
+	rows, err := r.db.Query(`SELECT id, learning_path_id, title, description, video_url, requires_plan, module_ids, monitor_ids FROM guided_courses ORDER BY id ASC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
-		return nil
+		return nil, 0
 	}
 	defer rows.Close()
 
@@ -1500,7 +1506,7 @@ func (r *PostgresRepository) ListGuidedCourses() []domain.GuidedCourse {
 		}
 		list = append(list, c)
 	}
-	return list
+	return list, total
 }
 
 func (r *PostgresRepository) GetGuidedCourse(id string) (domain.GuidedCourse, bool) {
@@ -1523,6 +1529,25 @@ func (r *PostgresRepository) GetModule(id string) (domain.Module, bool) {
 	}
 	m.GuidedCourseID = courseID.String
 	return m, true
+}
+
+func (r *PostgresRepository) ListModulesByLearningPath(lpID string) []domain.Module {
+	rows, err := r.db.Query(`SELECT id, learning_path_id, guided_course_id, title, "order", lesson_ids, created_at, updated_at FROM modules WHERE learning_path_id = $1 ORDER BY "order"`, lpID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var list []domain.Module
+	for rows.Next() {
+		var m domain.Module
+		var courseID sql.NullString
+		if err := rows.Scan(&m.ID, &m.LearningPathID, &courseID, &m.Title, &m.Order, pq.Array(&m.LessonIDs), &m.CreatedAt, &m.UpdatedAt); err != nil {
+			continue
+		}
+		m.GuidedCourseID = courseID.String
+		list = append(list, m)
+	}
+	return list
 }
 
 func (r *PostgresRepository) GetLesson(id string) (domain.Lesson, bool) {
@@ -1578,11 +1603,11 @@ func (r *PostgresRepository) SetAuthRateLimitConfig(config domain.AuthRateLimitC
 
 func (r *PostgresRepository) UpsertLearningPath(lp domain.LearningPath) {
 	_, err := r.db.Exec(`
-		INSERT INTO learning_paths (id, slug, domain, title, description, level)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO learning_paths (id, slug, domain, title, description, level, module_ids)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (id) DO UPDATE SET
 			slug = EXCLUDED.slug, domain = EXCLUDED.domain, title = EXCLUDED.title, description = EXCLUDED.description, level = EXCLUDED.level`,
-		lp.ID, lp.Slug, lp.Domain, lp.Title, lp.Description, lp.Level,
+		lp.ID, lp.Slug, lp.Domain, lp.Title, lp.Description, lp.Level, pq.Array(lp.ModuleIDs),
 	)
 	if err != nil {
 		fmt.Printf("Error upserting learning path: %v\n", err)
@@ -1605,7 +1630,7 @@ func (r *PostgresRepository) UpsertGuidedCourse(gc domain.GuidedCourse) {
 func (r *PostgresRepository) UpsertModule(m domain.Module) {
 	_, err := r.db.Exec(`
 		INSERT INTO modules (id, learning_path_id, guided_course_id, title, "order", lesson_ids, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
+		VALUES ($1, NULLIF($2, ''), NULLIF($3, ''), $4, $5, $6, NOW(), NOW())
 		ON CONFLICT (id) DO UPDATE SET
 			learning_path_id = EXCLUDED.learning_path_id, guided_course_id = EXCLUDED.guided_course_id, title = EXCLUDED.title, "order" = EXCLUDED."order", lesson_ids = EXCLUDED.lesson_ids, updated_at = NOW()`,
 		m.ID, m.LearningPathID, m.GuidedCourseID, m.Title, m.Order, pq.Array(m.LessonIDs),
@@ -1700,20 +1725,47 @@ func (r *PostgresRepository) SyncApprovedCourse(lp domain.LearningPath, gc domai
 	return tx.Commit()
 }
 
-func (r *PostgresRepository) DeleteLearningPath(id string) bool {
-	res, _ := r.db.Exec(`DELETE FROM learning_paths WHERE id = $1`, id)
+func (r *PostgresRepository) DeleteLearningPath(id string) error {
+	var count int
+	err := r.db.QueryRow(`SELECT count(*) FROM guided_courses WHERE learning_path_id = $1`, id).Scan(&count)
+	if err != nil {
+		return err
+	}
+	if count > 0 {
+		return fmt.Errorf("no se puede eliminar la rama porque tiene %d curso(s) activo(s)", count)
+	}
+
+	r.db.Exec(`DELETE FROM content_items WHERE lesson_id IN (SELECT id FROM lessons WHERE module_id IN (SELECT id FROM modules WHERE learning_path_id = $1))`, id)
+	r.db.Exec(`DELETE FROM lessons WHERE module_id IN (SELECT id FROM modules WHERE learning_path_id = $1)`, id)
+	r.db.Exec(`DELETE FROM modules WHERE learning_path_id = $1`, id)
+
+	res, err := r.db.Exec(`DELETE FROM learning_paths WHERE id = $1`, id)
+	if err != nil {
+		return err
+	}
 	rows, _ := res.RowsAffected()
-	return rows > 0
+	if rows == 0 {
+		return fmt.Errorf("ruta no encontrada")
+	}
+	return nil
 }
 
 func (r *PostgresRepository) DeleteGuidedCourse(id string) bool {
-	res, _ := r.db.Exec(`DELETE FROM guided_courses WHERE id = $1`, id)
+	res, err := r.db.Exec(`DELETE FROM guided_courses WHERE id = $1`, id)
+	if err != nil {
+		fmt.Printf("Error deleting guided course: %v\n", err)
+		return false
+	}
 	rows, _ := res.RowsAffected()
 	return rows > 0
 }
 
 func (r *PostgresRepository) DeleteModule(id string) bool {
-	res, _ := r.db.Exec(`DELETE FROM modules WHERE id = $1`, id)
+	res, err := r.db.Exec(`DELETE FROM modules WHERE id = $1`, id)
+	if err != nil {
+		fmt.Printf("Error deleting module: %v\n", err)
+		return false
+	}
 	rows, _ := res.RowsAffected()
 	return rows > 0
 }
@@ -2293,6 +2345,19 @@ func (r *PostgresRepository) CountPollVotesByOption(pollID string) (map[string][
 		}
 	}
 	return result, total
+}
+
+func (r *PostgresRepository) GetOptionReachedCountAt(optionID string, targetCount int) (time.Time, bool) {
+	var reachedAt time.Time
+	err := r.db.QueryRow(`
+		SELECT created_at FROM session_poll_votes
+		WHERE option_id = $1
+		ORDER BY created_at ASC
+		OFFSET $2 LIMIT 1`, optionID, targetCount-1).Scan(&reachedAt)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return reachedAt, true
 }
 
 // --- OpenBadges ---

@@ -29,6 +29,18 @@ type MockRepository struct {
 	PollVotes          map[string][]domain.SessionPollVote
 	BadgeClasses       map[string]domain.BadgeClass
 	BadgeAssertions    map[string]domain.BadgeAssertion
+	LearningPaths      map[string]domain.LearningPath
+	GuidedCourses      map[string]domain.GuidedCourse
+	Enrollments        map[string]domain.CourseEnrollment
+	XPConfig           domain.XPConfig
+	Proposals          map[string]domain.ContentProposal
+	passwordChanged    map[string]int64
+	passwordResetTokens map[string]passwordResetEntry
+}
+
+type passwordResetEntry struct {
+	userID    string
+	expiresAt time.Time
 }
 
 func NewMockRepository() *MockRepository {
@@ -47,6 +59,12 @@ func NewMockRepository() *MockRepository {
 			PollVotes:          make(map[string][]domain.SessionPollVote),
 			BadgeClasses:       make(map[string]domain.BadgeClass),
 			BadgeAssertions:    make(map[string]domain.BadgeAssertion),
+			LearningPaths:      make(map[string]domain.LearningPath),
+			GuidedCourses:      make(map[string]domain.GuidedCourse),
+			Enrollments:        make(map[string]domain.CourseEnrollment),
+			Proposals:          make(map[string]domain.ContentProposal),
+			passwordResetTokens: make(map[string]passwordResetEntry),
+			passwordChanged:    make(map[string]int64),
 		}
 	}
 
@@ -87,31 +105,19 @@ func (m *MockRepository) ListUsers() []domain.User {
 	return list
 }
 func (m *MockRepository) ListRankings(limit int) []domain.RankingEntry {
-	if limit <= 0 {
-		limit = 20
-	}
+	if limit <= 0 { limit = 20 }
 	var entries []domain.RankingEntry
-	rank := 1
 	for _, u := range m.Users {
-		if !u.IsActive {
-			continue
-		}
+		if !u.IsActive { continue }
 		entries = append(entries, domain.RankingEntry{
-			Rank:         rank,
-			UserID:       u.ID,
-			Name:         u.Name,
-			Username:     u.Username,
-			AvatarPreset: u.AvatarPreset,
-			Level:        u.Level,
-			Streak:       u.Streak,
-			GlobalXP:     u.GlobalXP,
-			Badge:        u.EquippedBadge,
+			UserID: u.ID, Name: u.Name, Username: u.Username,
+			AvatarPreset: u.AvatarPreset, Level: u.Level,
+			Streak: u.Streak, GlobalXP: u.GlobalXP, Badge: u.EquippedBadge,
 		})
-		rank++
-		if len(entries) >= limit {
-			break
-		}
 	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].GlobalXP > entries[j].GlobalXP })
+	for i := range entries { entries[i].Rank = i + 1 }
+	if limit < len(entries) { entries = entries[:limit] }
 	return entries
 }
 func (m *MockRepository) HardDeleteUser(id string) bool { delete(m.Users, id); return true }
@@ -120,8 +126,17 @@ func (m *MockRepository) Authenticate(email, password string) (domain.User, bool
 	u, ok := m.GetUserByEmail(email)
 	return u, ok
 }
-func (m *MockRepository) SavePasswordResetToken(token string, userID string, duration time.Duration) {}
-func (m *MockRepository) ConsumePasswordResetToken(token string) (string, bool) { return "", false }
+func (m *MockRepository) SavePasswordResetToken(token string, userID string, duration time.Duration) {
+	m.passwordResetTokens[token] = passwordResetEntry{userID: userID, expiresAt: time.Now().Add(duration)}
+}
+func (m *MockRepository) ConsumePasswordResetToken(token string) (string, bool) {
+	entry, ok := m.passwordResetTokens[token]
+	if !ok || time.Now().After(entry.expiresAt) {
+		return "", false
+	}
+	delete(m.passwordResetTokens, token)
+	return entry.userID, true
+}
 func (m *MockRepository) RegisterExecutionAttempt(userID string, now time.Time, window time.Duration, maxEvents int) (bool, time.Duration, int) { return true, 0, 0 }
 func (m *MockRepository) ConsumeExecutionCredit(userID string, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool) { return m.Users[userID], true, true }
 func (m *MockRepository) CheckRateLimit(key string, limit int, window time.Duration) (bool, time.Duration, error) { return true, 0, nil }
@@ -129,19 +144,43 @@ func (m *MockRepository) BlacklistToken(tokenID string, duration time.Duration) 
 func (m *MockRepository) IsTokenBlacklisted(tokenID string) bool { return m.Blacklist[tokenID] }
 func (m *MockRepository) GetAuthRateLimitConfig() domain.AuthRateLimitConfig { return m.AuthConfig }
 func (m *MockRepository) SetAuthRateLimitConfig(config domain.AuthRateLimitConfig) { m.AuthConfig = config }
-func (m *MockRepository) RecordPasswordChanged(userID string)                   {}
-func (m *MockRepository) GetPasswordChangedUnix(userID string) int64            { return 0 }
+func (m *MockRepository) RecordPasswordChanged(userID string) { m.passwordChanged[userID] = time.Now().Unix() }
+func (m *MockRepository) GetPasswordChangedUnix(userID string) int64 { return m.passwordChanged[userID] }
 
-func (m *MockRepository) ListLearningPaths() []domain.LearningPath { return nil }
-func (m *MockRepository) GetLearningPath(id string) (domain.LearningPath, bool) { return domain.LearningPath{}, false }
-func (m *MockRepository) UpsertLearningPath(lp domain.LearningPath) {}
-func (m *MockRepository) DeleteLearningPath(id string) bool { return true }
-func (m *MockRepository) ListGuidedCourses() []domain.GuidedCourse { return nil }
-func (m *MockRepository) GetGuidedCourse(id string) (domain.GuidedCourse, bool) { return domain.GuidedCourse{}, false }
-func (m *MockRepository) UpsertGuidedCourse(gc domain.GuidedCourse) {}
+func (m *MockRepository) ListLearningPaths(offset, limit int) ([]domain.LearningPath, int) {
+	var all []domain.LearningPath
+	for _, lp := range m.LearningPaths { all = append(all, lp) }
+	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+	if offset >= len(all) { return nil, len(all) }
+	end := offset + limit
+	if end > len(all) { end = len(all) }
+	return all[offset:end], len(all)
+}
+func (m *MockRepository) GetLearningPath(id string) (domain.LearningPath, bool) { lp, ok := m.LearningPaths[id]; return lp, ok }
+func (m *MockRepository) UpsertLearningPath(lp domain.LearningPath) { m.LearningPaths[lp.ID] = lp }
+func (m *MockRepository) DeleteLearningPath(id string) error {
+	_, ok := m.LearningPaths[id]
+	if !ok {
+		return fmt.Errorf("not found")
+	}
+	delete(m.LearningPaths, id)
+	return nil
+}
+func (m *MockRepository) ListGuidedCourses(offset, limit int) ([]domain.GuidedCourse, int) {
+	var all []domain.GuidedCourse
+	for _, gc := range m.GuidedCourses { all = append(all, gc) }
+	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+	if offset >= len(all) { return nil, len(all) }
+	end := offset + limit
+	if end > len(all) { end = len(all) }
+	return all[offset:end], len(all)
+}
+func (m *MockRepository) GetGuidedCourse(id string) (domain.GuidedCourse, bool) { gc, ok := m.GuidedCourses[id]; return gc, ok }
+func (m *MockRepository) UpsertGuidedCourse(gc domain.GuidedCourse) { m.GuidedCourses[gc.ID] = gc }
 func (m *MockRepository) SyncApprovedCourse(lp domain.LearningPath, gc domain.GuidedCourse, modules []domain.Module, lessons []domain.Lesson, contents []domain.ContentItem) error { return nil }
 func (m *MockRepository) DeleteGuidedCourse(id string) bool { return true }
 func (m *MockRepository) GetModule(id string) (domain.Module, bool) { return domain.Module{}, false }
+func (m *MockRepository) ListModulesByLearningPath(lpID string) []domain.Module { return nil }
 func (m *MockRepository) UpsertModule(mod domain.Module) {}
 func (m *MockRepository) DeleteModule(id string) bool { return true }
 func (m *MockRepository) GetLesson(id string) (domain.Lesson, bool) { return domain.Lesson{}, false }
@@ -155,14 +194,33 @@ func (m *MockRepository) UpdateXPConfig(config domain.XPConfig) {}
 func (m *MockRepository) SetXPConfig(config domain.XPConfig) {}
 func (m *MockRepository) ResolvePathDomainByContent(contentID string) string { return "compilers" }
 
-func (m *MockRepository) GetProgress(userID string) domain.Progress { return domain.Progress{} }
+func (m *MockRepository) GetProgress(userID string) domain.Progress {
+	return domain.Progress{
+		UserID:           userID,
+		CompletedLessons: make(map[string]bool),
+		CompletedContent: make(map[string]int),
+	}
+}
 func (m *MockRepository) SaveProgress(progress domain.Progress) {}
 func (m *MockRepository) GetCourseProgress(userID, courseID string) (domain.CourseProgress, bool) { key := userID + ":" + courseID; p, ok := m.CourseProgress[key]; return p, ok }
 func (m *MockRepository) SaveCourseProgress(progress domain.CourseProgress) { key := progress.UserID + ":" + progress.CourseID; m.CourseProgress[key] = progress }
 func (m *MockRepository) ListCourseProgressByUser(userID string) []domain.CourseProgress { var list []domain.CourseProgress; for _, p := range m.CourseProgress { if p.UserID == userID { list = append(list, p) } }; return list }
-func (m *MockRepository) GetCourseEnrollment(userID, courseID string) (domain.CourseEnrollment, bool) { return domain.CourseEnrollment{}, false }
-func (m *MockRepository) EnrollInCourse(userID, courseID string) domain.CourseEnrollment { return domain.CourseEnrollment{} }
-func (m *MockRepository) MarkCourseCompleted(userID, courseID string) (domain.CourseEnrollment, bool) { return domain.CourseEnrollment{}, false }
+func (m *MockRepository) GetCourseEnrollment(userID, courseID string) (domain.CourseEnrollment, bool) {
+	e, ok := m.Enrollments[userID+":"+courseID]
+	return e, ok
+}
+func (m *MockRepository) EnrollInCourse(userID, courseID string) domain.CourseEnrollment {
+	e := domain.CourseEnrollment{UserID: userID, CourseID: courseID, Status: "enrolled", CreatedAt: time.Now()}
+	m.Enrollments[userID+":"+courseID] = e
+	return e
+}
+func (m *MockRepository) MarkCourseCompleted(userID, courseID string) (domain.CourseEnrollment, bool) {
+	e, ok := m.Enrollments[userID+":"+courseID]
+	if !ok { return domain.CourseEnrollment{}, false }
+	e.Status = "completed"
+	m.Enrollments[userID+":"+courseID] = e
+	return e, true
+}
 
 func (m *MockRepository) ListPosts(includeHidden bool, search string) []domain.CommunityPost { return nil }
 func (m *MockRepository) GetPost(id string) (domain.CommunityPost, bool) { return m.Posts[id], true }
@@ -181,10 +239,22 @@ func (m *MockRepository) ListShopItems() []domain.ShopItem { if m.ShopItems == n
 func (m *MockRepository) UnlockShopItem(userID, itemID string) (domain.User, error) { return m.Users[userID], nil }
 func (m *MockRepository) EquipShopItem(userID, itemID string) (domain.User, error) { return m.Users[userID], nil }
 
-func (m *MockRepository) ListSessions(courseID, status string) []domain.MentoringSession { return nil }
-func (m *MockRepository) GetSession(id string) (domain.MentoringSession, bool) { return m.Sessions[id], true }
+func (m *MockRepository) ListSessions(courseID, status string) []domain.MentoringSession {
+	var result []domain.MentoringSession
+	for _, s := range m.Sessions {
+		if (courseID == "" || s.CourseID == courseID) && (status == "" || string(s.Status) == status) {
+			result = append(result, s)
+		}
+	}
+	return result
+}
+func (m *MockRepository) GetSession(id string) (domain.MentoringSession, bool) { s, ok := m.Sessions[id]; return s, ok }
 func (m *MockRepository) UpsertSession(session domain.MentoringSession) { m.Sessions[session.ID] = session }
-func (m *MockRepository) DeleteSession(id string) bool { delete(m.Sessions, id); return true }
+func (m *MockRepository) DeleteSession(id string) bool {
+	_, ok := m.Sessions[id]
+	delete(m.Sessions, id)
+	return ok
+}
 func (m *MockRepository) BookSession(userID, sessionID string) error { return nil }
 func (m *MockRepository) ListUserBookings(userID string) []domain.MentoringSession { return nil }
 
@@ -231,11 +301,32 @@ func (m *MockRepository) SetPublishedContentCatalogVersion(version int) bool { m
 func (m *MockRepository) ListContentCatalogVersions(limit int) []domain.ContentCatalogVersion { return nil }
 func (m *MockRepository) GetContentCatalogVersion(version int) (domain.ContentCatalogVersion, bool) { for _, v := range m.CatalogVersions { if v.Version == version { return v, true } }; return domain.ContentCatalogVersion{}, false }
 
-func (m *MockRepository) CreateProposal(proposal domain.ContentProposal) domain.ContentProposal { return proposal }
-func (m *MockRepository) GetProposal(id string) (domain.ContentProposal, bool) { return domain.ContentProposal{}, false }
-func (m *MockRepository) UpdateProposal(proposal domain.ContentProposal) bool { return true }
-func (m *MockRepository) ListProposals(status string) []domain.ContentProposal { return nil }
-func (m *MockRepository) ListProposalsByAuthor(authorID, status string) []domain.ContentProposal { return nil }
+func (m *MockRepository) CreateProposal(p domain.ContentProposal) domain.ContentProposal {
+	m.Proposals[p.ID] = p
+	return p
+}
+func (m *MockRepository) GetProposal(id string) (domain.ContentProposal, bool) { p, ok := m.Proposals[id]; return p, ok }
+func (m *MockRepository) UpdateProposal(proposal domain.ContentProposal) bool {
+	if _, ok := m.Proposals[proposal.ID]; !ok { return false }
+	m.Proposals[proposal.ID] = proposal
+	return true
+}
+func (m *MockRepository) ListProposals(status string) []domain.ContentProposal {
+	var result []domain.ContentProposal
+	for _, p := range m.Proposals {
+		if status == "all" || string(p.Status) == status { result = append(result, p) }
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].CreatedAt.Before(result[j].CreatedAt) })
+	return result
+}
+func (m *MockRepository) ListProposalsByAuthor(authorID, status string) []domain.ContentProposal {
+	var result []domain.ContentProposal
+	for _, p := range m.Proposals {
+		if p.AuthorID != authorID { continue }
+		if status == "all" || string(p.Status) == status { result = append(result, p) }
+	}
+	return result
+}
 
 func (m *MockRepository) ListExpiringSubscriptions(days int) []domain.User {
 	var expiring []domain.User
@@ -374,6 +465,13 @@ func (m *MockRepository) GetPoll(pollID string) (domain.SessionPoll, bool) {
 }
 
 func (m *MockRepository) CastVote(optionID, userID string, weight int) error {
+	for _, optionList := range m.PollVotes {
+		for _, v := range optionList {
+			if v.UserID == userID {
+				return fmt.Errorf("user already voted")
+			}
+		}
+	}
 	m.PollVotes[optionID] = append(m.PollVotes[optionID], domain.SessionPollVote{
 		OptionID:  optionID,
 		UserID:    userID,
@@ -426,6 +524,14 @@ func (m *MockRepository) CountPollVotesByOption(pollID string) (map[string][2]in
 		total += votes
 	}
 	return result, total
+}
+
+func (m *MockRepository) GetOptionReachedCountAt(optionID string, targetCount int) (time.Time, bool) {
+	votes := m.PollVotes[optionID]
+	if len(votes) < targetCount {
+		return time.Time{}, false
+	}
+	return votes[targetCount-1].CreatedAt, true
 }
 
 // OpenBadges

@@ -618,8 +618,9 @@ func (s *PlatformService) ScheduleMentoring(userID, sessionID string) error {
 		return errors.New("usuario no encontrado")
 	}
 
-	if user.Plan != domain.PlanPlus {
-		return errors.New("el agendamiento de monitorías es exclusivo para usuarios Plus")
+	// Base, Pro, and Plus can all book. FreeTrial cannot.
+	if user.Plan == domain.PlanFreeTrial {
+		return errors.New("el agendamiento de monitorías requiere un plan activo (Base, Pro o Plus)")
 	}
 
 	session, ok := s.repo.GetSession(sessionID)
@@ -641,6 +642,13 @@ func (s *PlatformService) ScheduleMentoring(userID, sessionID string) error {
 		if b.ID == sessionID {
 			return errors.New("ya estás agendado para esta sesión")
 		}
+	}
+
+	// Pro and Plus get free access. Base must pay the per-seat price set by the monitor.
+	// Payment enforcement will be implemented when payment gateway is integrated.
+	if user.Plan == domain.PlanBase && session.PricePerSeat > 0 {
+		// For now, allow booking; payment will be collected later via payment gateway.
+		// The frontend will show the price and warn the user.
 	}
 
 	return s.repo.BookSession(userID, sessionID)
@@ -916,16 +924,16 @@ func (s *PlatformService) UpdateMembership(userID, planRaw string) (domain.User,
 	return sanitizeUser(user), nil
 }
 
-func (s *PlatformService) ListLearningPaths() []domain.LearningPath {
-	return s.repo.ListLearningPaths()
+func (s *PlatformService) ListLearningPaths(offset, limit int) ([]domain.LearningPath, int) {
+	return s.repo.ListLearningPaths(offset, limit)
 }
 
 func (s *PlatformService) GetLearningPath(id string) (domain.LearningPath, bool) {
 	return s.repo.GetLearningPath(id)
 }
 
-func (s *PlatformService) ListGuidedCourses(plan domain.Plan) []map[string]interface{} {
-	courses := s.repo.ListGuidedCourses()
+func (s *PlatformService) ListGuidedCourses(plan domain.Plan, offset, limit int) ([]map[string]interface{}, int) {
+	courses, total := s.repo.ListGuidedCourses(offset, limit)
 	plan = normalizePlan(plan)
 	result := make([]map[string]interface{}, 0, len(courses))
 	for _, course := range courses {
@@ -947,7 +955,7 @@ func (s *PlatformService) ListGuidedCourses(plan domain.Plan) []map[string]inter
 			"available":      available,
 		})
 	}
-	return result
+	return result, total
 }
 
 func (s *PlatformService) GetGuidedCourse(id string, plan domain.Plan) (map[string]interface{}, bool) {
@@ -2790,6 +2798,10 @@ func (s *PlatformService) UpsertLearningPath(actorID string, item domain.Learnin
 	s.audit(actorID, "upsert_learning_path", "learning_path", item.ID)
 }
 
+func (s *PlatformService) DeleteLearningPath(id string) error {
+	return s.repo.DeleteLearningPath(id)
+}
+
 func (s *PlatformService) UpsertGuidedCourse(actorID string, item domain.GuidedCourse) {
 	s.repo.UpsertGuidedCourse(item)
 	s.audit(actorID, "upsert_guided_course", "guided_course", item.ID)
@@ -2877,6 +2889,23 @@ func (s *PlatformService) PublishContentCatalogVersion(actorID string, expectedP
 		"latestVersion":            strconv.Itoa(state.LatestVersion),
 		"reason":                   reason,
 	})
+
+	// Sync all published courses from the current catalog to structured tables
+	catalog, ok := s.repo.GetContentCatalog()
+	if ok {
+		var courses []map[string]interface{}
+		if err := json.Unmarshal(catalog, &courses); err == nil {
+			for _, course := range courses {
+				status, _ := course["status"].(string)
+				if status == "published" {
+					if err := s.syncCourseFromCatalog(course); err != nil {
+						log.Printf("publish: failed to sync course %v: %v", course["id"], err)
+					}
+				}
+			}
+		}
+	}
+
 	return nil
 }
 
@@ -3529,8 +3558,8 @@ func (s *PlatformService) applyApprovedProposal(proposal domain.ContentProposal)
 
 		switch proposal.Target {
 		case domain.ProposalTargetLearningPath:
-			if !s.repo.DeleteLearningPath(entityID) {
-				return errors.New("learning path not found")
+			if err := s.repo.DeleteLearningPath(entityID); err != nil {
+				return fmt.Errorf("learning path not found: %w", err)
 			}
 		case domain.ProposalTargetGuidedCourse:
 			if !s.repo.DeleteGuidedCourse(entityID) {
@@ -4388,11 +4417,9 @@ func (s *PlatformService) applyCatalogCourseApproval(courseID string) error {
 	}
 
 	found := false
-	var targetCourse map[string]interface{}
 	for i, course := range courses {
 		if id, _ := course["id"].(string); id == courseID {
 			courses[i]["status"] = "published"
-			targetCourse = courses[i]
 			found = true
 			break
 		}
@@ -4410,7 +4437,7 @@ func (s *PlatformService) applyCatalogCourseApproval(courseID string) error {
 	s.repo.ReplaceContentCatalog(updated)
 	s.repo.AppendContentCatalogVersion("system-approval", updated)
 
-	return s.syncCourseFromCatalog(targetCourse)
+	return nil
 }
 
 func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) error {
@@ -4735,18 +4762,11 @@ func (s *PlatformService) CastPollVote(actor domain.User, sessionID string, opti
 		return errors.New("debes seleccionar una opción")
 	}
 
-	// Determine vote weight
-	weight := 0
-	switch actor.Plan {
-	case domain.PlanPro, domain.PlanPlus:
-		if actor.Plan == domain.PlanPlus {
-			weight = 2
-		} else {
-			weight = 1
-		}
-	default:
-		return errors.New("los usuarios del plan Base no pueden votar en encuestas de horario. Mejora a Pro o Plus para participar")
+	// Only Plus users can vote on session schedule polls
+	if actor.Plan != domain.PlanPlus {
+		return errors.New("la votación de horarios es exclusiva para usuarios Plus. Mejora a Plus para participar")
 	}
+	weight := 1
 
 	// Validate option belongs to this poll
 	found := false
@@ -4805,40 +4825,54 @@ func (s *PlatformService) ResolveSessionPoll(actor domain.User, sessionID string
 		return time.Time{}, fmt.Errorf("se requieren al menos 3 votos para confirmar la sesión. Votos actuales: %d", totalVotes)
 	}
 
-	// Find the winning option by weighted sum
-	var selectedDate time.Time
-	bestWeighted := -1
-	var tiedOptions []time.Time
+	// Find the winning option by vote count (no weights).
+	// Tiebreaker: first option to reach the tied count wins.
+	bestCount := -1
+	var tiedOptionIDs []string
 	selectedOptionID := ""
 
 	for _, o := range poll.Options {
 		if counts, exists := voteCounts[o.OptionID]; exists {
-			weighted := counts[1] // [voteCount, weightedSum]
-			if weighted > bestWeighted {
-				bestWeighted = weighted
-				tiedOptions = []time.Time{o.ScheduledAt}
-				selectedOptionID = o.OptionID
-			} else if weighted == bestWeighted {
-				tiedOptions = append(tiedOptions, o.ScheduledAt)
+			count := counts[0] // voteCount (no longer using weighted sum)
+			if count > bestCount {
+				bestCount = count
+				tiedOptionIDs = []string{o.OptionID}
+			} else if count == bestCount {
+				tiedOptionIDs = append(tiedOptionIDs, o.OptionID)
 			}
 		}
 	}
 
-	if len(tiedOptions) > 1 && winningOptionID == "" {
-		return time.Time{}, errors.New("hay un empate. El monitor debe elegir la fecha ganadora")
+	if len(tiedOptionIDs) > 1 {
+		// Tiebreaker: the option that reached bestCount first wins
+		earliest := time.Now().AddDate(100, 0, 0)
+		for _, oid := range tiedOptionIDs {
+			reachedAt, ok := s.repo.GetOptionReachedCountAt(oid, bestCount)
+			if ok && reachedAt.Before(earliest) {
+				earliest = reachedAt
+				selectedOptionID = oid
+			}
+		}
+	} else if len(tiedOptionIDs) == 1 {
+		selectedOptionID = tiedOptionIDs[0]
 	}
 
-	// If monitor provided tiebreaker, use it
+	// If monitor provided explicit tiebreaker, it overrides
 	if winningOptionID != "" {
-		for _, o := range poll.Options {
-			if o.OptionID == winningOptionID {
-				selectedDate = o.ScheduledAt
-				selectedOptionID = o.OptionID
-				break
-			}
+		selectedOptionID = winningOptionID
+	}
+
+	if selectedOptionID == "" {
+		return time.Time{}, errors.New("no se pudo determinar una opción ganadora")
+	}
+
+	// Get the selected date
+	var selectedDate time.Time
+	for _, o := range poll.Options {
+		if o.OptionID == selectedOptionID {
+			selectedDate = o.ScheduledAt
+			break
 		}
-	} else {
-		selectedDate = tiedOptions[0]
 	}
 
 	// Resolve the poll

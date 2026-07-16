@@ -33,16 +33,18 @@ type Repository interface {
 	GetPasswordChangedUnix(userID string) int64
 
 	// Catalog
-	ListLearningPaths() []domain.LearningPath
+	ListLearningPaths(offset, limit int) ([]domain.LearningPath, int)
 	GetLearningPath(id string) (domain.LearningPath, bool)
 	UpsertLearningPath(lp domain.LearningPath)
-	DeleteLearningPath(id string) bool
-	ListGuidedCourses() []domain.GuidedCourse
+	DeleteLearningPath(id string) error
+
+	ListGuidedCourses(offset, limit int) ([]domain.GuidedCourse, int)
 	GetGuidedCourse(id string) (domain.GuidedCourse, bool)
 	UpsertGuidedCourse(gc domain.GuidedCourse)
 	SyncApprovedCourse(lp domain.LearningPath, gc domain.GuidedCourse, modules []domain.Module, lessons []domain.Lesson, contents []domain.ContentItem) error
 	DeleteGuidedCourse(id string) bool
 	GetModule(id string) (domain.Module, bool)
+	ListModulesByLearningPath(lpID string) []domain.Module
 	UpsertModule(m domain.Module)
 	DeleteModule(id string) bool
 	GetLesson(id string) (domain.Lesson, bool)
@@ -127,6 +129,7 @@ type Repository interface {
 	ResolvePoll(pollID string, resolvedAt time.Time) error
 	CancelPoll(pollID string) error
 	CountPollVotesByOption(pollID string) (map[string][2]int, int)
+	GetOptionReachedCountAt(optionID string, targetCount int) (time.Time, bool)
 
 	// OpenBadges
 	ListBadgeClasses() []domain.BadgeClass

@@ -70,11 +70,14 @@ export function useCatalog() {
           throw new Error("Failed to fetch catalog");
         }
 
-        const courses = await coursesRes.json();
-        const paths = await pathsRes.json();
+        const coursesData = await coursesRes.json();
+        const pathsData = await pathsRes.json();
 
-        setGuidedCourses(Array.isArray(courses) ? courses : []);
-        setLearningPaths(Array.isArray(paths) ? paths : []);
+        const courses = Array.isArray(coursesData) ? coursesData : (coursesData?.items ?? []);
+        const paths = Array.isArray(pathsData) ? pathsData : (pathsData?.items ?? []);
+
+        setGuidedCourses(courses);
+        setLearningPaths(paths);
         setError(null);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Unknown error");

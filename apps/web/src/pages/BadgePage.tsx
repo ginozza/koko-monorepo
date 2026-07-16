@@ -8,7 +8,6 @@ import { ExternalLink, Printer } from "lucide-react";
 type BadgeAssertion = {
   id: string; badgeClassId: string; userId: string;
   userName: string; userEmail: string; issuedOn: string;
-  founderName?: string;
   badgeClass: { id: string; name: string; description: string;
     imageUrl: string; issuerName: string; issuerUrl: string; courseId: string; };
 };
@@ -33,8 +32,9 @@ const BadgePage = () => {
       setAssertion(data);
       const badgeCourseId = data?.badgeClass?.courseId || "";
       const coursesRes = await fetch("/api/guided-courses").catch(() => null);
-      const courses = coursesRes?.ok ? await coursesRes.json() : [];
-      const matched = (courses || []).find((c: any) =>
+      const coursesData = coursesRes?.ok ? await coursesRes.json() : null;
+      const courses = coursesData?.items || (Array.isArray(coursesData) ? coursesData : []);
+      const matched = courses.find((c: any) =>
         c.learningPathId?.startsWith(badgeCourseId) || c.id?.includes(badgeCourseId?.replace("lp-", ""))
       );
       const realCourseId = matched?.id || badgeCourseId;
@@ -139,7 +139,7 @@ const BadgePage = () => {
               </div>
             </div>
 
-            {/* Signatures */}
+            {/* Signature */}
             <div className="flex items-end justify-center gap-8 pt-2">
               <div className="text-center min-w-[160px]">
                 <div className="h-12" />
@@ -147,13 +147,6 @@ const BadgePage = () => {
                 <p className="text-[10px] text-muted-foreground mt-1">Firma</p>
                 <p className="text-[10px] font-semibold text-foreground">Monitor responsable</p>
                 <p className="text-xs text-muted-foreground font-serif italic mt-0.5">{monitorName || "—"}</p>
-              </div>
-              <div className="text-center min-w-[160px]">
-                <div className="h-12" />
-                <div className="border-b-2 border-border/60 w-36 mx-auto" />
-                <p className="text-[10px] text-muted-foreground mt-1">Firma</p>
-                <p className="text-[10px] font-semibold text-foreground">Fundador</p>
-                <p className="text-xs text-muted-foreground font-serif italic mt-0.5">{assertion.founderName || "—"}</p>
               </div>
             </div>
           </div>

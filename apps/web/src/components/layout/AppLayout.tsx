@@ -30,9 +30,9 @@ export const AppLayout = ({ children }: { children: ReactNode }) => {
 
   if (loading && !isPublic) {
     return (
-      <div className="min-h-screen flex flex-col bg-background transition-colors duration-500">
+      <div className="min-h-screen flex flex-col bg-background">
         {/* Sticky placeholder header matching the real header structure — prevents layout shift */}
-        <div className="sticky top-0 z-40 bg-background shadow-sm transition-shadow duration-300 h-16 flex items-center px-4 md:px-8">
+        <div className="sticky top-0 z-40 bg-background shadow-sm h-16 flex items-center px-4 md:px-8">
           <div className="mx-auto flex w-full max-w-7xl items-center gap-2">
             <Skeleton className="h-8 w-8 rounded-lg" />
             <Skeleton className="h-6 w-16" />
@@ -58,7 +58,7 @@ export const AppLayout = ({ children }: { children: ReactNode }) => {
   const shouldUseMonitorHeader = user?.role === "instructor";
 
   return (
-    <div className="min-h-screen flex flex-col bg-background transition-colors duration-500">
+    <div className="min-h-screen flex flex-col bg-background">
       {!isPublic && (shouldUseMonitorHeader ? <MonitorHeader user={user} /> : <PlatformHeader user={user} />)}
       <main className="flex-1">
         {children}

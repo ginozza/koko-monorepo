@@ -36,6 +36,7 @@ const Register = () => {
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
+  const [googleFailed, setGoogleFailed] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -99,8 +100,10 @@ const Register = () => {
       }
     };
 
+    let cancelled = false;
+
     const initializeGoogle = () => {
-      if (!window.google?.accounts?.id || !googleButtonRef.current) {
+      if (cancelled || !window.google?.accounts?.id || !googleButtonRef.current) {
         return;
       }
 
@@ -127,13 +130,14 @@ const Register = () => {
         if (!googleButtonRef.current || googleButtonRef.current.childElementCount > 0) {
           return;
         }
+        setGoogleFailed(true);
         setError(`Google OAuth no se pudo inicializar en ${window.location.origin}. Verifica Authorized JavaScript origins para este client ID.`);
       }, 400);
     };
 
     if (window.google?.accounts?.id) {
       initializeGoogle();
-      return;
+      return () => { cancelled = true; };
     }
 
     const script = document.createElement("script");
@@ -141,12 +145,28 @@ const Register = () => {
     script.async = true;
     script.defer = true;
     script.onload = initializeGoogle;
+    script.onerror = () => {
+      if (!cancelled) {
+        setGoogleFailed(true);
+        setError("No se pudo cargar el servicio de Google. Verifica tu conexión o intenta más tarde.");
+      }
+    };
     document.head.appendChild(script);
 
     return () => {
+      cancelled = true;
       script.remove();
     };
   }, [navigate]);
+
+  useEffect(() => {
+    if (googleReady || googleFailed || !GOOGLE_CLIENT_ID) return;
+    const timer = window.setTimeout(() => {
+      setGoogleFailed(true);
+      setError("El servicio de Google está tardando demasiado. Usa correo y contraseña o recarga la página.");
+    }, 10000);
+    return () => window.clearTimeout(timer);
+  }, [googleReady, googleFailed]);
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -306,7 +326,12 @@ const Register = () => {
               <div className="flex justify-center">
                 <div ref={googleButtonRef} className="min-h-11" />
               </div>
-              {googleLoading || !googleReady ? <Skeleton className="mx-auto h-3 w-44 rounded-full" /> : null}
+              {!googleFailed && (googleLoading || !googleReady) ? <Skeleton className="mx-auto h-3 w-44 rounded-full" /> : null}
+              {googleFailed ? (
+                <p className="text-center text-xs text-muted-foreground">
+                  Google OAuth no disponible. Usa correo y contraseña para registrarte.
+                </p>
+              ) : null}
             </div>
           ) : (
             <p className="text-center text-xs text-muted-foreground">

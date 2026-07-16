@@ -112,11 +112,11 @@ const PricingSection = ({ hideHeading = false }: { hideHeading?: boolean }) => {
   };
 
   return (
-    <section className={hideHeading ? "py-0 bg-parchment" : "py-24 bg-parchment"}>
+    <section className={hideHeading ? "py-0 bg-ivory" : "py-24 bg-ivory"}>
       <div className="container mx-auto px-4 md:px-8">
         {!hideHeading && (
           <div className="mb-16 text-center">
-            <h2 className="mb-4 text-3xl font-serif font-medium text-foreground">Planes</h2>
+            <h2 className="mb-4 text-3xl font-semibold tracking-tight text-foreground">Planes</h2>
             <p className="text-warm-gray max-w-xl mx-auto leading-relaxed">
               Elige el plan que se ajuste a tu forma de aprender.
             </p>
