@@ -34,6 +34,7 @@ type MockRepository struct {
 	Enrollments        map[string]domain.CourseEnrollment
 	CourseReviews      map[string]domain.CourseReview
 	PostReports        map[string][]domain.CommunityReport
+	ProgressStore      map[string]domain.Progress
 	XPConfig           domain.XPConfig
 	Proposals          map[string]domain.ContentProposal
 	passwordChanged    map[string]int64
@@ -197,13 +198,21 @@ func (m *MockRepository) SetXPConfig(config domain.XPConfig) {}
 func (m *MockRepository) ResolvePathDomainByContent(contentID string) string { return "compilers" }
 
 func (m *MockRepository) GetProgress(userID string) domain.Progress {
+	if p, ok := m.ProgressStore[userID]; ok {
+		return p
+	}
 	return domain.Progress{
 		UserID:           userID,
 		CompletedLessons: make(map[string]bool),
 		CompletedContent: make(map[string]int),
 	}
 }
-func (m *MockRepository) SaveProgress(progress domain.Progress) {}
+func (m *MockRepository) SaveProgress(progress domain.Progress) {
+	if m.ProgressStore == nil {
+		m.ProgressStore = make(map[string]domain.Progress)
+	}
+	m.ProgressStore[progress.UserID] = progress
+}
 func (m *MockRepository) GetCourseProgress(userID, courseID string) (domain.CourseProgress, bool) { key := userID + ":" + courseID; p, ok := m.CourseProgress[key]; return p, ok }
 func (m *MockRepository) SaveCourseProgress(progress domain.CourseProgress) { key := progress.UserID + ":" + progress.CourseID; m.CourseProgress[key] = progress }
 func (m *MockRepository) ListCourseProgressByUser(userID string) []domain.CourseProgress { var list []domain.CourseProgress; for _, p := range m.CourseProgress { if p.UserID == userID { list = append(list, p) } }; return list }

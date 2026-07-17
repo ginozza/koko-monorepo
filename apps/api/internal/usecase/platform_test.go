@@ -789,7 +789,7 @@ func TestApplyProgressAlreadyCompleted(t *testing.T) {
 	repo := svc.repo.(*repository.MockRepository)
 	repo.XPConfig = domain.XPConfig{Exercise: 25}
 	repo.Users["u1"] = domain.User{ID: "u1", Email: "u@koko.dev", Plan: domain.PlanBase, GlobalXP: 100, DomainXP: map[string]int{}, IsActive: true}
-	repo.SaveCourseProgress(domain.CourseProgress{UserID: "u1", CourseID: "gc1", ActivityScores: map[string]int{"c1": 100}})
+	repo.SaveProgress(domain.Progress{UserID: "u1", CompletedLessons: make(map[string]bool), CompletedContent: map[string]int{"c1": 100}})
 	xp := svc.applyProgress("u1", domain.ContentItem{ID: "c1", Type: domain.ContentExercise, XPReward: 50}, 100)
 	if xp != 0 {
 		t.Errorf("expected 0 XP for already completed content, got %d", xp)
