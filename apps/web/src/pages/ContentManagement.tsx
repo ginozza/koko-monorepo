@@ -776,7 +776,7 @@ const ContentManagement = () => {
   };
 
   // Check Bunny connectivity via backend (never exposes API keys to client)
-  useEffect(() => { fetch(`${API_URL}/instructor/bunny/status`, { credentials: "include" }).then(r => r.ok && r.json().then((d: any) => setBunnyConnected(d.connected || false))).catch(() => {}) }, []);
+  useEffect(() => { fetch(`${API_URL}/instructor/bunny/status`, { credentials: "include" }).then(r => r.ok && r.json().then((d: { connected?: boolean }) => setBunnyConnected(d.connected || false))).catch(() => {}) }, []);
   const readingPreviewBlocks = editingActivity?.type === "reading"
     ? parseMarkdownPreviewBlocks(editingActivity.readingContent)
     : [];

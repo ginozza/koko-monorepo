@@ -34,7 +34,7 @@ const BadgePage = () => {
       const coursesRes = await fetch("/api/guided-courses").catch(() => null);
       const coursesData = coursesRes?.ok ? await coursesRes.json() : null;
       const courses = coursesData?.items || (Array.isArray(coursesData) ? coursesData : []);
-      const matched = courses.find((c: any) =>
+      const matched = courses.find((c: { learningPathId?: string; id?: string; title?: string }) =>
         c.learningPathId?.startsWith(badgeCourseId) || c.id?.includes(badgeCourseId?.replace("lp-", ""))
       );
       const realCourseId = matched?.id || badgeCourseId;

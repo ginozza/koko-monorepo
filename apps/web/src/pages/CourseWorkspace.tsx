@@ -97,7 +97,7 @@ const CourseWorkspace = () => {
         headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ classIndex: classIdx, pageIndex: pageIdx, viewMode: "page", activityScores: scores, completed: false }),
       });
-    } catch {}
+    } catch { /* intentionally empty */ }
   };
 
   useEffect(() => {

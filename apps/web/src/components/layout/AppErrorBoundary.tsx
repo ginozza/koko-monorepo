@@ -30,7 +30,7 @@ export class AppErrorBoundary extends Component<Props, State> {
           timestamp: new Date().toISOString(),
         }),
       }).catch(() => {});
-    } catch {}
+    } catch { /* intentionally empty */ }
   }
 
   render() {
