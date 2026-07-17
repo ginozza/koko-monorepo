@@ -18,7 +18,7 @@ jobs:
       - name: Install dependencies
         run: cd apps/api && go mod download
       - name: Run Tests
-        run: cd apps/api && go test -v ./...
+        run: cd apps/api && go test -v -cover ./...
       - name: Build
         run: cd apps/api && go build -v ./...
 
@@ -33,7 +33,7 @@ jobs:
       - name: Install dependencies
         run: cd apps/executor && go mod download
       - name: Run Tests
-        run: cd apps/executor && go test -v ./...
+        run: cd apps/executor && go test -v -cover ./...
       - name: Build
         run: cd apps/executor && go build -v ./...
 
@@ -51,6 +51,8 @@ jobs:
         run: cd apps/web && npm ci
       - name: Lint
         run: cd apps/web && npm run lint
+      - name: Run Tests
+        run: cd apps/web && npm test -- --coverage
       - name: Build
         run: cd apps/web && npm run build
 

@@ -31,3 +31,20 @@ _planning/
 
 # Quality
 .unlighthouse/
+
+# Coverage
+coverage/
+apps/web/coverage/
+
+# Screenshots
+screenshots/
+
+# Demo project
+koko-platform-demo/
+
+# Skills lock
+skills-lock.json
+
+# Claude
+.agents/
+.claude/

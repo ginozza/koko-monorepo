@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1200, initial-scale=1.0">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;600&display=swap');
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 1200px; height: 630px;
+    background: linear-gradient(135deg, #1a0a2e 0%, #2d1b69 40%, #8f43cb 100%);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Inter', sans-serif;
+    overflow: hidden; position: relative;
+  }
+  .card {
+    background: rgba(255,255,255,0.06);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 24px;
+    padding: 56px 72px;
+    text-align: center;
+    max-width: 900px;
+    position: relative;
+    z-index: 1;
+  }
+  .logo {
+    font-family: 'Playfair Display', serif;
+    font-size: 72px;
+    font-weight: 700;
+    color: #ffffff;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+  }
+  .tagline {
+    font-size: 28px;
+    color: rgba(255,255,255,0.75);
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    margin-bottom: 32px;
+  }
+  .pills {
+    display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;
+  }
+  .pill {
+    background: rgba(255,255,255,0.10);
+    border: 1px solid rgba(255,255,255,0.15);
+    border-radius: 999px;
+    padding: 10px 24px;
+    font-size: 18px;
+    color: rgba(255,255,255,0.85);
+    font-weight: 500;
+  }
+  .decoration {
+    position: absolute; border-radius: 50%; opacity: 0.08;
+  }
+  .d1 { width: 400px; height: 400px; background: #fff; top: -100px; right: -80px; }
+  .d2 { width: 250px; height: 250px; background: #8f43cb; bottom: -60px; left: -40px; opacity: 0.20; }
+  .d3 { width: 120px; height: 120px; background: #fff; bottom: 80px; right: 180px; opacity: 0.06; }
+</style>
+</head>
+<body>
+  <div class="d1 decoration"></div>
+  <div class="d2 decoration"></div>
+  <div class="d3 decoration"></div>
+  <div class="card">
+    <div class="logo">koko</div>
+    <div class="tagline">Aprendizaje técnico de alto nivel</div>
+    <div class="pills">
+      <span class="pill">Compiladores</span>
+      <span class="pill">Sistemas Operativos</span>
+      <span class="pill">Inteligencia Artificial</span>
+      <span class="pill">Sandbox interactivo</span>
+    </div>
+  </div>
+</body>
+</html>

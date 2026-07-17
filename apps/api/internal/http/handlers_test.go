@@ -1677,3 +1677,187 @@ func TestGetPaymentActivitySummary(t *testing.T) {
 	}
 	t.Logf("Activity summary returned %d", resp.Code)
 }
+
+func TestVerifyReplyEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	instructorAuth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+
+	resp := performRequest(fx.router, http.MethodPost, "/community/replies/reply-1/verify", instructorAuth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200 verifying reply, got %d: %s", resp.Code, resp.Body.String())
+	}
+
+	var reply domain.CommunityReply
+	if err := json.NewDecoder(resp.Body).Decode(&reply); err != nil {
+		t.Fatalf("failed decoding reply: %v", err)
+	}
+	if !reply.VerifiedByMonitor {
+		t.Fatalf("expected reply to be verified")
+	}
+}
+
+func TestVerifyReplyLearnerRejected(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+
+	resp := performRequest(fx.router, http.MethodPost, "/community/replies/reply-1/verify", auth, nil)
+	if resp.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for learner, got %d", resp.Code)
+	}
+}
+
+func TestVerifyReplyOwnReplyRejected(t *testing.T) {
+	fx := newTestFixture()
+	instructorAuth := authHeader(t, fx.service, "instructor@koko.dev", "instructor123")
+
+	// Create a reply written by instructor, then try to verify it
+	createPayload := []byte(`{"body":"Instructor reply body here"}`)
+	createResp := performRequest(fx.router, http.MethodPost, "/community/posts/post-1/replies", instructorAuth, createPayload)
+	if createResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating reply, got %d", createResp.Code)
+	}
+	var createdReply domain.CommunityReply
+	if err := json.NewDecoder(createResp.Body).Decode(&createdReply); err != nil {
+		t.Fatalf("failed decoding created reply: %v", err)
+	}
+
+	// Try to verify own reply: handler returns 400 Bad Request for this error
+	verifyResp := performRequest(fx.router, http.MethodPost, "/community/replies/"+createdReply.ID+"/verify", instructorAuth, nil)
+	if verifyResp.Code != http.StatusForbidden && verifyResp.Code != http.StatusConflict && verifyResp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400/403/409 verifying own reply, got %d: %s", verifyResp.Code, verifyResp.Body.String())
+	}
+}
+
+func TestReportHistoryEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+
+	// Create a report first by reporting the seeded post
+	userAuth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	reportPayload := []byte(`{"reason":"Contenido ofensivo detectado"}`)
+	reportResp := performRequest(fx.router, http.MethodPost, "/community/posts/post-1/report", userAuth, reportPayload)
+	if reportResp.Code != http.StatusCreated && reportResp.Code != http.StatusOK {
+		t.Fatalf("expected 200/201 reporting post, got %d", reportResp.Code)
+	}
+
+	// Query report history as admin
+	historyResp := performRequest(fx.router, http.MethodGet, "/instructor/reports/history?status=all&days=30", adminAuth, nil)
+	if historyResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 getting report history, got %d", historyResp.Code)
+	}
+}
+
+func TestCourseProgressEndpoints(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+
+	// Save progress
+	savePayload := []byte(`{"classIndex":0,"pageIndex":0,"viewMode":"page","completed":false}`)
+	saveResp := performRequest(fx.router, http.MethodPut, "/progress/courses/compilers-base-text", auth, savePayload)
+	if saveResp.Code != http.StatusOK && saveResp.Code != http.StatusCreated {
+		t.Fatalf("expected 200/201 saving progress, got %d: %s", saveResp.Code, saveResp.Body.String())
+	}
+
+	// Get progress
+	getResp := performRequest(fx.router, http.MethodGet, "/progress/courses/compilers-base-text", auth, nil)
+	if getResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 getting progress, got %d", getResp.Code)
+	}
+	var progress domain.CourseProgress
+	if err := json.NewDecoder(getResp.Body).Decode(&progress); err != nil {
+		t.Fatalf("failed decoding progress: %v", err)
+	}
+	if progress.CourseID != "compilers-base-text" {
+		t.Errorf("expected compilers-base-text, got %s", progress.CourseID)
+	}
+}
+
+func TestCourseProgressInvalidViewMode(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+
+	savePayload := []byte(`{"classIndex":0,"pageIndex":0,"viewMode":"invalid","completed":false}`)
+	saveResp := performRequest(fx.router, http.MethodPut, "/progress/courses/compilers-base-text", auth, savePayload)
+	if saveResp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid viewMode, got %d", saveResp.Code)
+	}
+}
+
+func TestCourseProgressNegativeIndex(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+
+	savePayload := []byte(`{"classIndex":-1,"pageIndex":0,"viewMode":"page","completed":false}`)
+	saveResp := performRequest(fx.router, http.MethodPut, "/progress/courses/compilers-base-text", auth, savePayload)
+	if saveResp.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for negative classIndex, got %d", saveResp.Code)
+	}
+}
+
+func TestResolveReportEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	userAuth := authHeader(t, fx.service, "user@koko.dev", "user123")
+
+	// Create a report
+	reportPayload := []byte(`{"reason":"Contenido ofensivo detectado"}`)
+	reportResp := performRequest(fx.router, http.MethodPost, "/community/posts/post-1/report", userAuth, reportPayload)
+	if reportResp.Code != http.StatusCreated && reportResp.Code != http.StatusOK {
+		t.Fatalf("expected 200/201 reporting, got %d", reportResp.Code)
+	}
+
+	var report domain.CommunityReport
+	if err := json.NewDecoder(reportResp.Body).Decode(&report); err != nil {
+		t.Fatalf("failed decoding report: %v", err)
+	}
+
+	// Resolve the report
+	resolveResp := performRequest(fx.router, http.MethodPost, "/instructor/reports/"+report.ID+"/resolve", adminAuth, nil)
+	if resolveResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 resolving report, got %d", resolveResp.Code)
+	}
+}
+
+func TestDismissReportEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	userAuth := authHeader(t, fx.service, "user@koko.dev", "user123")
+
+	reportPayload := []byte(`{"reason":"Contenido ofensivo detectado"}`)
+	reportResp := performRequest(fx.router, http.MethodPost, "/community/posts/post-1/report", userAuth, reportPayload)
+	if reportResp.Code != http.StatusCreated && reportResp.Code != http.StatusOK {
+		t.Fatalf("expected 200/201 reporting, got %d", reportResp.Code)
+	}
+	var report domain.CommunityReport
+	json.NewDecoder(reportResp.Body).Decode(&report)
+
+	dismissResp := performRequest(fx.router, http.MethodPost, "/instructor/reports/"+report.ID+"/dismiss", adminAuth, nil)
+	if dismissResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 dismissing report, got %d", dismissResp.Code)
+	}
+}
+
+func TestInstructorQueueEndpointWithData(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	userAuth := authHeader(t, fx.service, "user@koko.dev", "user123")
+
+	// Create a report so queue is non-empty
+	performRequest(fx.router, http.MethodPost, "/community/posts/post-1/report", userAuth,
+		[]byte(`{"reason":"Contenido ofensivo detectado"}`))
+
+	queueResp := performRequest(fx.router, http.MethodGet, "/instructor/reviews", adminAuth, nil)
+	if queueResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 getting instructor queue, got %d", queueResp.Code)
+	}
+}
+
+func TestModerateHidePostEndpoint(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+
+	resp := performRequest(fx.router, http.MethodPost, "/instructor/moderation/posts/post-1/hide", adminAuth, nil)
+	if resp.Code != http.StatusOK {
+		t.Fatalf("expected 200 hiding post, got %d", resp.Code)
+	}
+}
