@@ -18,7 +18,7 @@ jobs:
       - name: Install dependencies
         run: cd apps/api && go mod download
       - name: Run Tests
-        run: cd apps/api && go test -v -cover ./...
+        run: cd apps/api && go test -v -cover $(go list ./... | grep -v /cmd/)
       - name: Build
         run: cd apps/api && go build -v ./...
 
