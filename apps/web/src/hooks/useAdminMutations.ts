@@ -73,11 +73,11 @@ export function useCreateMonitor() {
 export function useUpdateMonitor() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, courseIds }: { id: string; courseIds: string[] }) =>
+    mutationFn: ({ id, ...rest }: { id: string; courseIds?: string[]; password?: string }) =>
       fetchJSON(`${API}/monitors/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ monitorCourseIds: courseIds }),
+        body: JSON.stringify(rest),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "monitors"] });

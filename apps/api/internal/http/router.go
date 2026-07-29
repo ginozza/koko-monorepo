@@ -125,6 +125,15 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/proposals/mine", h.InstructorMyProposals)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/monitors", h.AdminListMonitors)
 
+	// AI assistant routes for course creation & editing.
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Route("/ai", func(r chi.Router) {
+		r.Post("/chat", h.AIChat)
+		r.Post("/chat/stream", h.AIChatStream)
+		r.Post("/upload-pdf", h.AIUploadPDF)
+		r.Post("/session/reset", h.AIResetSession)
+		r.Get("/session", h.AIGetSession)
+	})
+
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Route("/admin", func(r chi.Router) {
 		r.Post("/learning-paths", h.AdminUpsertLearningPath)
 		r.Delete("/learning-paths/{id}", h.AdminDeleteLearningPath)

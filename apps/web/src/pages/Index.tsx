@@ -16,7 +16,7 @@ const Index = () => {
       <Helmet>
         <title>koko — Aprende compiladores, IA y sistemas operativos</title>
         <meta name="description" content="Plataforma académica universitaria. Teoría, práctica y ejecución real de código en compiladores, inteligencia artificial y sistemas operativos." />
-        <link rel="canonical" href="https://koko.dev" />
+        <link rel="canonical" href="https://kokoacademy.xyz" />
       </Helmet>
       <div className="min-h-screen bg-background text-foreground force-light">
         <LandingHeader />

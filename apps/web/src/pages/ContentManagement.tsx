@@ -5,6 +5,7 @@ import {
   BookMarked,
   Clock,
   Edit,
+  Eye,
   GraduationCap,
   Hourglass,
   Loader2,
@@ -23,6 +24,17 @@ import { MonitorMultiSelect } from "@/components/forms/MonitorMultiSelect";
 import { ClassEditor } from "@/components/forms/ClassEditor";
 import { StyledSelect } from "@/components/ui/StyledSelect";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { AIChatButton } from "@/components/ai/AIChatButton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 const API_URL = "/api";
 
@@ -50,7 +62,10 @@ type ActivityType =
   | "matching"
   | "code"
   | "lab"
-  | "video";
+  | "video"
+  | "exercise"
+  | "exam"
+  | "project";
 
 type TestCaseDraft = {
   id: string;
@@ -63,6 +78,13 @@ type MatchingPair = {
   id: string;
   left: string;
   right: string;
+};
+
+type ExamQuestion = {
+  id: string;
+  statement: string;
+  options: string[];
+  correctIndex: number;
 };
 
 type ActivityDraft = {
@@ -90,6 +112,9 @@ type ActivityDraft = {
   testCases: TestCaseDraft[];
   bunnyVideoId: string;
   videoUrl: string;
+  examMode?: "mcq" | "code";
+  examQuestions?: ExamQuestion[];
+  libraries?: string[];
 };
 
 type ClassDraft = {
@@ -148,6 +173,13 @@ const normalizeCodeLanguage = (language: string): CodeLanguage => {
   return normalized === "c" || normalized === "cpp" || normalized === "c++" ? "c" : "python";
 };
 
+// Rocky emits readingContent / statement as string[] — join them into a plain string so .replace() never crashes.
+const normalizeReadingContent = (value: unknown): string => {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return (value as unknown[]).map(String).join("\n\n");
+  return "";
+};
+
 const profileFlagsByRuntime: Record<RuntimeProfile, { requiresPosix: boolean; requiresLibraries: boolean }> = {
   minimal: { requiresPosix: false, requiresLibraries: false },
   posix: { requiresPosix: true, requiresLibraries: false },
@@ -175,7 +207,7 @@ const deriveRuntimeProfile = (requiresPosix: boolean, requiresLibraries: boolean
   return "minimal";
 };
 
-const parseMarkdownPreviewBlocks = (markdown?: string): Array<{ type: "h1" | "h2" | "h3" | "p" | "ul" | "code"; text?: string; items?: string[] }> => {
+const parseMarkdownPreviewBlocks = (markdown?: string): Array<{ type: "h1" | "h2" | "h3" | "p" | "ul" | "code"; text?: string; items?: string[]; lang?: string }> => {
   if (!markdown) return [];
   const lines = markdown.replace(/\r/g, "").split("\n");
   const blocks: Array<{ type: "h1" | "h2" | "h3" | "p" | "ul" | "code"; text?: string; items?: string[] }> = [];
@@ -191,13 +223,14 @@ const parseMarkdownPreviewBlocks = (markdown?: string): Array<{ type: "h1" | "h2
     }
 
     if (trimmed.startsWith("```")) {
+      const lang = trimmed.replace(/^```\s*/, "").trim() || undefined;
       const codeLines: string[] = [];
       index += 1;
       while (index < lines.length && !lines[index].trim().startsWith("```")) {
         codeLines.push(lines[index]);
         index += 1;
       }
-      blocks.push({ type: "code", text: codeLines.join("\n") });
+      blocks.push({ type: "code", text: codeLines.join("\n"), lang });
       index += 1;
       continue;
     }
@@ -244,10 +277,10 @@ const parseMarkdownPreviewBlocks = (markdown?: string): Array<{ type: "h1" | "h2
 
 const emptyActivity = (type: ActivityType): ActivityDraft => ({
   id: `activity-${nowID()}`,
-  title: "Actividad nueva",
+  title: type === "exam" ? "Nuevo examen" : type === "project" ? "Nuevo proyecto" : "Actividad nueva",
   type,
   prompt: "",
-  estimatedMinutes: 10,
+  estimatedMinutes: type === "exam" ? 60 : type === "project" ? 120 : 10,
   readingContent: "",
   language: "python",
   runtimeProfile: "minimal",
@@ -267,11 +300,11 @@ const emptyActivity = (type: ActivityType): ActivityDraft => ({
     { id: `pair-${nowID()}`, left: "", right: "" },
     { id: `pair-${nowID()}`, left: "", right: "" },
   ],
-  testCases: [
-    { id: `case-${nowID()}`, input: "", expectedOutput: "", hidden: false },
-  ],
+  testCases: type === "code" || type === "lab" || type === "exercise" || (type === "exam") ? [{ id: `case-${nowID()}`, input: "", expectedOutput: "", hidden: false }] : [],
   bunnyVideoId: "",
   videoUrl: "",
+  examMode: type === "exam" ? "mcq" : undefined,
+  examQuestions: type === "exam" ? [{ id: `eq-${nowID()}`, statement: "", options: ["", "", "", ""], correctIndex: 0 }] : undefined,
 });
 
 const emptyClass = (): ClassDraft => ({
@@ -292,41 +325,109 @@ const activityTypeLabel: Record<ActivityType, string> = {
   code: "Codigo",
   lab: "Laboratorio",
   video: "Video",
+  exercise: "Ejercicio",
+  exam: "Examen",
+  project: "Proyecto",
 };
 
 const allowedTypesByTier = (tier: TierType): ActivityType[] => {
   if (tier === "pro") {
-    return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab"];
+    return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "exercise", "exam", "project"];
   }
-  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab"];
+  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "exercise"];
 };
 
-const normalizeStoredCourses = (courses: CourseDraft[]): CourseDraft[] => courses.map((course) => ({
+
+
+const recalculateCourseMetrics = (course: CourseDraft): CourseDraft => {
+  let totalMinutes = 0;
+  let xp = 0;
+
+  const normalized = {
+    ...course,
+    classes: course.classes.map((courseClass) => ({
+      ...courseClass,
+      activities: courseClass.activities.map((activity) => {
+        totalMinutes += Number(activity.estimatedMinutes) || 10;
+
+        switch (activity.type) {
+          case "reading": xp += 10; break;
+          case "mcq": case "matching": xp += 20; break;
+          case "video": xp += 15; break;
+          case "code": xp += 30; break;
+          case "lab": xp += 40; break;
+          case "exercise": xp += 30; break;
+          case "exam": xp += 50; break;
+          case "project": xp += 80; break;
+          default: xp += 10;
+        }
+        return activity;
+      }),
+    })),
+  };
+
+  normalized.estimatedHours = Math.round((totalMinutes / 60) * 10) / 10;
+  if (xp > 0) xp += 100; // course completion bonus only if the course has activities
+  normalized.completionXP = xp;
+
+  return normalized;
+};
+
+const normalizeStoredCourses = (courses: CourseDraft[]): CourseDraft[] => courses.map((course) => recalculateCourseMetrics({
   ...course,
   classes: course.classes.map((courseClass) => ({
     ...courseClass,
-    activities: courseClass.activities.map((activity) => {
+    activities: courseClass.activities.map((activity, actIdx) => {
       const language = normalizeCodeLanguage(activity.language || "python");
+      const rawOptions = Array.isArray(activity.options) ? activity.options : [];
       const resolvedCorrectIndexes = Array.isArray(activity.correctIndexes)
-        ? activity.correctIndexes.filter((idx) => idx >= 0 && idx < (activity.options?.length || 0))
+        ? activity.correctIndexes.filter((idx) => idx >= 0 && idx < (rawOptions.length || 0))
         : [];
       const fallbackIndexes = typeof activity.correctIndex === "number" ? [activity.correctIndex] : [0];
       const correctIndexes = (resolvedCorrectIndexes.length > 0 ? resolvedCorrectIndexes : fallbackIndexes)
-        .filter((idx) => idx >= 0 && idx < (activity.options?.length || 0));
+        .filter((idx) => idx >= 0 && idx < (rawOptions.length || 0));
 
       const requiresPosix = Boolean(activity.requiresPosix);
       const requiresLibraries = Boolean(activity.requiresLibraries);
       const runtimeProfile = activity.runtimeProfile || deriveRuntimeProfile(requiresPosix, requiresLibraries);
 
+      // Ensure array fields are never undefined (Rocky often omits them)
+      const testCases = Array.isArray(activity.testCases)
+        ? activity.testCases
+        : [{ id: `case-${courseClass.id}-${actIdx}-0`, input: "", expectedOutput: "", hidden: false }];
+      const matchingPairs = Array.isArray(activity.matchingPairs)
+        ? activity.matchingPairs
+        : [{ id: `pair-0`, left: "", right: "" }, { id: `pair-1`, left: "", right: "" }];
+      const examQuestions = Array.isArray(activity.examQuestions) ? activity.examQuestions : [];
+
+      const statementText = normalizeReadingContent(activity.statement);
       return {
         ...activity,
+        // Generate a stable unique ID if Rocky didn't provide one
+        id: activity.id || `act-${courseClass.id}-${actIdx}`,
         language,
         runtimeProfile,
         requiresPosix,
         requiresLibraries,
-        options: activity.options && activity.options.length >= 2 ? activity.options : ["", ""],
+        options: rawOptions.length >= 2 ? rawOptions : ["", ""],
         correctIndexes: correctIndexes.length > 0 ? correctIndexes : [0],
         correctIndex: correctIndexes[0] ?? 0,
+        testCases,
+        matchingPairs,
+        examQuestions,
+        starterCode: activity.starterCode ?? "",
+        expectedOutput: activity.expectedOutput ?? "",
+        prompt: activity.prompt || statementText || "",
+        blankAnswer: activity.blankAnswer ?? "",
+        shortAnswer: activity.shortAnswer ?? "",
+        predictionCode: activity.predictionCode ?? "",
+        predictionOutput: activity.predictionOutput ?? "",
+        trueFalseAnswer: activity.trueFalseAnswer ?? true,
+        bunnyVideoId: activity.bunnyVideoId ?? "",
+        videoUrl: activity.videoUrl ?? "",
+        // Normalize: Rocky may emit these as string[] instead of string
+        readingContent: normalizeReadingContent(activity.readingContent),
+        statement: statementText,
       };
     }),
   })),
@@ -398,10 +499,40 @@ const ContentManagement = () => {
   const [classEditOpen, setClassEditOpen] = useState(false);
   const [courseError, setCourseError] = useState("");
   const [courseSuccess, setCourseSuccess] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [learningPaths, setLearningPaths] = useState<{ id: string; domain: string; title: string }[]>([]);
-  const uniqueLearningPaths = learningPaths.filter(
-    (lp, i, arr) => arr.findIndex((p) => p.domain === lp.domain) === i
-  );
+
+  const refreshCatalog = async () => {
+    const loaded = await readRemoteCourses();
+    if (loaded && loaded.length > 0) {
+      setCourses(loaded);
+      // Auto-refresh the currently editing course if it's open
+      setEditingCourse((current) => {
+        if (!current) return null;
+        const updatedCourse = loaded.find(c => c.id === current.id);
+        return updatedCourse ? { ...updatedCourse } : current;
+      });
+    }
+    // Also refresh learning paths in case new ones were created
+    fetch(`${API_URL}/learning-paths?limit=100`)
+      .then((r) => r.ok ? r.json() : null)
+      .then((data) => {
+        if (data?.items) setLearningPaths(data.items);
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    const handler = () => { void refreshCatalog(); };
+    window.addEventListener("catalog-updated", handler);
+    return () => window.removeEventListener("catalog-updated", handler);
+  }, []);
+  const uniqueLearningPaths = learningPaths
+    .sort((a, b) => {
+      // Prefer branch-level LPs (shorter IDs like "lp-compilers") over course-specific ones
+      return a.id.length - b.id.length;
+    })
+    .filter((lp, i, arr) => arr.findIndex((p) => p.domain === lp.domain) === i);
 
   // Bunny CDN connectivity is checked server-side. API keys are never exposed to the frontend.
   // Video uploads flow through POST /api/instructor/upload to keep credentials secure.
@@ -526,10 +657,10 @@ const ContentManagement = () => {
     }
   };
 
-  const handleDeleteCourse = async (courseID: string) => {
-    if (!window.confirm("Eliminar este curso? Esta accion no se puede deshacer.")) {
-      return;
-    }
+  const handleDeleteCourse = async () => {
+    if (!deleteConfirm) return;
+    const courseID = deleteConfirm;
+    setDeleteConfirm(null);
     const next = courses.filter((item) => item.id !== courseID);
     setCourses(next);
     try {
@@ -564,13 +695,15 @@ const ContentManagement = () => {
 
     setSavingEdit(true);
     try {
-      let totalMinutes = 0;
-      const normalized = {
+      const normalizedWithCleanActivities = {
         ...editingCourse,
         classes: editingCourse.classes.map((courseClass) => ({
           ...courseClass,
           activities: courseClass.activities.map((activity) => {
-            totalMinutes += activity.estimatedMinutes || 10;
+            // Normalize readingContent/statement: Rocky may emit these as string[]
+            const readingContent = normalizeReadingContent(activity.readingContent);
+            const statement = normalizeReadingContent(activity.statement);
+
             if (activity.type === "mcq") {
               const options = activity.options.length >= 2 ? activity.options : ["", ""];
               const validIndexes = activity.correctIndexes.filter((idx) => idx >= 0 && idx < options.length);
@@ -580,7 +713,8 @@ const ContentManagement = () => {
                 options,
                 correctIndexes,
                 correctIndex: correctIndexes[0],
-                readingContent: activity.readingContent,
+                readingContent,
+                statement,
               };
             }
 
@@ -589,7 +723,8 @@ const ContentManagement = () => {
                 ...activity,
                 language: normalizeCodeLanguage(activity.language),
                 runtimeProfile: deriveRuntimeProfile(activity.requiresPosix, activity.requiresLibraries),
-                readingContent: activity.readingContent,
+                readingContent,
+                statement,
                 testCases: [{ id: `case-${nowID()}`, input: "", expectedOutput: "", hidden: false }],
               };
             }
@@ -599,32 +734,17 @@ const ContentManagement = () => {
                 ...activity,
                 language: normalizeCodeLanguage(activity.language),
                 runtimeProfile: deriveRuntimeProfile(activity.requiresPosix, activity.requiresLibraries),
-                readingContent: activity.readingContent,
+                readingContent,
+                statement,
               };
             }
 
-            return { ...activity };
+            return { ...activity, readingContent, statement };
           }),
         })),
       };
-      
-      normalized.estimatedHours = Math.round((totalMinutes / 60) * 10) / 10;
-      let xp = 0;
-      editingCourse.classes.forEach((c) => {
-        c.activities.forEach((a) => {
-          switch (a.type) {
-            case "reading": xp += 10; break;
-            case "mcq": case "matching": xp += 20; break;
-            case "video": xp += 15; break;
-            case "code": xp += 30; break;
-            case "lab": xp += 40; break;
-            case "exam": xp += 50; break;
-            default: xp += 10;
-          }
-        });
-      });
-      xp += 100; // course completion bonus
-      normalized.completionXP = Math.max(xp, 10);
+
+      const normalized = recalculateCourseMetrics(normalizedWithCleanActivities);
 
       const next = courses.map((item) => (item.id === normalized.id ? normalized : item));
       setCourses(next);
@@ -797,6 +917,25 @@ const ContentManagement = () => {
 
   return (
     <div className="bn-page">
+      <AIChatButton currentCourse={editingCourse as Record<string, unknown> | null} username={user?.username} />
+
+      <AlertDialog open={deleteConfirm !== null} onOpenChange={(open) => { if (!open) setDeleteConfirm(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar curso</AlertDialogTitle>
+            <AlertDialogDescription>
+              Esta accion no se puede deshacer. El curso y todo su contenido se eliminaran permanentemente del catalogo.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteCourse} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Eliminar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       <main className="bn-container py-8">
         <div className="mb-8">
           <div className="flex items-center gap-3">
@@ -895,8 +1034,16 @@ const ContentManagement = () => {
                         <Button
                           variant="outline"
                           size="sm"
+                          className="gap-1.5"
+                          onClick={() => navigate(`/instructor/content/preview/${course.id}`)}
+                        >
+                          <Eye className="h-4 w-4" /> Vista previa
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
                           className="gap-1.5 text-destructive hover:bg-destructive/10"
-                          onClick={() => handleDeleteCourse(course.id)}
+                          onClick={() => setDeleteConfirm(course.id)}
                         >
                           <Trash2 className="h-4 w-4" /> Borrar
                         </Button>
@@ -1000,7 +1147,9 @@ const ContentManagement = () => {
             onUpdateCourse={setEditingCourse}
             onSave={async () => {
               if (!editingCourse) return;
-              const updated = courses.map((c) => c.id === editingCourse.id ? editingCourse : c);
+              const recalculated = recalculateCourseMetrics(editingCourse);
+              setEditingCourse(recalculated);
+              const updated = courses.map((c) => c.id === recalculated.id ? recalculated : c);
               setCourses(updated);
               if (catalogReady) await persistCourses(updated);
             }}
@@ -1027,7 +1176,15 @@ const ContentManagement = () => {
                   <Button onClick={() => void saveEditedCourse()} disabled={savingEdit} className="gap-2">
                     <Save className="h-4 w-4" /> {savingEdit ? "Guardando..." : "Guardar Borrador"}
                   </Button>
-                  
+
+                  <Button
+                    variant="outline"
+                    onClick={() => navigate(`/instructor/content/preview/${editingCourse.id}`)}
+                    className="gap-2"
+                  >
+                    <Eye className="h-4 w-4" /> Vista previa
+                  </Button>
+
                   {user?.role === "instructor" && (
                     <Button 
                       variant="secondary" 

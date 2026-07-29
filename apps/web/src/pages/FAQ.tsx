@@ -38,7 +38,7 @@ const faqItems = [
   },
   {
     q: "Ofrecen descuentos para estudiantes o planes institucionales?",
-    a: "Estamos desarrollando un plan B2B para universidades y departamentos academicos. Si eres profesor o coordinador de programa, escribenos a hola@koko.dev para explorar una licencia institucional.",
+    a: "Estamos desarrollando un plan B2B para universidades y departamentos academicos. Si eres profesor o coordinador de programa, escribenos a hola@kokoacademy.xyz para explorar una licencia institucional.",
   },
   {
     q: "Que tecnologias necesito para usar Koko?",

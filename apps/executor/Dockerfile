@@ -13,5 +13,6 @@ RUN addgroup -S docker && adduser -D -u 10001 koko && addgroup koko docker
 USER koko
 WORKDIR /home/koko
 COPY --from=builder /bin/executor /usr/local/bin/executor
+COPY prepull.sh /home/koko/prepull.sh
 EXPOSE 8081
-CMD ["/usr/local/bin/executor"]
+CMD ["sh", "-c", "/home/koko/prepull.sh & exec /usr/local/bin/executor"]

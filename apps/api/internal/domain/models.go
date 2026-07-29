@@ -2,6 +2,7 @@ package domain
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -184,6 +185,7 @@ type ContentItem struct {
 	RuntimeProfile          RuntimeProfile `json:"runtimeProfile,omitempty"`
 	RequiresPosix           bool           `json:"requiresPosix,omitempty"`
 	RequiresLibraries       bool           `json:"requiresLibraries,omitempty"`
+	Libraries               []string       `json:"libraries,omitempty"`
 	MonitorIDs              []string       `json:"monitorIds"`
 	TestCases               []TestCase     `json:"testCases"`
 	XPReward                int            `json:"xpReward"`
@@ -208,11 +210,36 @@ func (c *ContentItem) ExtraJSON() json.RawMessage {
 	if len(c.CorrectIndexes) > 0 {
 		extra["correctIndexes"] = c.CorrectIndexes
 	}
+	// Include type-specific metadata extracted from ReadingContent prefix
+	if meta := parseTypeMeta(c.ReadingContent); meta != nil {
+		if sc, ok := meta["starterCode"].(string); ok && sc != "" {
+			extra["starterCode"] = sc
+		}
+		if eo, ok := meta["expectedOutput"].(string); ok && eo != "" {
+			extra["expectedOutput"] = eo
+		}
+		if libs, ok := meta["libraries"].([]interface{}); ok && len(libs) > 0 {
+			extra["libraries"] = libs
+		}
+	}
 	if len(extra) == 0 {
 		return nil
 	}
 	b, _ := json.Marshal(extra)
 	return b
+}
+
+func parseTypeMeta(readingContent string) map[string]interface{} {
+	sep := "\n---\n"
+	idx := strings.Index(readingContent, sep)
+	if idx < 0 {
+		return nil
+	}
+	var meta map[string]interface{}
+	if err := json.Unmarshal([]byte(readingContent[:idx]), &meta); err != nil {
+		return nil
+	}
+	return meta
 }
 
 func (c *ContentItem) SetExtraFromJSON(raw []byte) {
@@ -287,7 +314,7 @@ type CourseMetadata struct {
 	CourseID                string      `json:"courseId"`
 	WhatYouWillLearn        []string    `json:"whatYouWillLearn"`
 	Skills                  []string    `json:"skills"`
-	EstimatedDurationHours  int         `json:"estimatedDurationHours"`
+	EstimatedDurationHours  float64     `json:"estimatedDurationHours"`
 	Level                   CourseLevel `json:"level"`
 	RatingAverage           float64     `json:"ratingAverage"`
 	RatingCount             int         `json:"ratingCount"`

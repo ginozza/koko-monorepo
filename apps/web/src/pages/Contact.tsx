@@ -22,10 +22,10 @@ const Contact = () => (
             <div>
               <h3 className="font-semibold text-foreground mb-1">Correo electronico</h3>
               <a
-                href="mailto:hola@koko.dev"
+                href="mailto:hola@kokoacademy.xyz"
                 className="text-warm-gray hover:text-terracotta transition-colors"
               >
-                hola@koko.dev
+                hola@kokoacademy.xyz
               </a>
               <p className="text-sm text-warm-gray mt-2">
                 Para consultas generales, soporte, propuestas institucionales o
@@ -105,8 +105,8 @@ const Contact = () => (
             </button>
             <p className="text-xs text-warm-gray text-center">
               Tambien puedes escribirnos directamente a{" "}
-              <a href="mailto:hola@koko.dev" className="text-terracotta hover:underline">
-                hola@koko.dev
+              <a href="mailto:hola@kokoacademy.xyz" className="text-terracotta hover:underline">
+                hola@kokoacademy.xyz
               </a>
             </p>
           </form>

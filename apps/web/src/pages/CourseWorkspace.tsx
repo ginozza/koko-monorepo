@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { csrfHeaders } from "@/lib/csrf";
 import { playSound } from "@/lib/sound";
+import { toast } from "sonner";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 
 interface GuidedCourse {
@@ -47,6 +48,7 @@ interface ContentItem {
   runtimeProfile?: string;
   requiresPosix?: boolean;
   requiresLibraries?: boolean;
+  starterCode?: string;
   testCases: Array<{ input: string; expectedOutput: string }>;
   xpReward: number;
   readingContent?: string;
@@ -433,7 +435,7 @@ const CourseWorkspace = () => {
                   </div>
                 </div>
                 <p className="mt-3 text-xs text-muted-foreground">
-                  Verificable en <Link to={`/badges/${earnedBadge.id}`} target="_blank" className="text-primary underline" rel="noreferrer">koko.academy/badges/{earnedBadge.id}</Link>
+                  Verificable en <Link to={`/badges/${earnedBadge.id}`} target="_blank" className="text-primary underline" rel="noreferrer">kokoacademy.xyz/badges/{earnedBadge.id}</Link>
                 </p>
               </div>
             )}
@@ -453,17 +455,17 @@ const CourseWorkspace = () => {
   }
 
   return (
-    <div className="bn-page">
-      <main className="bn-container py-6 md:py-8">
-        <div className="mb-4">
+    <div className="bn-page select-none">
+      <main className="bn-container py-6 md:py-8 flex flex-col min-h-[calc(100vh-64px)]">
+        <div className="mb-4 shrink-0">
           <h1 className="text-2xl font-bold text-foreground">{course.title}</h1>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <aside className="rounded-2xl border border-border/60 bg-card/35 p-3">
-            <p className="mb-2 text-xs uppercase tracking-[0.12em] text-muted-foreground">Ruta del módulo</p>
-            <h2 className="mb-3 text-sm font-semibold text-foreground">{currentModule?.title || "Módulo"}</h2>
-            <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">
+        <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] flex-1 min-h-0">
+          <aside className="rounded-2xl border border-border/60 bg-card/35 p-3 flex flex-col min-h-0">
+            <p className="mb-2 text-xs uppercase tracking-[0.12em] text-muted-foreground shrink-0">Ruta del módulo</p>
+            <h2 className="mb-3 text-sm font-semibold text-foreground shrink-0">{currentModule?.title || "Módulo"}</h2>
+            <div className="flex-1 space-y-2 overflow-y-auto pr-1">
               {steps.map((step, idx) => {
                 const active = idx === activeStepIndex;
                 const isCompleted = Boolean(completedByStep[step.id]);
@@ -495,12 +497,11 @@ const CourseWorkspace = () => {
             </div>
           </aside>
 
-          <section className="min-w-0 rounded-2xl border border-border/60 bg-card/35 p-4 md:p-5">
+          <section className="min-w-0 rounded-2xl border border-border/60 bg-card/35 p-4 md:p-5 flex flex-col">
             {activeStep ? (
               <>
-                <header className="mb-4">
-                  <p className="text-xs uppercase tracking-[0.12em] text-muted-foreground">{activeStep.lessonTitle}</p>
-                  <h3 className="mt-1 text-xl font-semibold text-foreground">{activeStep.title}</h3>
+                <header className="mb-4 shrink-0">
+                  <h3 className="text-xl font-semibold text-foreground">{activeStep.title}</h3>
                 </header>
 
                 {activeStep.kind === "video" ? (
@@ -525,6 +526,7 @@ const CourseWorkspace = () => {
                     </div>
                   </div>
                 ) : activeStep.content ? (
+                  <div className="flex-1 min-h-0 flex flex-col">
                   <Suspense fallback={<div className="flex items-center justify-center p-12"><Skeleton className="h-64 w-full max-w-3xl" /></div>}>
                     <ActivityRenderer
                       activity={activeStep.content}
@@ -542,12 +544,31 @@ const CourseWorkspace = () => {
                         const response = await fetch(`/api/content/${activeStep.content?.id}/submit`, {
                           method: "POST",
                           credentials: "include",
-                          headers: { "Content-Type": "application/json" },
+                          headers: { "Content-Type": "application/json", ...csrfHeaders() },
                           body: JSON.stringify(params),
                         });
 
                         if (!response.ok) {
-                          throw new Error("Failed to submit code");
+                          let errorMsg = "Failed to submit code";
+                          try {
+                            const errBody = await response.json();
+                            if (errBody?.error) errorMsg = errBody.error;
+                            if (errBody?.redirect) errorMsg += "|redirect:" + errBody.redirect;
+                          } catch { /* ignore parse errors */ }
+
+                          if (response.status === 403 && errorMsg.includes("prueba gratuita")) {
+                            toast.error("Prueba gratuita finalizada", {
+                              description: "Has alcanzado el limite de ejecuciones de tu prueba gratuita.",
+                              action: { label: "Ver planes", onClick: () => window.location.href = "/billing" },
+                              duration: 8000,
+                            });
+                          } else if (response.status === 429) {
+                            toast.error("Demasiadas ejecuciones", {
+                              description: "Has alcanzado el limite de ejecuciones por minuto. Espera unos segundos.",
+                              duration: 5000,
+                            });
+                          }
+                          throw new Error(errorMsg);
                         }
 
                         const payload = await response.json();
@@ -559,6 +580,7 @@ const CourseWorkspace = () => {
                       }}
                     />
                   </Suspense>
+                  </div>
                 ) : (
                   <div className="text-sm text-muted-foreground">No hay contenido para este paso.</div>
                 )}

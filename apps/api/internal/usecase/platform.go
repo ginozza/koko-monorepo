@@ -29,6 +29,7 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
+	"koko/api/internal/ai"
 	"koko/api/internal/domain"
 	"koko/api/internal/mail"
 	"koko/api/internal/repository"
@@ -97,6 +98,7 @@ type PlatformService struct {
 	mailer         mail.Mailer
 	paymentConfig  PaymentConfig
 	founderName    string
+	AIService      *ai.AIService
 }
 
 type Claims struct {
@@ -107,11 +109,16 @@ type Claims struct {
 }
 
 type ExecuteRequest struct {
-	Language       string `json:"language"`
-	RuntimeProfile string `json:"runtimeProfile,omitempty"`
-	Code           string `json:"code"`
-	Stdin          string `json:"stdin"`
-	TimeoutSeconds int    `json:"timeoutSeconds"`
+	Language       string   `json:"language"`
+	RuntimeProfile string   `json:"runtimeProfile,omitempty"`
+	Libraries      []string `json:"libraries,omitempty"`
+	Code           string   `json:"code"`
+	Stdin          string   `json:"stdin"`
+	TimeoutSeconds int      `json:"timeoutSeconds"`
+	// Preview-mode fields: when content isn't in the DB the frontend can
+	// supply the expected output and test cases directly.
+	ExpectedOutput string             `json:"expectedOutput,omitempty"`
+	TestCases      []domain.TestCase  `json:"testCases,omitempty"`
 }
 
 type executeQueueResponse struct {
@@ -1686,7 +1693,35 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 
 	content, ok := s.repo.GetContent(contentID)
 	if !ok {
-		return SubmissionReport{}, errors.New("content not found")
+		// Preview/unpublished content: use defaults from the request
+		if req.Language == "" {
+			return SubmissionReport{}, errors.New("content not found and no language specified")
+		}
+		// Build test cases from what the frontend sent
+		previewTestCases := req.TestCases
+		if len(previewTestCases) == 0 && req.ExpectedOutput != "" {
+			previewTestCases = []domain.TestCase{{Input: "", ExpectedOutput: req.ExpectedOutput}}
+		}
+		// Filter out empty placeholder test cases the editor always seeds
+		filtered := make([]domain.TestCase, 0, len(previewTestCases))
+		for _, tc := range previewTestCases {
+			if strings.TrimSpace(tc.Input) != "" || strings.TrimSpace(tc.ExpectedOutput) != "" {
+				filtered = append(filtered, tc)
+			}
+		}
+		// If all test cases were empty placeholders, fall back to expectedOutput
+		if len(filtered) == 0 && req.ExpectedOutput != "" {
+			filtered = []domain.TestCase{{Input: "", ExpectedOutput: req.ExpectedOutput}}
+		}
+		content = domain.ContentItem{
+			ID:                    contentID,
+			Type:                  domain.ContentCode,
+			Language:              req.Language,
+			RuntimeProfile:        domain.RuntimeProfile(req.RuntimeProfile),
+			Libraries:             req.Libraries,
+			TestCases:             filtered,
+			ExecutionTimeoutSeconds: 6,
+		}
 	}
 
 	now := time.Now()
@@ -1727,6 +1762,9 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	}
 	if req.RuntimeProfile == "" {
 		req.RuntimeProfile = string(content.RuntimeProfile)
+	}
+	if len(req.Libraries) == 0 {
+		req.Libraries = content.Libraries
 	}
 	runtimeProfile := normalizeRuntimeProfile(req.RuntimeProfile)
 	if runtimeProfile == "" {
@@ -1770,11 +1808,28 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	}
 	started := time.Now()
 
-	testResults := make([]TestCaseResult, 0, len(content.TestCases))
+	testCases := content.TestCases
+	hasSyntheticTestCase := false
+	if len(testCases) == 0 {
+		expectedOutput := ""
+		if extraJSON := content.ExtraJSON(); len(extraJSON) > 0 {
+			var extra map[string]interface{}
+			if err := json.Unmarshal(extraJSON, &extra); err == nil {
+				if eo, ok := extra["expectedOutput"].(string); ok {
+					expectedOutput = eo
+				}
+			}
+		}
+		testCases = []domain.TestCase{{Input: "", ExpectedOutput: expectedOutput}}
+		if expectedOutput == "" {
+			hasSyntheticTestCase = true
+		}
+	}
+	testResults := make([]TestCaseResult, 0, len(testCases))
 	passedCount := 0
 
-	for _, tc := range content.TestCases {
-		actual, err := s.execute(req.Language, runtimeProfile, req.Code, tc.Input, timeoutSeconds)
+	for _, tc := range testCases {
+		actual, err := s.execute(req.Language, runtimeProfile, req.Libraries, req.Code, tc.Input, timeoutSeconds)
 		if err != nil {
 			testResults = append(testResults, TestCaseResult{Input: tc.Input, Expected: tc.ExpectedOutput, Actual: err.Error(), Passed: false})
 			continue
@@ -1787,17 +1842,17 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	}
 
 	score := 0
-	if len(content.TestCases) > 0 {
-		score = int(float64(passedCount) / float64(len(content.TestCases)) * 100)
+	if len(testCases) > 0 {
+		score = int(float64(passedCount) / float64(len(testCases)) * 100)
 	}
-	passed := score == 100
+	passed := score == 100 && !hasSyntheticTestCase
 	if user.Plan == domain.PlanFreeTrial && passed && !user.TrialSandboxCompleted {
 		user.TrialSandboxCompleted = true
 		s.repo.SaveUser(user)
 	}
 
 	xpAwarded := s.applyProgress(userID, content, score)
-	feedback := fmt.Sprintf("%d/%d casos correctos.", passedCount, len(content.TestCases))
+	feedback := fmt.Sprintf("%d/%d casos correctos.", passedCount, len(testCases))
 	if passed {
 		feedback = "Validacion completa superada."
 	}
@@ -3680,7 +3735,7 @@ func defaultRuntimeProfileForLanguage(language string) domain.RuntimeProfile {
 	}
 }
 
-func (s *PlatformService) execute(language string, runtimeProfile domain.RuntimeProfile, code, stdin string, timeoutSeconds int) (string, error) {
+func (s *PlatformService) execute(language string, runtimeProfile domain.RuntimeProfile, libraries []string, code, stdin string, timeoutSeconds int) (string, error) {
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = 6
 	}
@@ -3691,6 +3746,7 @@ func (s *PlatformService) execute(language string, runtimeProfile domain.Runtime
 	payload := ExecuteRequest{
 		Language:       strings.ToLower(language),
 		RuntimeProfile: string(runtimeProfile),
+		Libraries:      libraries,
 		Code:           code,
 		Stdin:          stdin,
 		TimeoutSeconds: timeoutSeconds,
@@ -3736,6 +3792,13 @@ func (s *PlatformService) execute(language string, runtimeProfile domain.Runtime
 			resultReq, _ := http.NewRequest(http.MethodGet, url, nil)
 			resultResp, err := s.httpClient.Do(resultReq)
 			if err != nil {
+				continue
+			}
+			if resultResp.StatusCode >= 300 {
+				resultResp.Body.Close()
+				if resultResp.StatusCode == http.StatusNotFound {
+					return "", errors.New("execution job expired or not found")
+				}
 				continue
 			}
 			var result executeResultResponse
@@ -4297,7 +4360,13 @@ func xpForContentType(contentType domain.ContentType, cfg domain.XPConfig) int {
 func normalizeOutput(output string) string {
 	cleaned := strings.ReplaceAll(output, "\r\n", "\n")
 	cleaned = strings.ReplaceAll(cleaned, "\r", "\n")
-	return strings.TrimSpace(cleaned)
+	
+	lines := strings.Split(cleaned, "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimSpace(line)
+	}
+	
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 func contains(items []string, target string) bool {
@@ -4437,6 +4506,11 @@ func (s *PlatformService) applyCatalogCourseApproval(courseID string) error {
 	s.repo.ReplaceContentCatalog(updated)
 	s.repo.AppendContentCatalogVersion("system-approval", updated)
 
+	state := s.repo.GetContentCatalogState()
+	if err := s.PublishContentCatalogVersion(state.LatestVersion); err != nil {
+		log.Printf("publish error during approval: %v", err)
+	}
+
 	return nil
 }
 
@@ -4550,16 +4624,26 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 			if !ok { continue }
 			actID, _ := activity["id"].(string)
 			actTitle, _ := activity["title"].(string)
-			actPrompt, _ := activity["prompt"].(string)
 			actType, _ := activity["type"].(string)
+			actStatement := extractStringField(activity, "prompt", "statement", "enunciado")
 			actLang, _ := activity["language"].(string)
-			readingContent, _ := activity["readingContent"].(string)
+			readingContent := extractStringField(activity, "readingContent")
 
 			item := domain.ContentItem{
 				ID: actID, LessonID: lessonID, Type: domain.ContentType(actType),
-				Title: actTitle, Statement: actPrompt, Language: actLang,
+				Title: actTitle, Statement: actStatement, Language: actLang,
 				ReadingContent: readingContent,
 				XPReward: 10, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+			}
+
+			// Store type-specific data in ReadingContent as JSON for non-reading types
+			typeMeta := buildTypeMetadata(activity, actType)
+			if typeMeta != "" && actType != "reading" {
+				if item.ReadingContent != "" {
+					item.ReadingContent = typeMeta + "\n---\n" + item.ReadingContent
+				} else {
+					item.ReadingContent = typeMeta
+				}
 			}
 
 			if rawOpts, ok := activity["options"].([]interface{}); ok {
@@ -4605,6 +4689,106 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 	}
 
 	return nil
+}
+
+// extractStringField tries to get a string value from an activity map.
+// The parser may output values as []interface{} (JSON array from splitIntoParagraphs),
+// so it joins array elements with newlines.
+func extractStringField(activity map[string]interface{}, keys ...string) string {
+	for _, k := range keys {
+		if v, ok := activity[k]; ok {
+			switch val := v.(type) {
+			case string:
+				return val
+			case []interface{}:
+				parts := make([]string, 0, len(val))
+				for _, item := range val {
+					if s, ok := item.(string); ok {
+						parts = append(parts, s)
+					}
+				}
+				return strings.Join(parts, "\n\n")
+			}
+		}
+	}
+	return ""
+}
+
+// buildTypeMetadata creates a JSON string with activity-specific data
+// that doesn't fit into the ContentItem struct. This is stored in ReadingContent
+// for non-reading activity types so the frontend can render interactive UIs.
+func buildTypeMetadata(activity map[string]interface{}, actType string) string {
+	switch actType {
+	case "true_false":
+		tfAnswer, _ := activity["trueFalseAnswer"].(bool)
+		affirmation := extractStringField(activity, "statement", "Afirmación")
+		explicacion := extractStringField(activity, "explicacion")
+		b, _ := json.Marshal(map[string]interface{}{
+			"trueFalseAnswer": tfAnswer,
+			"affirmation":     affirmation,
+			"explicacion":     explicacion,
+		})
+		return string(b)
+	case "output_prediction":
+		code, _ := activity["predictionCode"].(string)
+		output, _ := activity["predictionOutput"].(string)
+		explicacion := extractStringField(activity, "explicacion")
+		b, _ := json.Marshal(map[string]interface{}{
+			"predictionCode":   code,
+			"predictionOutput": output,
+			"explicacion":      explicacion,
+		})
+		return string(b)
+	case "matching":
+		pairs := activity["matchingPairs"]
+		instrucciones := extractStringField(activity, "statement", "Instrucciones")
+		b, _ := json.Marshal(map[string]interface{}{
+			"matchingPairs": pairs,
+			"instrucciones": instrucciones,
+		})
+		return string(b)
+	case "fill_blank":
+		blankAnswer, _ := activity["blankAnswer"].(string)
+		explicacion := extractStringField(activity, "explicacion")
+		b, _ := json.Marshal(map[string]interface{}{
+			"blankAnswer": blankAnswer,
+			"explicacion": explicacion,
+		})
+		return string(b)
+	case "short_answer":
+		shortAnswer, _ := activity["shortAnswer"].(string)
+		explicacion := extractStringField(activity, "explicacion")
+		b, _ := json.Marshal(map[string]interface{}{
+			"shortAnswer": shortAnswer,
+			"explicacion": explicacion,
+		})
+		return string(b)
+	case "code", "lab", "exercise":
+		expectedOutput, _ := activity["expectedOutput"].(string)
+		starterCode, _ := activity["starterCode"].(string)
+		libraries, _ := activity["libraries"].([]interface{})
+		libStrs := make([]string, 0)
+		if libraries != nil {
+			for _, l := range libraries {
+				if s, ok := l.(string); ok { libStrs = append(libStrs, s) }
+			}
+		}
+		b, _ := json.Marshal(map[string]interface{}{
+			"expectedOutput": expectedOutput,
+			"starterCode":    starterCode,
+			"libraries":      libStrs,
+		})
+		return string(b)
+	case "exam":
+		examMode, _ := activity["examMode"].(string)
+		examQuestions := activity["examQuestions"]
+		b, _ := json.Marshal(map[string]interface{}{
+			"examMode":      examMode,
+			"examQuestions": examQuestions,
+		})
+		return string(b)
+	}
+	return ""
 }
 
 func reportReferenceTime(item domain.CommunityReport) time.Time {
@@ -4911,10 +5095,10 @@ func (s *PlatformService) ensureBadgeClasses() {
 			Description: "Completaste el curso de compiladores: análisis léxico, sintáctico y generación de código.",
 			ImageURL:    "/badges/compilers-foundations.svg",
 			CriteriaURL: "Completar todos los módulos y actividades del curso de Compiladores",
-			IssuerID:     "https://koko.academy/issuers/1",
+			IssuerID:     "https://kokoacademy.xyz/issuers/1",
 			IssuerName:   "Koko",
-			IssuerURL:    "https://koko.academy",
-			IssuerEmail:  "certificaciones@koko.academy",
+			IssuerURL:    "https://kokoacademy.xyz",
+			IssuerEmail:  "certificaciones@kokoacademy.xyz",
 			CourseID:     "lp-compilers",
 		},
 		{
@@ -4922,10 +5106,10 @@ func (s *PlatformService) ensureBadgeClasses() {
 			Description: "Completaste el curso de sistemas operativos: procesos, memoria, filesystems y concurrencia.",
 			ImageURL:    "/badges/os-foundations.svg",
 			CriteriaURL: "Completar todos los módulos y actividades del curso de Sistemas Operativos",
-			IssuerID:     "https://koko.academy/issuers/1",
+			IssuerID:     "https://kokoacademy.xyz/issuers/1",
 			IssuerName:   "Koko",
-			IssuerURL:    "https://koko.academy",
-			IssuerEmail:  "certificaciones@koko.academy",
+			IssuerURL:    "https://kokoacademy.xyz",
+			IssuerEmail:  "certificaciones@kokoacademy.xyz",
 			CourseID:     "lp-os",
 		},
 		{
@@ -4933,10 +5117,10 @@ func (s *PlatformService) ensureBadgeClasses() {
 			Description: "Completaste el curso de inteligencia artificial: búsqueda, ML y NLP.",
 			ImageURL:    "/badges/ai-foundations.svg",
 			CriteriaURL: "Completar todos los módulos y actividades del curso de Inteligencia Artificial",
-			IssuerID:     "https://koko.academy/issuers/1",
+			IssuerID:     "https://kokoacademy.xyz/issuers/1",
 			IssuerName:   "Koko",
-			IssuerURL:    "https://koko.academy",
-			IssuerEmail:  "certificaciones@koko.academy",
+			IssuerURL:    "https://kokoacademy.xyz",
+			IssuerEmail:  "certificaciones@kokoacademy.xyz",
 			CourseID:     "lp-ai",
 		},
 	}
@@ -5006,7 +5190,7 @@ func (s *PlatformService) GetBadgeAssertionLD(assertionID string) (*domain.Badge
 	ld := &domain.BadgeAssertionLD{
 		Context: []string{"https://w3id.org/openbadges/v3"},
 		Type:    []string{"Assertion"},
-		ID:      fmt.Sprintf("https://koko.academy/api/badges/%s", a.ID),
+		ID:      fmt.Sprintf("https://kokoacademy.xyz/api/badges/%s", a.ID),
 		Recipient: map[string]string{
 			"type":     "email",
 			"identity": user.Email,
@@ -5014,7 +5198,7 @@ func (s *PlatformService) GetBadgeAssertionLD(assertionID string) (*domain.Badge
 		},
 		Badge: map[string]any{
 			"type":        "BadgeClass",
-			"id":          fmt.Sprintf("https://koko.academy/api/badge-classes/%s", bc.ID),
+			"id":          fmt.Sprintf("https://kokoacademy.xyz/api/badge-classes/%s", bc.ID),
 			"name":        bc.Name,
 			"description": bc.Description,
 			"image":       map[string]string{"id": bc.ImageURL},

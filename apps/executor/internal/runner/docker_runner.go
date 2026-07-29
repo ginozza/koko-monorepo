@@ -46,12 +46,12 @@ func NewDockerRunner(defaultTimeoutSeconds, maxOutputBytes, memoryMB int, cpus f
 	}
 }
 
-func (r *DockerRunner) Run(parent context.Context, language, runtimeProfile, code, stdin string, timeoutSeconds int) (string, string, int, error) {
+func (r *DockerRunner) Run(parent context.Context, language, runtimeProfile string, libraries []string, code, stdin string, timeoutSeconds int) (string, string, int, error) {
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = r.defaultTimeoutSeconds
 	}
 
-	image, script, err := buildExecutionPlan(strings.ToLower(language), runtimeProfile, code)
+	image, script, err := buildExecutionPlan(strings.ToLower(language), runtimeProfile, libraries, code)
 	if err != nil {
 		return "", "", -1, err
 	}
@@ -67,7 +67,7 @@ func (r *DockerRunner) Run(parent context.Context, language, runtimeProfile, cod
 		"--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges",
 		"--read-only",
-		"--tmpfs", "/tmp:rw,noexec,nosuid,size=64m",
+		"--tmpfs", "/tmp:rw,exec,nosuid,size=64m",
 		"--ulimit", "nofile=128:128",
 		"--ulimit", "nproc=128:128",
 		"--user", "1000:1000",
@@ -134,7 +134,7 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func buildExecutionPlan(language, runtimeProfile, code string) (string, string, error) {
+func buildExecutionPlan(language, runtimeProfile string, libraries []string, code string) (string, string, error) {
 	encoded := base64.StdEncoding.EncodeToString([]byte(code))
 	profile := strings.ToLower(strings.TrimSpace(runtimeProfile))
 	if profile == "" {
@@ -142,28 +142,46 @@ func buildExecutionPlan(language, runtimeProfile, code string) (string, string, 
 	}
 	needsFullRuntime := profile == "libs" || profile == "posix-libs"
 
+	installPrefix := buildInstallPrefix(language, needsFullRuntime, libraries)
+
 	switch language {
 	case "python":
-		if needsFullRuntime {
-			return "python:3.12-slim", fmt.Sprintf("printf '%%s' '%s' | base64 -d > /tmp/main.py && python /tmp/main.py", encoded), nil
-		}
-		return "python:3.12-alpine", fmt.Sprintf("printf '%%s' '%s' | base64 -d > /tmp/main.py && python /tmp/main.py", encoded), nil
+		img := "python:3.12-alpine"
+		if needsFullRuntime { img = "python:3.12-slim" }
+		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.py && python /tmp/main.py", installPrefix, encoded), nil
 	case "c":
-		if needsFullRuntime {
-			return "gcc:14", fmt.Sprintf("printf '%%s' '%s' | base64 -d > /tmp/main.c && gcc /tmp/main.c -O2 -std=c11 -o /tmp/main && /tmp/main", encoded), nil
-		}
-		return "gcc:14-alpine", fmt.Sprintf("printf '%%s' '%s' | base64 -d > /tmp/main.c && gcc /tmp/main.c -O2 -std=c11 -o /tmp/main && /tmp/main", encoded), nil
+		img := "gcc:14"
+		if needsFullRuntime { img = "gcc:14" }
+		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && gcc /tmp/main.c -O2 -std=c11 -o /tmp/main && /tmp/main", installPrefix, encoded), nil
 	case "cpp", "c++":
-		if needsFullRuntime {
-			return "gcc:14", fmt.Sprintf("printf '%%s' '%s' | base64 -d > /tmp/main.cpp && g++ /tmp/main.cpp -O2 -std=c++17 -o /tmp/main && /tmp/main", encoded), nil
-		}
-		return "gcc:14-alpine", fmt.Sprintf("printf '%%s' '%s' | base64 -d > /tmp/main.cpp && g++ /tmp/main.cpp -O2 -std=c++17 -o /tmp/main && /tmp/main", encoded), nil
+		img := "gcc:14"
+		if needsFullRuntime { img = "gcc:14" }
+		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.cpp && g++ /tmp/main.cpp -O2 -std=c++17 -o /tmp/main && /tmp/main", installPrefix, encoded), nil
 	case "rust":
-		if needsFullRuntime {
-			return "rust:1.77", fmt.Sprintf("printf '%%s' '%s' | base64 -d > /tmp/main.rs && rustc /tmp/main.rs -O -o /tmp/main && /tmp/main", encoded), nil
-		}
-		return "rust:1.77-alpine3.19", fmt.Sprintf("printf '%%s' '%s' | base64 -d > /tmp/main.rs && rustc /tmp/main.rs -O -o /tmp/main && /tmp/main", encoded), nil
+		img := "rust:1.77-slim-bookworm"
+		if needsFullRuntime { img = "rust:1.77" }
+		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.rs && rustc /tmp/main.rs -O -o /tmp/main && /tmp/main", installPrefix, encoded), nil
 	default:
 		return "", "", fmt.Errorf("unsupported language: %s", language)
 	}
+}
+
+func buildInstallPrefix(language string, fullRuntime bool, libraries []string) string {
+	if len(libraries) == 0 {
+		return ""
+	}
+	switch language {
+	case "python":
+		pkgs := strings.Join(libraries, " ")
+		return fmt.Sprintf("pip install %s --no-cache-dir -q 2>/dev/null && ", pkgs)
+	case "c", "cpp", "c++", "rust":
+		// Install system packages via apk (alpine) or apt (full/debian)
+		if fullRuntime {
+			pkgs := strings.Join(libraries, " ")
+			return fmt.Sprintf("apt-get update -qq && apt-get install -y -qq %s 2>/dev/null && rm -rf /var/lib/apt/lists/* && ", pkgs)
+		}
+		pkgs := strings.Join(libraries, " ")
+		return fmt.Sprintf("apk add --no-cache -q %s 2>/dev/null && ", pkgs)
+	}
+	return ""
 }

@@ -121,6 +121,7 @@ export interface MonitorAccount {
   plan: string;
   monitorCourseIds: string[];
   hoursTaught: number;
+  password?: string;
 }
 
 export function useAdminMonitors() {

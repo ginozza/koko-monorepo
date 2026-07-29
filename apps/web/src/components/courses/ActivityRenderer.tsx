@@ -1,9 +1,15 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import Editor from "@monaco-editor/react";
+import hljs from "highlight.js";
+import "highlight.js/styles/github-dark.css";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { playSound } from "@/lib/sound";
+import { ExamRenderer } from "./ExamRenderer";
+import { ProjectNotebook } from "./ProjectNotebook";
+import { KokoWatermark } from "./KokoWatermark";
+import { Play, Trash2 } from "lucide-react";
 
 type ActivityType = "exercise" | "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code";
 
@@ -16,6 +22,7 @@ interface ContentActivity {
   runtimeProfile?: string;
   requiresPosix?: boolean;
   requiresLibraries?: boolean;
+  starterCode?: string;
   testCases?: Array<{ input: string; expectedOutput: string }>;
   xpReward?: number;
   readingContent?: string;
@@ -33,6 +40,8 @@ type ActivityRendererProps = {
     language: string;
     runtimeProfile?: string;
     code: string;
+    expectedOutput?: string;
+    testCases?: Array<{ input: string; expectedOutput: string }>;
   }) => Promise<{
     score: number;
     feedback: string;
@@ -42,269 +51,565 @@ type ActivityRendererProps = {
 
 const codeTypes = new Set(["exercise", "exam", "project", "lab", "code"]);
 
+function renderMarkdown(md: string | string[] | unknown): string {
+  const raw = Array.isArray(md) ? (md as string[]).join("\n\n") : typeof md === "string" ? md : "";
+  if (!raw) return "";
+  const lines = raw.replace(/\r/g, "").split("\n");
+  const html: string[] = [];
+  let i = 0;
+  const formatInline = (text: string) =>
+    text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*(.+?)\*/g, "<em>$1</em>")
+        .replace(/`(.+?)`/g, "<code class=\"bg-muted px-1 rounded text-xs\">$1</code>");
+  while (i < lines.length) {
+    const line = lines[i]; const trimmed = line.trim();
+    if (!trimmed) { i++; continue; }
+    if (trimmed.startsWith("```")) {
+      const lang = trimmed.replace(/^```\s*/, "").trim() || undefined;
+      const codeLines: string[] = []; i++;
+      while (i < lines.length && !lines[i].trim().startsWith("```")) { codeLines.push(lines[i]); i++; }
+      const rawCode = codeLines.join("\n");
+      let highlighted = "";
+      try { highlighted = lang ? hljs.highlight(rawCode, { language: lang }).value : hljs.highlightAuto(rawCode).value; }
+      catch { highlighted = hljs.highlightAuto(rawCode).value; }
+      html.push(`<pre class="bg-muted/50 rounded-lg p-3 text-xs overflow-x-auto my-2"><code class="hljs">${highlighted}</code></pre>`);
+      i++; continue;
+    }
+    if (/^#{1,3}\s+/.test(trimmed)) {
+      const level = trimmed.match(/^(#{1,3})/)![1].length;
+      const text = trimmed.replace(/^#{1,3}\s+/, "");
+      const tag = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
+      html.push(`<${tag} class="font-semibold text-foreground mt-4 mb-2">${formatInline(text)}</${tag}>`);
+      i++; continue;
+    }
+    if (trimmed.startsWith(">")) {
+      const quoteLines: string[] = [];
+      while (i < lines.length && lines[i].trim().startsWith(">")) { quoteLines.push(lines[i].trim().replace(/^>\s?/, "")); i++; }
+      html.push(`<blockquote class="border-l-2 border-primary/50 pl-4 italic text-muted-foreground my-2">${quoteLines.map(formatInline).join("<br />")}</blockquote>`);
+      continue;
+    }
+    if (trimmed.startsWith("---")) { html.push('<hr class="my-4 border-border/40" />'); i++; continue; }
+    if (/^\s*[-*]\s+/.test(trimmed)) {
+      const items: string[] = [];
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i].trim())) { items.push(lines[i].trim().replace(/^\s*[-*]\s+/, "")); i++; }
+      html.push(`<ul class="list-disc pl-5 space-y-1 my-2">${items.map(item => `<li class="text-muted-foreground text-sm">${formatInline(item)}</li>`).join("")}</ul>`);
+      continue;
+    }
+    if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
+      const tableRows: string[][] = [];
+      while (i < lines.length && lines[i].trim().startsWith("|") && lines[i].trim().endsWith("|")) {
+        tableRows.push(lines[i].trim().split("|").slice(1, -1).map(c => c.trim())); i++;
+      }
+      if (tableRows.length >= 2) {
+        const header = tableRows[0];
+        const bodyRows = tableRows.filter((_, idx) => idx > 0 && !/^[-:|\s]+$/.test(tableRows[idx].join("")));
+        html.push(`<div class="overflow-x-auto my-3"><table class="w-full text-xs text-muted-foreground border-collapse"><thead><tr class="border-b border-border/60">${header.map(h => `<th class="px-2 py-1.5 text-left font-medium text-foreground">${formatInline(h)}</th>`).join("")}</tr></thead><tbody>${bodyRows.map(row => `<tr class="border-b border-border/30">${row.map(c => `<td class="px-2 py-1.5">${formatInline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      }
+      continue;
+    }
+    const paraLines: string[] = [trimmed]; i++;
+    while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|>|```|\s*[-*]\s|---|\|)/.test(lines[i].trim())) { paraLines.push(lines[i].trim()); i++; }
+    html.push(`<p class="text-muted-foreground text-sm leading-relaxed my-1">${formatInline(paraLines.join(" "))}</p>`);
+  }
+  return html.join("\n");
+}
 
 const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: ActivityRendererProps) => {
-  const [codeDraft, setCodeDraft] = useState("// escribe tu solucion aqui\n");
+  const starter = activity.starterCode || "";
+  const [codeDraft, setCodeDraft] = useState(starter || "// escribe tu solucion aqui\n");
   const [evaluatingCode, setEvaluatingCode] = useState(false);
   const [output, setOutput] = useState<Array<{ input: string; expected: string; actual: string; passed: boolean }>>([]);
   const [mcqChoice, setMcqChoice] = useState(-1);
   const [mcqAttempts, setMcqAttempts] = useState(0);
   const [mcqFeedback, setMcqFeedback] = useState<"correct" | "wrong" | null>(null);
   const [shortAnswer, setShortAnswer] = useState("");
+  const [shortAnswerSubmitted, setShortAnswerSubmitted] = useState(false);
+  const [runOutput, setRunOutput] = useState("");
 
-  const isCode = codeTypes.has(activity.type);
+  useEffect(() => {
+    setCodeDraft(starter || "// escribe tu solucion aqui\n");
+    setOutput([]);
+    setRunOutput("");
+    setMcqChoice(-1);
+    setMcqFeedback(null);
+    setShortAnswer("");
+    setShortAnswerSubmitted(false);
+  }, [activity.id, starter]);
+
+  const editorContainerRef = useRef<HTMLDivElement>(null);
+  const [editorHeight, setEditorHeight] = useState(400);
+  const prevHeightRef = useRef(0);
+  useEffect(() => {
+    const el = editorContainerRef.current;
+    if (!el) return;
+    const updateHeight = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 50 && Math.abs(h - prevHeightRef.current) > 5) { prevHeightRef.current = h; setEditorHeight(h); }
+    };
+    updateHeight();
+    const obs = new ResizeObserver(updateHeight);
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [activity.type]);
 
   const editorLanguage = useMemo(() => {
     const normalized = (activity.language || "text").toLowerCase();
     return normalized === "c++" ? "cpp" : normalized;
   }, [activity.language]);
 
-  const handleMarkComplete = () => {
-    playSound("success");
-    onComplete(activity.id, 100);
+  // Extract expectedOutput from readingContent metadata for preview-mode submissions
+  const activityMeta = useMemo(() => parseActivityMeta(activity.readingContent), [activity.readingContent]);
+  const expectedOutput = (activityMeta?.expectedOutput as string) || "";
+
+  const handleRunCode = async () => {
+    if (!onRunCode) { setRunOutput("(ejecucion no disponible en esta vista)"); return; }
+    setEvaluatingCode(true);
+    setRunOutput("");
+    setOutput([]);
+    try {
+      const result = await onRunCode({ activityID: activity.id, contentID: activity.id, language: activity.language || "text", runtimeProfile: activity.runtimeProfile, code: codeDraft, expectedOutput, testCases: activity.testCases });
+      const tcs = result.testCases || [];
+      setOutput(tcs);
+      if (tcs.length === 0) {
+        setRunOutput(result.feedback || "(ejecución completada)");
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "fallo al ejecutar";
+      setRunOutput("Error: " + msg.split("|redirect:")[0]);
+    }
+    finally { setEvaluatingCode(false); }
   };
+
+  const handleMarkComplete = () => { playSound("success"); onComplete(activity.id, 100); };
 
   const handleMCQSubmit = () => {
     if (mcqChoice < 0) return;
-    const isCorrect = activity.correctIndexes?.includes(mcqChoice);
-    if (isCorrect) {
-      setMcqFeedback("correct");
-      playSound("success");
+    if (activity.correctIndexes?.includes(mcqChoice)) {
+      setMcqFeedback("correct"); playSound("success");
       setTimeout(() => onComplete(activity.id, 100), 600);
     } else {
-      setMcqFeedback("wrong");
-      setMcqAttempts((n) => n + 1);
-      setTimeout(() => {
-        setMcqFeedback(null);
-        setMcqChoice(-1);
-      }, 1200);
+      setMcqFeedback("wrong"); setMcqAttempts((n) => n + 1);
+      setTimeout(() => { setMcqFeedback(null); setMcqChoice(-1); }, 1200);
     }
   };
 
   const handleCodeSubmit = async () => {
-    if (!onRunCode) {
-      onComplete(activity.id, 100);
-      return;
-    }
-
+    if (!onRunCode) { onComplete(activity.id, 100); return; }
     setEvaluatingCode(true);
+    setRunOutput("");
     try {
-      const evaluated = await onRunCode({
-        activityID: activity.id,
-        contentID: activity.id,
-        language: activity.language || "text",
-        runtimeProfile: activity.runtimeProfile,
-        code: codeDraft,
-      });
-      setOutput(evaluated.testCases);
+      const evaluated = await onRunCode({ activityID: activity.id, contentID: activity.id, language: activity.language || "text", runtimeProfile: activity.runtimeProfile, code: codeDraft, expectedOutput, testCases: activity.testCases });
+      const tcs = evaluated.testCases || [];
+      setOutput(tcs);
+      if (tcs.length === 0) {
+        setRunOutput(evaluated.feedback || "(ejecución completada)");
+      }
       if (evaluated.score > 0) playSound("success");
       onComplete(activity.id, evaluated.score);
-    } finally {
-      setEvaluatingCode(false);
-    }
+    } finally { setEvaluatingCode(false); }
   };
 
-  const renderMarkdown = (md: string) => {
-    if (!md) return "";
-    const lines = md.replace(/\r/g, "").split("\n");
-    const html: string[] = [];
-    let i = 0;
-
-    const formatInline = (text: string) =>
-      text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-          .replace(/\*(.+?)\*/g, "<em>$1</em>")
-          .replace(/`(.+?)`/g, "<code class=\"bg-muted px-1 rounded text-xs\">$1</code>");
-
-    while (i < lines.length) {
-      const line = lines[i];
-      const trimmed = line.trim();
-
-      if (!trimmed) { i++; continue; }
-
-      if (trimmed.startsWith("```")) {
-        const codeLines: string[] = [];
-        i++;
-        while (i < lines.length && !lines[i].trim().startsWith("```")) {
-          codeLines.push(lines[i]);
-          i++;
-        }
-        html.push(`<pre class="bg-muted/50 rounded-lg p-3 text-xs overflow-x-auto my-2"><code>${codeLines.join("\n")}</code></pre>`);
-        i++;
-        continue;
-      }
-
-      if (/^#{1,3}\s+/.test(trimmed)) {
-        const level = trimmed.match(/^(#{1,3})/)![1].length;
-        const text = trimmed.replace(/^#{1,3}\s+/, "");
-        const tag = level === 1 ? "h2" : level === 2 ? "h3" : "h4";
-        html.push(`<${tag} class="font-semibold text-foreground mt-4 mb-2">${formatInline(text)}</${tag}>`);
-        i++;
-        continue;
-      }
-
-      if (trimmed.startsWith(">")) {
-        const quoteLines: string[] = [];
-        while (i < lines.length && lines[i].trim().startsWith(">")) {
-          quoteLines.push(lines[i].trim().replace(/^>\s?/, ""));
-          i++;
-        }
-        html.push(`<blockquote class="border-l-2 border-primary/50 pl-4 italic text-muted-foreground my-2">${quoteLines.map(formatInline).join("<br />")}</blockquote>`);
-        continue;
-      }
-
-      if (trimmed.startsWith("---")) {
-        html.push('<hr class="my-4 border-border/40" />');
-        i++;
-        continue;
-      }
-
-      if (/^\s*[-*]\s+/.test(trimmed)) {
-        const items: string[] = [];
-        while (i < lines.length && /^\s*[-*]\s+/.test(lines[i].trim())) {
-          items.push(lines[i].trim().replace(/^\s*[-*]\s+/, ""));
-          i++;
-        }
-        html.push(`<ul class="list-disc pl-5 space-y-1 my-2">${items.map(item => `<li class="text-muted-foreground text-sm">${formatInline(item)}</li>`).join("")}</ul>`);
-        continue;
-      }
-
-      const paraLines: string[] = [trimmed];
-      i++;
-      while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|>|```|\s*[-*]\s|---)/.test(lines[i].trim())) {
-        paraLines.push(lines[i].trim());
-        i++;
-      }
-      html.push(`<p class="text-muted-foreground text-sm leading-relaxed my-1">${formatInline(paraLines.join(" "))}</p>`);
-    }
-
-    return html.join("\n");
-  };
-
-  if (activity.type === "reading" || activity.type === "true_false" || activity.type === "output_prediction" || activity.type === "matching" || activity.type === "video") {
+  // --- reading / video ---
+  if (activity.type === "reading" || activity.type === "video") {
+    const content = activity.readingContent || activity.statement || "";
     return (
       <div className="space-y-3">
-        {activity.readingContent || activity.statement ? (
-          <div
-            className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert"
-            dangerouslySetInnerHTML={{
-              __html: renderMarkdown(activity.readingContent || activity.statement || ""),
-            }}
-          />
+        {content ? (
+          <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: renderMarkdown(content) }} />
         ) : (
-          <p className="text-sm text-muted-foreground py-4">El contenido de esta lectura estará disponible pronto.</p>
+          <p className="text-sm text-muted-foreground py-4">El contenido de esta lectura estara disponible pronto.</p>
         )}
-        {!completed && (
-          <Button type="button" onClick={handleMarkComplete} variant="outline" size="sm">
-            Marcar como completado
-          </Button>
-        )}
+        {!completed && <Button type="button" onClick={handleMarkComplete} variant="outline" size="sm">Marcar como completado</Button>}
       </div>
     );
   }
+
+  // --- true_false ---
+  if (activity.type === "true_false") { return <TrueFalseActivity activity={activity} completed={completed} onComplete={(score) => onComplete(activity.id, score)} />; }
+
+  // --- output_prediction ---
+  if (activity.type === "output_prediction") { return <OutputPredictionActivity activity={activity} completed={completed} onComplete={(score) => onComplete(activity.id, score)} />; }
+
+  // --- matching ---
+  if (activity.type === "matching") { return <MatchingActivity activity={activity} completed={completed} onComplete={(score) => onComplete(activity.id, score)} />; }
 
   if (activity.type === "mcq") {
     const mcqCompleted = completed || mcqFeedback === "correct";
     return (
       <div className="space-y-3">
         {activity.statement && <p className="text-sm font-medium text-foreground">{activity.statement}</p>}
-        {mcqFeedback === "wrong" && (
-          <p className="text-sm text-red-500 font-medium">Incorrecto. Intenta de nuevo.</p>
-        )}
-        <p className="text-xs text-muted-foreground">Selecciona la opción correcta:</p>
+        {mcqFeedback === "wrong" && <p className="text-sm text-red-500 font-medium">Incorrecto. Intenta de nuevo.</p>}
+        <p className="text-xs text-muted-foreground">Selecciona la opcion correcta:</p>
         <div className="space-y-2">
-          {(activity.options?.length ? activity.options : ["Opción 1", "Opción 2", "Opción 3", "Opción 4"]).map((opt, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => { if (!mcqCompleted && mcqFeedback !== "wrong") setMcqChoice(i); }}
-              disabled={mcqCompleted}
-              className={`w-full rounded-lg border px-4 py-3 text-left text-sm transition ${
-                mcqCompleted && activity.correctIndexes?.includes(i)
-                  ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-600"
-                  : mcqFeedback === "wrong" && mcqChoice === i
-                  ? "border-red-500/60 bg-red-500/10 text-red-500"
-                  : mcqChoice === i
-                  ? "border-primary/60 bg-primary/10 text-foreground"
-                  : "border-border/40 bg-background/50 text-muted-foreground hover:border-border/70"
-              }`}
-            >
-              {opt}
-            </button>
+          {(activity.options?.length ? activity.options : ["Opcion 1", "Opcion 2", "Opcion 3", "Opcion 4"]).map((opt, i) => (
+            <button key={i} type="button" onClick={() => { if (!mcqCompleted && mcqFeedback !== "wrong") setMcqChoice(i); }} disabled={mcqCompleted}
+              className={`w-full rounded-lg border px-4 py-3 text-left text-sm transition ${mcqCompleted && activity.correctIndexes?.includes(i) ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-600" : mcqFeedback === "wrong" && mcqChoice === i ? "border-red-500/60 bg-red-500/10 text-red-500" : mcqChoice === i ? "border-primary/60 bg-primary/10 text-foreground" : "border-border/40 bg-background/50 text-muted-foreground hover:border-border/70"}`}
+            >{opt}</button>
           ))}
         </div>
-        {!mcqCompleted && mcqFeedback !== "wrong" && (
-          <Button type="button" onClick={handleMCQSubmit} disabled={mcqChoice < 0} size="sm">
-            Confirmar respuesta
-          </Button>
-        )}
+        {!mcqCompleted && mcqFeedback !== "wrong" && <Button type="button" onClick={handleMCQSubmit} disabled={mcqChoice < 0} size="sm">Confirmar respuesta</Button>}
       </div>
     );
   }
 
-  if (activity.type === "short_answer" || activity.type === "fill_blank") {
+  // --- fill_blank ---
+  if (activity.type === "fill_blank") { return <FillBlankActivity activity={activity} completed={completed} onComplete={(score) => onComplete(activity.id, score)} />; }
+
+  // --- short_answer ---
+  if (activity.type === "short_answer") { return <ShortAnswerActivity activity={activity} shortAnswer={shortAnswer} setShortAnswer={setShortAnswer} submitted={shortAnswerSubmitted} setSubmitted={setShortAnswerSubmitted} completed={completed} onComplete={(score) => onComplete(activity.id, score)} />; }
+
+  // --- exercise ---
+  if (activity.type === "exercise") { return <CodeExerciseUI activity={activity} codeDraft={codeDraft} setCodeDraft={setCodeDraft} editorLanguage={editorLanguage} evaluatingCode={evaluatingCode} output={output} runOutput={runOutput} editorContainerRef={editorContainerRef} editorHeight={editorHeight} completed={completed} onRunCode={handleRunCode} onCodeSubmit={handleCodeSubmit} onClear={() => { setRunOutput(""); setOutput([]); }} />; }
+
+  // --- exam ---
+  if (activity.type === "exam") {
+    const extra = activity as Record<string, unknown>;
     return (
-      <div className="space-y-3">
-        {activity.statement && <p className="text-sm text-muted-foreground whitespace-pre-wrap">{activity.statement}</p>}
-        <textarea
-          value={shortAnswer}
-          onChange={(e) => setShortAnswer(e.target.value)}
-          disabled={completed}
-          className="min-h-24 w-full rounded-md border border-border/60 bg-background/50 px-3 py-2 text-sm"
-          placeholder="Escribe tu respuesta..."
-        />
-        {!completed && (
-          <Button type="button" onClick={() => { if (shortAnswer.trim()) { playSound("success"); onComplete(activity.id, 100); } }} size="sm">
-            Enviar respuesta
-          </Button>
-        )}
-      </div>
+      <ExamRenderer statement={activity.statement} readingContent={activity.readingContent}
+        examMode={extra.examMode as "mcq" | "code" | undefined}
+        examQuestions={extra.examQuestions as { id: string; statement: string; options: string[]; correctIndex: number }[] | undefined}
+        testCases={activity.testCases} language={activity.language} starterCode={activity.starterCode}
+        completed={completed} evaluatingCode={evaluatingCode} output={output}
+        onComplete={(score) => onComplete(activity.id, score)} onCodeSubmit={() => handleCodeSubmit()}
+        codeDraft={codeDraft} onCodeChange={(value) => setCodeDraft(value || "")} />
     );
   }
 
+  // --- project ---
+  if (activity.type === "project") {
+    return <ProjectNotebook statement={activity.statement} readingContent={activity.readingContent}
+      language={activity.language} starterCode={activity.starterCode} completed={completed}
+      onComplete={(score) => onComplete(activity.id, score)} />;
+  }
+
+  // --- code / lab (default) ---
+  return <CodeExerciseUI activity={activity} codeDraft={codeDraft} setCodeDraft={setCodeDraft} editorLanguage={editorLanguage} evaluatingCode={evaluatingCode} output={output} runOutput={runOutput} editorContainerRef={editorContainerRef} editorHeight={editorHeight} completed={completed} onRunCode={handleRunCode} onCodeSubmit={handleCodeSubmit} onClear={() => { setRunOutput(""); setOutput([]); }} />;
+};
+
+// ═══════════════════════════════════════════════
+// Shared code-exercise UI (used by exercise + code/lab)
+// ═══════════════════════════════════════════════
+
+function CodeExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, evaluatingCode, output, runOutput, editorContainerRef, editorHeight, completed, onRunCode, onCodeSubmit, onClear }: {
+  activity: ContentActivity;
+  codeDraft: string; setCodeDraft: (v: string) => void;
+  editorLanguage: string; evaluatingCode: boolean;
+  output: Array<{ input: string; expected: string; actual: string; passed: boolean }>;
+  runOutput: string;
+  editorContainerRef: React.RefObject<HTMLDivElement | null>; editorHeight: number;
+  completed: boolean;
+  onRunCode: () => Promise<void>; onCodeSubmit: () => Promise<void>; onClear: () => void;
+}) {
+  const lang = editorLanguage;
+  const fileName = lang === "c" ? "main.c" : lang === "cpp" ? "main.cpp" : lang === "python" ? "main.py" : lang === "java" ? "Main.java" : "main." + lang;
+  const runCmd = lang === "c" ? `gcc ${fileName} -o main && ./main`
+    : lang === "cpp" ? `g++ ${fileName} -o main && ./main`
+    : lang === "python" ? `python ${fileName}`
+    : lang === "java" ? `javac ${fileName} && java Main`
+    : `./${fileName}`;
+  const prompt = <span><span className="text-[#4e9a06]">koko@academy</span><span className="text-[#c0c0c0]">:</span><span className="text-[#4e9a06]/70">~</span><span className="text-[#c0c0c0]">$ </span></span>;
   return (
-    <Card className="border-border/60 bg-background/60">
-      <CardContent className="space-y-3">
-        <div className="overflow-hidden rounded-md border border-border/60">
-          <Editor
-            height="420px"
-            language={editorLanguage}
-            value={codeDraft}
-            onChange={(value) => setCodeDraft(value || "")}
-            theme="vs-dark"
-            options={{
-              minimap: { enabled: false },
-              fontSize: 15,
-              lineNumbers: "on",
-              automaticLayout: true,
-              scrollBeyondLastLine: false,
-              tabSize: 2,
-              wordWrap: "off",
-              padding: { top: 12, bottom: 12 },
-              fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace",
-              fontLigatures: true,
-              renderWhitespace: "boundary",
-              cursorBlinking: "smooth",
-              smoothScrolling: true,
-            }}
-          />
+    <Card className="border-border/60 bg-background/60 flex flex-col">
+      <CardContent className="gap-2 flex flex-col p-3 md:p-4">
+        {activity.statement && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert shrink-0 overflow-x-auto" dangerouslySetInnerHTML={{ __html: renderMarkdown(activity.statement) }} />}
+        <div ref={editorContainerRef} className="overflow-hidden rounded-md border border-border/60 relative min-h-[300px]">
+          <KokoWatermark />
+          <Editor height={editorHeight + "px"} language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")} theme="vs-dark"
+            options={{ minimap: { enabled: false }, fontSize: 15, lineNumbers: "on", automaticLayout: true, scrollBeyondLastLine: false, overviewRulerLanes: 0, hideCursorInOverviewRuler: true, overviewRulerBorder: false, tabSize: 2, wordWrap: "off", padding: { top: 12, bottom: 12 }, fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace", fontLigatures: true, renderWhitespace: "boundary", cursorBlinking: "smooth", smoothScrolling: true }} />
         </div>
-        <Button type="button" onClick={() => void handleCodeSubmit()} disabled={evaluatingCode}>
-          {evaluatingCode ? "Evaluando..." : "Enviar respuesta"}
-        </Button>
-        {output.length > 0 ? (
-          <div className="space-y-2 rounded-md border border-border/60 bg-card/40 p-3 text-xs">
-            {output.map((item, index) => (
-              <div key={`${activity.id}-tc-${index}`} className="rounded border border-border/40 px-2 py-1">
-                <p className="text-foreground">Caso {index + 1}: {item.passed ? "OK" : "Fallo"}</p>
-                <p className="text-muted-foreground">Esperado: {item.expected}</p>
-                <p className="text-muted-foreground">Actual: {item.actual}</p>
-              </div>
-            ))}
+        {/* Terminal hacker style */}
+        <div className="shrink-0 rounded-md border border-[#111] bg-[#0c0c0c] overflow-hidden">
+          <div className="flex items-center justify-between bg-[#141414] px-3 py-1.5 border-b border-[#1a1a1a]">
+            <div className="flex items-center gap-2">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]"></span>
+                <span className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]"></span>
+                <span className="w-2.5 h-2.5 rounded-full bg-[#27ca40]"></span>
+              </span>
+              <span className="text-[11px] text-[#888] font-mono ml-2">{fileName} — terminal</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button type="button" onClick={() => void onRunCode()} disabled={evaluatingCode}
+                className="p-1 rounded text-[#4e9a06] hover:bg-[#1a1a1a] disabled:opacity-40 transition" title="Ejecutar">
+                <Play size={14} />
+              </button>
+              <button type="button" onClick={onClear}
+                className="p-1 rounded text-[#cc0000] hover:bg-[#1a1a1a] transition" title="Limpiar">
+                <Trash2 size={14} />
+              </button>
+            </div>
           </div>
-        ) : null}
+          <div className="p-3 font-mono text-xs min-h-[36px] max-h-[150px] overflow-y-auto">
+            {evaluatingCode ? (
+              <div>{prompt}<span className="text-[#c0c0c0]">{runCmd}</span></div>
+            ) : (runOutput || output.length > 0) ? (
+              <div>
+                <div className="mb-1">{prompt}<span className="text-[#c0c0c0]">{runCmd}</span></div>
+                {runOutput ? <pre className="whitespace-pre-wrap m-0 text-[#aaa]">{runOutput}</pre> : null}
+                {output.length > 0 ? <div className="space-y-1 mt-1">{output.map((item, index) => {
+                  const isOnlyExpected = (!item.input || !item.input.trim()) && item.expected;
+                  return (
+                  <div key={index} className="border-b border-[#1a1a1a] pb-1 last:border-0">
+                    <span className={item.passed ? "text-[#4e9a06]" : "text-[#cc0000]"}>{item.passed ? "✓" : "✗"} {isOnlyExpected && output.length === 1 ? "Evaluación de Salida" : `Caso ${index + 1}`}</span>
+                    {!isOnlyExpected && <><br /><span className="text-[#555]">Entrada: <pre className="inline whitespace-pre-wrap">{item.input || "∅"}</pre></span></>}
+                    <br />
+                    <span className="text-[#555]">Esperado: <pre className="inline whitespace-pre-wrap">{item.expected || "∅"}</pre></span><br />
+                    <span className="text-[#aaa]">Obtenido: <pre className="inline whitespace-pre-wrap">{item.actual || "(sin salida)"}</pre></span>
+                  </div>
+                  );
+                })}</div> : null}
+                {completed && output.every(item => item.passed) && (
+                  <div className="mt-2 text-[#4e9a06] font-bold">¡Excelente! Tu respuesta es correcta.</div>
+                )}
+                <div className="mt-1">{prompt}<span className="text-[#4e9a06]/30 animate-pulse">▊</span></div>
+              </div>
+            ) : (
+              <div>{prompt}<span className="text-[#4e9a06]/30 animate-pulse">▊</span></div>
+            )}
+          </div>
+        </div>
+        <div className="shrink-0">
+          <Button type="button" onClick={() => void onCodeSubmit()} disabled={evaluatingCode} size="sm" className="w-full">
+            {evaluatingCode ? "Evaluando..." : completed ? "¡Completado! Volver a enviar" : "Enviar respuesta"}
+          </Button>
+        </div>
       </CardContent>
     </Card>
   );
-};
+}
+
+// ═══════════════════════════════════════════════
+// True / False
+// ═══════════════════════════════════════════════
+
+function parseActivityMeta(readingContent?: string) {
+  if (!readingContent) return null;
+  const sep = "\n---\n";
+  const idx = readingContent.indexOf(sep);
+  const jsonPart = idx >= 0 ? readingContent.slice(0, idx) : readingContent;
+  try { return JSON.parse(jsonPart); } catch { return null; }
+}
+
+function TrueFalseActivity({ activity, completed, onComplete }: { activity: ContentActivity; completed: boolean; onComplete: (score: number) => void }) {
+  const meta = parseActivityMeta(activity.readingContent);
+  const statementText = activity.statement || (meta?.affirmation as string) || "";
+  const tfAnswer = (meta?.trueFalseAnswer as boolean) ?? null;
+  const [choice, setChoice] = useState<boolean | null>(null);
+  const [feedback, setFeedback] = useState<"correct" | "wrong" | null>(null);
+  if (completed || feedback === "correct") return <div className="space-y-3 rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4"><p className="text-sm font-medium text-emerald-600">Actividad completada</p>{statementText && <p className="text-sm text-muted-foreground">{statementText}</p>}</div>;
+  return (
+    <div className="space-y-4">
+      {statementText && <p className="text-sm font-medium text-foreground">{statementText}</p>}
+      {feedback === "wrong" && <p className="text-sm text-red-500 font-medium">Incorrecto. Intenta de nuevo.</p>}
+      <div className="flex gap-3">
+        <Button variant={choice === true ? "default" : "outline"} size="sm" onClick={() => setChoice(true)} disabled={feedback === "wrong"}>Verdadero</Button>
+        <Button variant={choice === false ? "default" : "outline"} size="sm" onClick={() => setChoice(false)} disabled={feedback === "wrong"}>Falso</Button>
+      </div>
+      {choice !== null && feedback !== "wrong" && (
+        <Button type="button" size="sm" onClick={() => { if (tfAnswer !== null && choice === tfAnswer) { setFeedback("correct"); playSound("success"); onComplete(100); } else { setFeedback("wrong"); setChoice(null); } }}>Confirmar</Button>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════
+// Output Prediction
+// ═══════════════════════════════════════════════
+
+function OutputPredictionActivity({ activity, completed, onComplete }: { activity: ContentActivity; completed: boolean; onComplete: (score: number) => void }) {
+  const meta = parseActivityMeta(activity.readingContent);
+  const code = (meta?.predictionCode as string) || "";
+  const correctOutput = (meta?.predictionOutput as string) || "";
+  const statementText = activity.statement || "";
+  const [answer, setAnswer] = useState("");
+  const [feedback, setFeedback] = useState<"correct" | "wrong" | null>(null);
+  const highlightCode = (c: string) => { try { return hljs.highlightAuto(c).value; } catch { return c; } };
+  if (completed || feedback === "correct") return (
+    <div className="space-y-3 rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4">
+      <p className="text-sm font-medium text-emerald-600">Respuesta correcta</p>
+      {statementText && <p className="text-sm text-muted-foreground">{statementText}</p>}
+      {code && <pre className="bg-muted/50 rounded-lg p-3 text-xs overflow-x-auto"><code className="hljs" dangerouslySetInnerHTML={{ __html: highlightCode(code) }} /></pre>}
+      <p className="text-xs text-muted-foreground">Salida: <code className="bg-muted px-1 rounded">{correctOutput}</code></p>
+    </div>
+  );
+  return (
+    <div className="space-y-4">
+      {statementText && <p className="text-sm font-medium text-foreground">{statementText}</p>}
+      {code && <pre className="bg-muted/50 rounded-lg p-3 text-xs overflow-x-auto"><code className="hljs" dangerouslySetInnerHTML={{ __html: highlightCode(code) }} /></pre>}
+      {feedback === "wrong" && <p className="text-sm text-red-500 font-medium">Incorrecto. Intenta de nuevo.</p>}
+      <p className="text-xs text-muted-foreground">¿Cual es la salida del codigo?</p>
+      <textarea value={answer} onChange={(e) => setAnswer(e.target.value)} className="min-h-[60px] w-full rounded-md border border-border/60 bg-background/50 px-3 py-2 text-sm font-mono" placeholder="Escribe la salida..." disabled={completed} />
+      <Button type="button" size="sm" onClick={() => { if (answer.trim().toLowerCase() === correctOutput.trim().toLowerCase()) { setFeedback("correct"); playSound("success"); onComplete(100); } else { setFeedback("wrong"); } }} disabled={!answer.trim()}>Verificar</Button>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════
+// Matching (click-to-connect, left-right columns)
+// ═══════════════════════════════════════════════
+
+function MatchingActivity({ activity, completed, onComplete }: { activity: ContentActivity; completed: boolean; onComplete: (score: number) => void }) {
+  const meta = parseActivityMeta(activity.readingContent);
+  const pairs: Array<{ left: string; right: string; id?: string }> = (meta?.matchingPairs as Array<{ left: string; right: string }>) || [];
+  const instructions = (meta?.instrucciones as string) || activity.statement || "";
+  const [draggingLeft, setDraggingLeft] = useState<number | null>(null);
+  const [connections, setConnections] = useState<Record<number, number>>({});
+  const [wrongAttempt, setWrongAttempt] = useState<{ left: number; right: number } | null>(null);
+  const allConnected = pairs.length > 0 && pairs.every((_, i) => connections[i] !== undefined);
+  const shuffledRight = useMemo(() => {
+    const right = pairs.map((p, i) => ({ text: p.right, origIdx: i }));
+    for (let i = right.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [right[i], right[j]] = [right[j], right[i]]; }
+    return right;
+  }, [pairs]);
+  const handleRightClick = (rightDisplayIdx: number) => {
+    if (draggingLeft === null) return;
+    const leftIdx = draggingLeft;
+    const rightOrigIdx = shuffledRight[rightDisplayIdx].origIdx;
+    if (rightOrigIdx === leftIdx) { setConnections((prev) => ({ ...prev, [leftIdx]: rightDisplayIdx })); setDraggingLeft(null); setWrongAttempt(null); playSound("success"); }
+    else { setWrongAttempt({ left: leftIdx, right: rightDisplayIdx }); setTimeout(() => setWrongAttempt(null), 600); setDraggingLeft(null); }
+  };
+  useEffect(() => { if (allConnected && pairs.every((_, i) => shuffledRight[connections[i]].origIdx === i)) { setTimeout(() => onComplete(100), 400); } }, [connections, allConnected, pairs, shuffledRight, onComplete]);
+  if (completed) return <div className="space-y-3 rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4"><p className="text-sm font-medium text-emerald-600">Actividad completada</p>{instructions && <p className="text-xs text-muted-foreground">{instructions}</p>}</div>;
+  return (
+    <div className="space-y-4">
+      {instructions && <p className="text-sm font-medium text-foreground">{instructions}</p>}
+      <p className="text-xs text-muted-foreground">{draggingLeft !== null ? "Ahora haz clic en la opcion derecha que corresponda" : "Haz clic en un elemento de la izquierda, luego en su pareja a la derecha"}</p>
+      <div className="grid grid-cols-[1fr,auto,1fr] gap-x-3 gap-y-2 items-start">
+        <div className="flex flex-col gap-2">
+          {pairs.map((pair, idx) => (
+            <button key={idx} type="button"
+              onClick={() => { if (connections[idx] !== undefined) { setConnections((prev) => { const next = { ...prev }; delete next[idx]; return next; }); } else { setDraggingLeft(idx); } }}
+              className={`rounded-lg border px-3 py-2 text-left text-sm transition ${connections[idx] !== undefined ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-600" : draggingLeft === idx ? "border-primary bg-primary/10 text-foreground ring-2 ring-primary/30" : wrongAttempt?.left === idx ? "border-red-500/60 bg-red-500/10 text-red-500 animate-pulse" : "border-border/40 bg-background/50 text-muted-foreground hover:border-border/70 cursor-pointer"}`}
+            >{pair.left}</button>
+          ))}
+        </div>
+        <div className="flex flex-col gap-2 pt-1">
+          {pairs.map((_, idx) => (
+            <div key={idx} className="flex items-center justify-center h-[42px]">
+              {connections[idx] !== undefined ? <svg width="24" height="24" viewBox="0 0 24 24" className="text-emerald-500"><line x1="0" y1="12" x2="18" y2="12" stroke="currentColor" strokeWidth="2" /><polyline points="12,5 19,12 12,19" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
+              : draggingLeft === idx ? <span className="text-primary text-lg animate-pulse">→</span>
+              : <span className="text-muted-foreground/30">→</span>}
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-col gap-2">
+          {shuffledRight.map((item, ri) => {
+            const isConnected = Object.values(connections).includes(ri);
+            const isWrong = wrongAttempt?.right === ri;
+            return (
+              <button key={ri} type="button" onClick={() => handleRightClick(ri)} disabled={isConnected}
+                className={`rounded-lg border px-3 py-2 text-left text-sm transition ${isConnected ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-600 cursor-default" : isWrong ? "border-red-500/60 bg-red-500/10 text-red-500 animate-pulse" : draggingLeft !== null ? "border-dashed border-primary/60 bg-primary/5 text-foreground hover:bg-primary/10 cursor-pointer" : "border-border/40 bg-background/50 text-muted-foreground cursor-pointer hover:border-border/70"}`}
+              >{item.text}</button>
+            );
+          })}
+        </div>
+      </div>
+      {allConnected && !completed && <Button type="button" variant="outline" size="sm" onClick={() => { setConnections({}); setDraggingLeft(null); }}>Reiniciar emparejamiento</Button>}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════
+// Fill-in-the-blank (underscore-based, no input borders)
+// ═══════════════════════════════════════════════
+
+function FillBlankActivity({ activity, completed, onComplete }: { activity: ContentActivity; completed: boolean; onComplete: (score: number) => void }) {
+  const rawText = Array.isArray(activity.statement) ? (activity.statement as unknown[]).join("\n") : (typeof activity.statement === "string" ? activity.statement : "");
+  const text = rawText || "";
+  const meta = parseActivityMeta(activity.readingContent);
+  const inlineAnswers: string[] = [];
+  const cleanText = text.replace(/_{2,}(\w*)/g, (_m: string, word: string) => { inlineAnswers.push(word || ""); return "___"; });
+  const rawAnswers = (meta?.blankAnswer as string) || "";
+  const commaAnswers = rawAnswers.split(",").map((s: string) => s.trim()).filter(Boolean);
+  const expectedAnswers = inlineAnswers.some((a) => a) ? inlineAnswers : commaAnswers;
+  const parts = cleanText.split("___");
+  const [blanks, setBlanks] = useState<string[]>(() => Array(Math.max(expectedAnswers.length, 1)).fill(""));
+  const [checked, setChecked] = useState(false);
+  const [results, setResults] = useState<boolean[]>([]);
+  const [activeBlank, setActiveBlank] = useState<number | null>(null);
+  const hiddenInputRef = useRef<HTMLInputElement>(null);
+
+  const focusBlank = (idx: number) => { setActiveBlank(idx); setTimeout(() => hiddenInputRef.current?.focus(), 0); };
+
+  const handleHiddenKey = (e: React.KeyboardEvent) => {
+    if (activeBlank === null) return;
+    const word = expectedAnswers[activeBlank] || ""; const maxLen = word.length; const cur = blanks[activeBlank] || "";
+    if (e.key === "Backspace") { e.preventDefault(); const next = [...blanks]; if (cur.length > 0) { next[activeBlank] = cur.slice(0, -1); } else if (activeBlank > 0) { next[activeBlank - 1] = next[activeBlank - 1].slice(0, -1); setActiveBlank(activeBlank - 1); } setBlanks(next); if (checked) setChecked(false); }
+    else if (e.key === "ArrowLeft" && activeBlank > 0) { e.preventDefault(); setActiveBlank(activeBlank - 1); }
+    else if (e.key === "ArrowRight" && activeBlank < expectedAnswers.length - 1) { e.preventDefault(); setActiveBlank(activeBlank + 1); }
+    else if (e.key === " " || e.key === "Tab") { e.preventDefault(); if (activeBlank < expectedAnswers.length - 1) setActiveBlank(activeBlank + 1); }
+    else if (e.key.length === 1 && cur.length < maxLen) { e.preventDefault(); const next = [...blanks]; next[activeBlank] = cur + e.key; setBlanks(next); if (checked) setChecked(false); if (cur.length + 1 >= maxLen && activeBlank < expectedAnswers.length - 1) setActiveBlank(activeBlank + 1); }
+  };
+
+  const handleSubmit = () => {
+    const res = blanks.map((val, i) => val.trim().toLowerCase() === (expectedAnswers[i] || "").toLowerCase());
+    setResults(res); setChecked(true);
+    if (res.every(Boolean)) { playSound("success"); onComplete(100); }
+  };
+
+  const renderBlankChars = (blankIdx: number) => {
+    const word = expectedAnswers[blankIdx] || ""; const cur = blanks[blankIdx] || ""; const maxLen = word.length;
+    const isActive = activeBlank === blankIdx; const isCorrect = checked && results[blankIdx]; const isWrong = checked && !results[blankIdx];
+    const cells: React.ReactNode[] = [];
+    for (let i = 0; i < maxLen; i++) {
+      const filled = i < cur.length; const char = filled ? cur[i] : "_";
+      cells.push(<span key={i} className={`inline-block w-[18px] text-center font-mono text-base ${isCorrect ? "text-emerald-600 font-bold" : isWrong ? "text-red-500" : isActive && i === cur.length ? "text-primary" : "text-muted-foreground"} ${isActive && i === cur.length ? "animate-pulse" : ""}`}>{char}</span>);
+    }
+    return <span className={`inline-flex items-center gap-[2px] cursor-text select-none ${isActive ? "rounded bg-primary/5 -mx-[2px] px-[2px]" : ""}`} onClick={() => focusBlank(blankIdx)}>{cells}</span>;
+  };
+
+  const displayParts = text.replace(/_{2,}\w*/g, "___").split("___");
+  if (completed) return (
+    <div className="space-y-3 rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4">
+      <p className="text-sm font-medium text-emerald-600">Actividad completada</p>
+      <p className="text-sm text-muted-foreground leading-relaxed">{displayParts.map((part, i) => (<span key={i}>{part}{i < expectedAnswers.length && <span className="inline-block mx-1 text-sm text-emerald-600 font-semibold">{expectedAnswers[i]}</span>}</span>))}</p>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground leading-relaxed">{parts.map((part, i) => (<span key={i}>{part}{i < expectedAnswers.length && renderBlankChars(i)}</span>))}</p>
+      <input ref={hiddenInputRef} type="text" className="absolute opacity-0 w-0 h-0" onKeyDown={handleHiddenKey} onBlur={() => setActiveBlank(null)} autoComplete="off" />
+      {checked && results.some((r) => !r) && <p className="text-sm text-red-500">Algunas respuestas son incorrectas. Revisa e intenta de nuevo.</p>}
+      {!completed && (
+        <div className="flex items-center gap-3">
+          <Button type="button" onClick={handleSubmit} size="sm" disabled={blanks.some((b) => !b.trim())}>Verificar respuestas</Button>
+          <span className="text-xs text-muted-foreground">Haz clic en un espacio para escribir</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════
+// Short Answer
+// ═══════════════════════════════════════════════
+
+function ShortAnswerActivity({ activity, shortAnswer, setShortAnswer, submitted, setSubmitted, completed, onComplete }: {
+  activity: ContentActivity; shortAnswer: string; setShortAnswer: (v: string) => void;
+  submitted: boolean; setSubmitted: (v: boolean) => void; completed: boolean; onComplete: (score: number) => void;
+}) {
+  const meta = parseActivityMeta(activity.readingContent);
+  const expectedAnswer = (meta?.shortAnswer as string) || "";
+  const isCompleted = completed || submitted;
+  return (
+    <div className="space-y-3">
+      {activity.statement && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: (Array.isArray(activity.statement) ? (activity.statement as unknown[]).join("\n") : String(activity.statement || "")) }} />}
+      <p className="text-xs text-muted-foreground/70">Escribe una respuesta concreta. Las respuestas abiertas o de opinion no pueden ser verificadas automaticamente.</p>
+      {isCompleted ? (
+        <div className="space-y-2 rounded-xl border border-border/40 bg-background/50 p-3">
+          <p className="text-xs font-medium text-muted-foreground">Tu respuesta:</p>
+          <p className="text-sm text-foreground whitespace-pre-wrap">{shortAnswer}</p>
+          {expectedAnswer && <><p className="text-xs font-medium text-muted-foreground mt-3">Respuesta esperada:</p><p className="text-sm text-emerald-600 whitespace-pre-wrap">{expectedAnswer}</p></>}
+        </div>
+      ) : (
+        <>
+          <textarea value={shortAnswer} onChange={(e) => setShortAnswer(e.target.value)} className="min-h-24 w-full rounded-md border border-border/60 bg-background/50 px-3 py-2 text-sm" placeholder="Escribe tu respuesta..." />
+          <Button type="button" onClick={() => { if (shortAnswer.trim()) { playSound("success"); setSubmitted(true); onComplete(100); } }} size="sm">Enviar respuesta</Button>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default ActivityRenderer;

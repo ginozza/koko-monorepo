@@ -32,8 +32,9 @@ export function SearchableSelect<T = string>({
 }: SearchableSelectProps<T>) {
   const [open, setOpen] = useState(false);
 
-  const selectedLabel = value
-    ? getOptionLabel(options.find((o) => getOptionValue(o) === value) as T) || placeholder
+  const selected = options.find((o) => getOptionValue(o) === value);
+  const selectedLabel = value && selected
+    ? getOptionLabel(selected) || placeholder
     : placeholder;
 
   return (

@@ -45,6 +45,7 @@ const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics.tsx"));
 import { AdminPageLayout } from "./components/admin/AdminPageLayout";
 const MonitorDashboard = lazy(() => import("./pages/MonitorDashboard.tsx"));
 const ContentManagement = lazy(() => import("./pages/ContentManagement.tsx"));
+const CoursePreviewWorkspace = lazy(() => import("./pages/CoursePreviewWorkspace.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 const Terms = lazy(() => import("./pages/Terms.tsx"));
 const Privacy = lazy(() => import("./pages/Privacy.tsx"));
@@ -261,6 +262,16 @@ const PrivateRoutes = () => (
                   <SectionErrorBoundary name="Gestión de contenido" route="/instructor/content">
                     <ContentManagement />
                   </SectionErrorBoundary>
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/instructor/content/preview/:courseId"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["instructor", "admin"]}>
+                  <CoursePreviewWorkspace />
                 </RequireRole>
               </RequireNoPendingBilling>
             }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	httpdelivery "koko/api/internal/http"
+	"koko/api/internal/ai"
 	"koko/api/internal/mail"
 	"koko/api/internal/repository"
 	"koko/api/internal/usecase"
@@ -34,7 +35,7 @@ func main() {
 	smtpPort := envOrDefault("SMTP_PORT", "587")
 	smtpUser := envOrDefault("SMTP_USER", "")
 	smtpPass := envOrDefault("SMTP_PASS", "")
-	smtpFrom := envOrDefault("SMTP_FROM", "Koko <noreply@koko.dev>")
+	smtpFrom := envOrDefault("SMTP_FROM", "Koko <noreply@kokoacademy.xyz>")
 
 	paymentProvider := envOrDefault("PAYMENT_PROVIDER", "")
 	paymentProviderKey := envOrDefault("PAYMENT_PROVIDER_KEY", "")
@@ -53,6 +54,10 @@ func main() {
 	service := usecase.NewPlatformService(repo, jwtSecret, executorURL, executorToken, googleClientID, founderName, mailer, paymentConfig)
 	service.SeedDemoUsers()
 
+	nvidiaKey := os.Getenv("NVIDIA_API_KEY")
+	nvidiaModel := envOrDefault("NVIDIA_MODEL", "")
+	service.AIService = ai.NewAIService(nvidiaKey, nvidiaModel)
+
 	handler := httpdelivery.NewHandler(service, allowedOrigin)
 
 	// Production safety warnings
@@ -61,11 +66,13 @@ func main() {
 	}
 
 	server := &http.Server{
-		Addr:         ":" + port,
-		Handler:      handler.Router(),
-		ReadTimeout:  10 * time.Second,
-		WriteTimeout: 30 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		Addr:        ":" + port,
+		Handler:     handler.Router(),
+		ReadTimeout: 10 * time.Second,
+		// WriteTimeout is intentionally 0 — SSE streaming endpoints write data over many minutes,
+		// and each handler manages its own timeout via transport-level settings.
+		WriteTimeout: 0,
+		IdleTimeout:  120 * time.Second,
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

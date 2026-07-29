@@ -119,6 +119,10 @@ services:
       SEED_GUIDED_PASSWORD: ${SEED_GUIDED_PASSWORD:-}
       SEED_JUAN_EMAIL: ${SEED_JUAN_EMAIL:-}
       SEED_JUAN_PASSWORD: ${SEED_JUAN_PASSWORD:-}
+      NVIDIA_API_KEY: ${NVIDIA_API_KEY:-}
+      NVIDIA_MODEL: ${NVIDIA_MODEL:-nvidia/llama-3.3-nemotron-super-49b-v1}
+      SEED_JSIMANCAS_ADMIN_EMAIL: ${SEED_JSIMANCAS_ADMIN_EMAIL:-}
+      SEED_JSIMANCAS_ADMIN_PASSWORD: ${SEED_JSIMANCAS_ADMIN_PASSWORD:-}
       PLAUSIBLE_URL: ${PLAUSIBLE_URL:-http://host.docker.internal:8000}
       PLAUSIBLE_API_KEY: ${PLAUSIBLE_API_KEY:-}
       # SMTP configuration (uncomment to enable email sending):
@@ -126,7 +130,7 @@ services:
       # SMTP_PORT: ${SMTP_PORT:-587}
       # SMTP_USER: ${SMTP_USER:-}
       # SMTP_PASS: ${SMTP_PASS:-}
-      # SMTP_FROM: ${SMTP_FROM:-Koko <noreply@koko.dev>}
+      # SMTP_FROM: ${SMTP_FROM:-Koko <noreply@kokoacademy.xyz>}
     # ports not exposed in production — nginx proxies /api → http://api:8080 internally
     depends_on:
       executor:

@@ -816,7 +816,7 @@ func (h *Handler) UpsertCourseMetadata(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		WhatYouWillLearn       []string `json:"whatYouWillLearn"`
 		Skills                 []string `json:"skills"`
-		EstimatedDurationHours int      `json:"estimatedDurationHours"`
+		EstimatedDurationHours float64  `json:"estimatedDurationHours"`
 		Level                  string   `json:"level"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
@@ -1349,6 +1349,16 @@ func (h *Handler) ReplaceContentCatalog(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
 		return
 	}
+
+	// Safety: reject empty catalog replacements (prevents accidental data loss)
+	if len(parsed) == 0 {
+		existing, exists := h.service.GetContentCatalog()
+		if exists && len(existing) > 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no se permite reemplazar el catalogo con un array vacio. Usa la opcion de eliminar cursos individualmente."})
+			return
+		}
+	}
+
 	if err := h.service.ReplaceContentCatalog(user.ID, body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

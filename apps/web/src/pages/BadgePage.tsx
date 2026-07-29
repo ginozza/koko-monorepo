@@ -129,7 +129,7 @@ const BadgePage = () => {
               </div>
               <div>
                 <p className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">Plataforma</p>
-                <p className="font-medium text-foreground">koko.academy</p>
+                <p className="font-medium text-foreground">kokoacademy.xyz</p>
               </div>
               <div className="col-span-2">
                 <p className="text-[10px] uppercase tracking-[0.15em] text-muted-foreground">Descripción</p>

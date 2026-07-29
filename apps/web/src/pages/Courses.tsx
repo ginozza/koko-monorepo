@@ -149,13 +149,7 @@ const Courses = () => {
     loadData();
   }, [authLoading, user, page]);
 
-  const branchMetaByDomain = useMemo(() => {
-    const map: Record<string, BranchMeta> = {};
-    for (const lp of learningPaths) {
-      map[lp.domain] = resolveBranchMeta(lp);
-    }
-    return map;
-  }, [learningPaths]);
+
 
   const coursesByBranch = useMemo(() => {
     const branches: Record<string, GuidedCourse[]> = {};
@@ -170,6 +164,27 @@ const Courses = () => {
     // ensure a branch exists for courses whose learning path wasn't fetched
     return branches;
   }, [courses, learningPaths]);
+
+  const branchMetaByDomain = useMemo(() => {
+    const map: Record<string, BranchMeta> = {};
+    // Populate from fetched learning paths
+    for (const lp of learningPaths) {
+      map[lp.domain] = resolveBranchMeta(lp);
+    }
+    // Generate default meta for any domain that appears in courses but lacks a learning path
+    for (const domain of Object.keys(coursesByBranch)) {
+      if (!map[domain]) {
+        const idx = Math.abs(hashDomain(domain)) % PALETTE_ICONS.length;
+        map[domain] = {
+          title: domain.charAt(0).toUpperCase() + domain.slice(1),
+          subtitle: "Curso sin ruta de aprendizaje",
+          shieldClassName: PALETTE_COLORS[idx % PALETTE_COLORS.length],
+          icon: PALETTE_ICONS[idx],
+        };
+      }
+    }
+    return map;
+  }, [learningPaths, coursesByBranch]);
 
   const filteredCoursesByBranch = useMemo(() => {
     if (!searchQuery.trim()) return coursesByBranch;

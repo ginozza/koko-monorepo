@@ -2,12 +2,10 @@ import { useState } from "react";
 import { useAdminMonitors, useMonitorMetrics } from "@/hooks/useAdminData";
 import { useCreateMonitor, useUpdateMonitor, useDeleteMonitor } from "@/hooks/useAdminMutations";
 import { AdminDataTable, type Column } from "@/components/admin/AdminDataTable";
-import { AdminStatusBadge } from "@/components/admin/AdminStatusBadge";
 import { AdminKpiCard } from "@/components/admin/AdminKpiCard";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -18,7 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { GraduationCap, Plus, Save, Trash2, Users } from "lucide-react";
+import { GraduationCap, Plus, Trash2, Users, Eye, EyeOff, Key } from "lucide-react";
 import type { MonitorAccount } from "@/hooks/useAdminData";
 import { useQuery } from "@tanstack/react-query";
 
@@ -32,6 +30,9 @@ export default function AdminMonitors() {
   const [showCreate, setShowCreate] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [editingCourses, setEditingCourses] = useState<Record<string, string>>({});
+  const [editingPassword, setEditingPassword] = useState<Record<string, string>>({});
+  const [editingEmail, setEditingEmail] = useState<Record<string, string>>({});
+  const [showPassword, setShowPassword] = useState<Record<string, boolean>>({});
 
   // Form state
   const [form, setForm] = useState({ name: "", username: "", email: "", password: "", university: "", courseIds: "" });
@@ -67,6 +68,24 @@ export default function AdminMonitors() {
     );
   };
 
+  const handleSavePassword = (id: string) => {
+    const password = (editingPassword[id] || "").trim();
+    if (!password) return;
+    updateMonitor.mutate(
+      { id, password },
+      { onSuccess: () => setEditingPassword((prev) => { const n = { ...prev }; delete n[id]; return n; }) }
+    );
+  };
+
+  const handleSaveEmail = (id: string) => {
+    const email = (editingEmail[id] || "").trim();
+    if (!email || !email.includes("@")) return;
+    updateMonitor.mutate(
+      { id, email },
+      { onSuccess: () => setEditingEmail((prev) => { const n = { ...prev }; delete n[id]; return n; }) }
+    );
+  };
+
   const monitorColumns: Column<MonitorAccount>[] = [
     {
       key: "username",
@@ -78,7 +97,40 @@ export default function AdminMonitors() {
         </div>
       ),
     },
-    { key: "email", header: "Email", render: (m) => m.email },
+    {
+      key: "email",
+      header: "Email",
+      render: (m) => {
+        const isEditing = m.id in editingEmail;
+        return (
+          <div className="flex items-center gap-2">
+            {isEditing ? (
+              <>
+                <input
+                  type="email"
+                  className="w-44 rounded border border-border/50 bg-background px-2 py-1 text-xs"
+                  value={editingEmail[m.id]}
+                  onChange={(e) => setEditingEmail((p) => ({ ...p, [m.id]: e.target.value }))}
+                  onKeyDown={(e) => { if (e.key === "Enter") handleSaveEmail(m.id); if (e.key === "Escape") setEditingEmail((p) => { const n = { ...p }; delete n[m.id]; return n; }); }}
+                  placeholder="nuevo@email.com"
+                  autoFocus
+                />
+                <button onClick={() => handleSaveEmail(m.id)} disabled={updateMonitor.isPending} className="text-green-600 hover:text-green-700 text-xs font-medium shrink-0">Guardar</button>
+                <button onClick={() => setEditingEmail((p) => { const n = { ...p }; delete n[m.id]; return n; })} className="text-muted-foreground hover:text-foreground text-xs shrink-0">Cancelar</button>
+              </>
+            ) : (
+              <span
+                className="text-xs cursor-pointer hover:text-primary transition-colors"
+                onClick={() => setEditingEmail((p) => ({ ...p, [m.id]: m.email }))}
+                title="Clic para editar"
+              >
+                {m.email}
+              </span>
+            )}
+          </div>
+        );
+      },
+    },
     {
       key: "courses",
       header: "Cursos",
@@ -88,7 +140,7 @@ export default function AdminMonitors() {
           <div className="flex items-center gap-2">
             {isEditing ? (
               <input
-                className="text-xs text-muted-foreground bg-transparent border-none outline-none p-0 w-40"
+                className="w-40 rounded border border-border/50 bg-background px-2 py-1 text-xs"
                 value={editingCourses[m.id]}
                 onChange={(e) => setEditingCourses((p) => ({ ...p, [m.id]: e.target.value }))}
                 onKeyDown={(e) => { if (e.key === "Enter") handleSaveCourses(m.id); if (e.key === "Escape") setEditingCourses((p) => { const n = { ...p }; delete n[m.id]; return n; }); }}
@@ -116,6 +168,56 @@ export default function AdminMonitors() {
       },
     },
     {
+      key: "password",
+      header: "Contraseña",
+      render: (m) => {
+        const isEditing = m.id in editingPassword;
+        const isVisible = showPassword[m.id] || false;
+        const hasPassword = !!m.password;
+        return (
+          <div className="flex items-center gap-1.5">
+            {isEditing ? (
+              <>
+                <input
+                  type="text"
+                  className="w-32 rounded border border-border/50 bg-background px-2 py-1 text-xs"
+                  value={editingPassword[m.id]}
+                  onChange={(e) => setEditingPassword((p) => ({ ...p, [m.id]: e.target.value }))}
+                  onKeyDown={(e) => { if (e.key === "Enter") handleSavePassword(m.id); if (e.key === "Escape") setEditingPassword((p) => { const n = { ...p }; delete n[m.id]; return n; }); }}
+                  placeholder="Nueva contraseña"
+                  autoFocus
+                />
+                <button onClick={() => handleSavePassword(m.id)} disabled={updateMonitor.isPending} className="text-green-600 hover:text-green-700 text-xs font-medium shrink-0">Guardar</button>
+                <button onClick={() => setEditingPassword((p) => { const n = { ...p }; delete n[m.id]; return n; })} className="text-muted-foreground hover:text-foreground text-xs shrink-0">Cancelar</button>
+              </>
+            ) : (
+              <>
+                <span className={`text-xs font-mono ${hasPassword ? "text-foreground/80" : "text-muted-foreground/50"}`}>
+                  {hasPassword && isVisible ? m.password : (hasPassword ? "••••••••" : "Sin registro")}
+                </span>
+                {hasPassword && (
+                  <button
+                    onClick={() => setShowPassword((p) => ({ ...p, [m.id]: !isVisible }))}
+                    className="text-muted-foreground hover:text-foreground shrink-0"
+                    title={isVisible ? "Ocultar" : "Mostrar"}
+                  >
+                    {isVisible ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                  </button>
+                )}
+                <button
+                  onClick={() => setEditingPassword((p) => ({ ...p, [m.id]: "" }))}
+                  className="text-muted-foreground hover:text-foreground shrink-0"
+                  title="Cambiar contraseña"
+                >
+                  <Key className="h-3 w-3" />
+                </button>
+              </>
+            )}
+          </div>
+        );
+      },
+    },
+    {
       key: "hours",
       header: "Horas",
       render: (m) => `${m.hoursTaught || 0}h`,
@@ -137,7 +239,7 @@ export default function AdminMonitors() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold">Gestion de Monitores</h1>
+          <h1 className="text-2xl font-bold">Gestión de Monitores</h1>
           <p className="text-sm text-muted-foreground mt-1">Crear, editar y gestionar cuentas monitor</p>
         </div>
         <Button onClick={() => setShowCreate(true)}>
@@ -210,7 +312,7 @@ export default function AdminMonitors() {
           <AlertDialogHeader>
             <AlertDialogTitle>Desactivar monitor</AlertDialogTitle>
             <AlertDialogDescription>
-              ¿Desactivar esta cuenta monitor? No podra acceder a la plataforma.
+              ¿Desactivar esta cuenta monitor? No podrá acceder a la plataforma.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

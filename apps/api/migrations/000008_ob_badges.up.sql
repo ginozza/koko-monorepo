@@ -6,8 +6,8 @@ CREATE TABLE IF NOT EXISTS ob_badge_classes (
     criteria_url TEXT NOT NULL DEFAULT '',
     issuer_id TEXT NOT NULL DEFAULT '',
     issuer_name TEXT NOT NULL DEFAULT 'Koko',
-    issuer_url TEXT NOT NULL DEFAULT 'https://koko.academy',
-    issuer_email TEXT NOT NULL DEFAULT 'certificaciones@koko.academy',
+    issuer_url TEXT NOT NULL DEFAULT 'https://kokoacademy.xyz',
+    issuer_email TEXT NOT NULL DEFAULT 'certificaciones@kokoacademy.xyz',
     course_id TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

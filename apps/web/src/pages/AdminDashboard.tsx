@@ -13,6 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { GuidedCourse } from "@/hooks/use-catalog";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -268,7 +269,7 @@ const auditDetail = (item: AuditLog) => {
 const AdminDashboard = () => {
   const { user, loading } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
-  const [guidedCourses, setGuidedCourses] = useState<Array<{ id: string; title: string; requiresPlan: string }>>([]);
+  const [guidedCourses, setGuidedCourses] = useState<GuidedCourse[]>([]);
 
   const [metrics, setMetrics] = useState<MetricsPayload | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);

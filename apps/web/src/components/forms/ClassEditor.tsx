@@ -1,6 +1,10 @@
 import { useMemo, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
-import { AlertTriangle, ArrowLeft, Check, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import hljs from "highlight.js";
+import "highlight.js/styles/github-dark.css";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { AlertTriangle, ArrowLeft, Check, Loader2, Plus, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { StyledSelect } from "@/components/ui/StyledSelect";
@@ -9,6 +13,10 @@ import { StyledSelect } from "@/components/ui/StyledSelect";
 
 type CodeLanguage = "python" | "c";
 type RuntimeProfile = "minimal" | "posix" | "libs" | "posix-libs";
+
+type ExamQuestion = {
+  id: string; statement: string; options: string[]; correctIndex: number;
+};
 
 type ActivityDraft = {
   id: string; title: string; type: string; prompt: string; estimatedMinutes?: number;
@@ -20,6 +28,9 @@ type ActivityDraft = {
   matchingPairs: { id: string; left: string; right: string }[];
   testCases: { id: string; input: string; expectedOutput: string; hidden: boolean }[];
   bunnyVideoId: string; videoUrl: string;
+  examMode?: "mcq" | "code";
+  examQuestions?: ExamQuestion[];
+  libraries?: string[];
 };
 
 type ClassDraft = {
@@ -73,11 +84,12 @@ const activityTypeLabel: Record<string, string> = {
   reading: "Lectura", mcq: "Pregunta", true_false: "Verdadero/Falso",
   fill_blank: "Fill in", short_answer: "Respuesta corta", output_prediction: "Prediccion de salida",
   matching: "Emparejar", code: "Codigo", lab: "Laboratorio", video: "Video",
+  exercise: "Ejercicio", exam: "Examen", project: "Proyecto",
 };
 
 const allowedTypesByTier = (tier: string): string[] => {
-  if (tier === "pro") return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab"];
-  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab"];
+  if (tier === "pro") return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "exercise", "exam", "project"];
+  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "exercise"];
 };
 
 const parseMarkdownPreviewBlocks = (markdown?: string) => {
@@ -89,7 +101,7 @@ const parseMarkdownPreviewBlocks = (markdown?: string) => {
     const line = lines[i]; const t = line.trim();
     if (!t) { i++; continue; }
     // code block
-    if (t.startsWith("```")) { const code: string[] = []; i++; while (i < lines.length && !lines[i].trim().startsWith("```")) { code.push(lines[i]); i++; } blocks.push({ type: "code", text: code.join("\n") }); i++; continue; }
+    if (t.startsWith("```")) { const lang = t.replace(/^```\s*/, "").trim() || undefined; const code: string[] = []; i++; while (i < lines.length && !lines[i].trim().startsWith("```")) { code.push(lines[i]); i++; } blocks.push({ type: "code", text: code.join("\n"), lang }); i++; continue; }
     // horizontal rule
     if (/^(-{3,}|\*{3,}|_{3,})\s*$/.test(t)) { blocks.push({ type: "hr" }); i++; continue; }
     // headings
@@ -213,9 +225,9 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
   }
 
   return (
-    <div className="space-y-4">
+    <div className="flex flex-col min-h-[calc(100vh-200px)]">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between shrink-0 mb-4">
         <div>
           <h2 className="text-lg font-semibold text-foreground">Editando clase: {editingClass.title || "Sin titulo"}</h2>
         </div>
@@ -252,7 +264,7 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1fr_2fr]">
+      <div className="grid gap-4 xl:grid-cols-[1fr_2fr] flex-1 min-h-0">
         {/* Left: metadata + activity list */}
         <div className="space-y-4">
           <div className="rounded-2xl border border-border/30 bg-background/35 p-4">
@@ -323,10 +335,10 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
         </div>
 
         {/* Right: activity detail */}
-        <div className="rounded-2xl border border-border/30 bg-background/35 p-4">
-          <h3 className="mb-3 text-sm font-semibold text-foreground">Detalle de actividad</h3>
+        <div className="rounded-2xl border border-border/30 bg-background/35 p-4 flex flex-col min-h-0">
+          <h3 className="mb-3 text-sm font-semibold text-foreground shrink-0">Detalle de actividad</h3>
           {editingActivity ? (
-            <ScrollArea className="h-[calc(100vh-280px)] pr-2">
+            <ScrollArea className="flex-1 min-h-0 pr-2">
               <div className="space-y-4 pb-10">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
@@ -383,7 +395,7 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                                     if (block.type === "hr") return <hr key={idx} className="border-slate-700" />;
                                     if (block.type === "ul") return <ul key={idx} className="list-disc space-y-1 pl-5 text-slate-200">{(block.items || []).map((item, i) => <li key={i}>{renderInline(item)}</li>)}</ul>;
                                     if (block.type === "ol") return <ol key={idx} className="list-decimal space-y-1 pl-5 text-slate-200">{(block.items || []).map((item, i) => <li key={i}>{renderInline(item)}</li>)}</ol>;
-                                    if (block.type === "code") return <pre key={idx} className="overflow-x-auto rounded-lg border border-slate-700 bg-slate-900 p-3 font-mono text-xs text-sky-200">{block.text}</pre>;
+                                    if (block.type === "code") { const codeText = block.text || ""; const codeLang = (block as any).lang; let codeHtml = ""; try { codeHtml = codeLang ? hljs.highlight(codeText, { language: codeLang }).value : hljs.highlightAuto(codeText).value; } catch { codeHtml = hljs.highlightAuto(codeText).value; } return <pre key={idx} className="overflow-x-auto rounded-lg border border-slate-700 bg-slate-900 p-3 font-mono text-xs"><code className="hljs" dangerouslySetInnerHTML={{ __html: codeHtml }} /></pre>; }
                                     return <p key={idx} className="leading-relaxed text-slate-200">{renderInline(block.text || "")}</p>;
                                   })}
                                 </div>
@@ -499,27 +511,78 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                     <div className="grid gap-3 md:grid-cols-2">
                       <div>
                         <label className="block text-xs font-semibold text-muted-foreground">Lenguaje</label>
-                        <select className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.language} onChange={(e) => updateActivity({ language: e.target.value as CodeLanguage })}>
-                          <option value="python">Python</option><option value="c">C</option>
-                        </select>
+                        <Select
+                          value={editingActivity.language}
+                          onValueChange={(val) => updateActivity({ language: val as CodeLanguage })}
+                        >
+                          <SelectTrigger className="w-full bg-background/70 border-border/35 rounded-xl mt-1">
+                            <SelectValue placeholder="Lenguaje..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="python">Python</SelectItem>
+                            <SelectItem value="c">C</SelectItem>
+                          </SelectContent>
+                        </Select>
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-muted-foreground">Salida esperada (opcional)</label>
-                        <input className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.expectedOutput} onChange={(e) => updateActivity({ expectedOutput: e.target.value })} />
+                        <textarea className="mt-1 min-h-20 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm font-mono" value={editingActivity.expectedOutput} onChange={(e) => updateActivity({ expectedOutput: e.target.value })} placeholder="Salida esperada del programa..." />
                       </div>
                     </div>
                     <div className="grid gap-3 md:grid-cols-2">
                       <div>
-                        <label className="block text-xs font-semibold text-muted-foreground">Perfil de runtime</label>
-                        <select className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.runtimeProfile} onChange={(e) => { const rp = e.target.value as RuntimeProfile; const f = profileFlagsByRuntime[rp]; updateActivity({ runtimeProfile: rp, requiresPosix: f.requiresPosix, requiresLibraries: f.requiresLibraries }); }}>
-                          {Object.entries(runtimeProfileLabel).map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
-                        </select>
+                        <label className="block text-xs font-semibold text-muted-foreground mb-1">Perfil de runtime</label>
+                        <Select
+                          value={editingActivity.runtimeProfile}
+                          onValueChange={(val) => {
+                            const rp = val as RuntimeProfile;
+                            const f = profileFlagsByRuntime[rp];
+                            updateActivity({ runtimeProfile: rp, requiresPosix: f.requiresPosix, requiresLibraries: f.requiresLibraries });
+                          }}
+                        >
+                          <SelectTrigger className="w-full bg-background/70 border-border/35 rounded-xl">
+                            <SelectValue placeholder="Seleccionar perfil..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.entries(runtimeProfileLabel).map(([val, lbl]) => (
+                              <SelectItem key={val} value={val}>{lbl}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-muted-foreground">Ajustes finos</label>
-                        <div className="mt-1 flex gap-2">
-                          <Button type="button" variant={editingActivity.requiresPosix ? "default" : "outline"} size="sm" onClick={() => { const n = !editingActivity.requiresPosix; updateActivity({ requiresPosix: n, runtimeProfile: deriveRuntimeProfile(n, editingActivity.requiresLibraries) }); }}>POSIX</Button>
-                          <Button type="button" variant={editingActivity.requiresLibraries ? "default" : "outline"} size="sm" onClick={() => { const n = !editingActivity.requiresLibraries; updateActivity({ requiresLibraries: n, runtimeProfile: deriveRuntimeProfile(editingActivity.requiresPosix, n) }); }}>Librerias</Button>
+                        <label className="block text-xs font-semibold text-muted-foreground mb-1">Librerías (Enter para añadir)</label>
+                        <div className="flex flex-wrap gap-2 items-center rounded-xl border border-border/35 bg-background/70 p-1.5 focus-within:ring-1 focus-within:ring-ring">
+                          {(editingActivity.libraries || []).map((lib, i) => (
+                            <Badge key={i} variant="secondary" className="gap-1 px-1.5 py-0.5 text-xs h-6">
+                              {lib}
+                              <button
+                                type="button"
+                                className="rounded-full hover:bg-muted/50 p-0.5 outline-none"
+                                onClick={() => {
+                                  updateActivity({
+                                    libraries: (editingActivity.libraries || []).filter((_, idx) => idx !== i)
+                                  });
+                                }}
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </Badge>
+                          ))}
+                          <input
+                            className="flex-1 bg-transparent px-2 py-0.5 text-sm outline-none placeholder:text-muted-foreground/60 min-w-[120px]"
+                            placeholder="Ej. curl, openssl..."
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" && e.currentTarget.value.trim() !== "") {
+                                e.preventDefault();
+                                const val = e.currentTarget.value.trim();
+                                if (!(editingActivity.libraries || []).includes(val)) {
+                                  updateActivity({ libraries: [...(editingActivity.libraries || []), val] });
+                                }
+                                e.currentTarget.value = "";
+                              }
+                            }}
+                          />
                         </div>
                       </div>
                     </div>
@@ -556,6 +619,134 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                         ))}
                       </div>
                     </div>
+                  </>
+                )}
+
+                {/* Exam */}
+                {editingActivity.type === "exam" && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-muted-foreground">Modo de examen</label>
+                      <select
+                        className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
+                        value={editingActivity.examMode || "mcq"}
+                        onChange={(e) => updateActivity({ examMode: e.target.value as "mcq" | "code" })}
+                      >
+                        <option value="mcq">Opción múltiple (formulario)</option>
+                        <option value="code">Código (con editor)</option>
+                      </select>
+                    </div>
+
+                    {(editingActivity.examMode || "mcq") === "mcq" && (
+                      <>
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-semibold text-muted-foreground">Preguntas del examen</label>
+                          <Button variant="outline" size="sm" onClick={() => updateActivity({
+                            examQuestions: [...(editingActivity.examQuestions || []), { id: `eq-${nowID()}`, statement: "", options: ["", "", "", ""], correctIndex: 0 }]
+                          })}><Plus className="mr-1 h-3.5 w-3.5" /> Pregunta</Button>
+                        </div>
+                        <div className="space-y-3">
+                          {(editingActivity.examQuestions || []).map((q, qi) => (
+                            <div key={q.id} className="rounded-xl border border-border/35 bg-background/60 p-3 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-xs font-medium text-muted-foreground">Pregunta {qi + 1}</span>
+                                <Button variant="ghost" size="sm" className="h-6 px-1.5 text-destructive" onClick={() => {
+                                  const next = (editingActivity.examQuestions || []).filter((x) => x.id !== q.id);
+                                  updateActivity({ examQuestions: next.length > 0 ? next : undefined });
+                                }}><Trash2 className="h-3 w-3" /></Button>
+                              </div>
+                              <textarea
+                                className="w-full rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-xs"
+                                placeholder="Enunciado de la pregunta"
+                                value={q.statement}
+                                onChange={(e) => {
+                                  const next = (editingActivity.examQuestions || []).map((x) => x.id === q.id ? { ...x, statement: e.target.value } : x);
+                                  updateActivity({ examQuestions: next });
+                                }}
+                                rows={2}
+                              />
+                              <div className="space-y-1">
+                                {q.options.map((opt, oi) => (
+                                  <div key={oi} className="flex items-center gap-2">
+                                    <input
+                                      type="radio"
+                                      name={`eq-correct-${q.id}`}
+                                      checked={q.correctIndex === oi}
+                                      onChange={() => {
+                                        const next = (editingActivity.examQuestions || []).map((x) => x.id === q.id ? { ...x, correctIndex: oi } : x);
+                                        updateActivity({ examQuestions: next });
+                                      }}
+                                      className="shrink-0"
+                                    />
+                                    <input
+                                      className="flex-1 rounded-lg border border-border/35 bg-background/70 px-2 py-1 text-xs"
+                                      placeholder={`Opción ${String.fromCharCode(65 + oi)}`}
+                                      value={opt}
+                                      onChange={(e) => {
+                                        const nextOpts = q.options.map((o, i) => i === oi ? e.target.value : o);
+                                        const next = (editingActivity.examQuestions || []).map((x) => x.id === q.id ? { ...x, options: nextOpts } : x);
+                                        updateActivity({ examQuestions: next });
+                                      }}
+                                    />
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    )}
+
+                    {(editingActivity.examMode || "mcq") === "code" && (
+                      <>
+                        <div className="grid gap-3 md:grid-cols-2">
+                          <div>
+                            <label className="block text-xs font-semibold text-muted-foreground">Lenguaje</label>
+                            <Select
+                              value={editingActivity.language}
+                              onValueChange={(val) => updateActivity({ language: val as CodeLanguage })}
+                            >
+                              <SelectTrigger className="w-full bg-background/70 border-border/35 rounded-xl mt-1">
+                                <SelectValue placeholder="Lenguaje..." />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="python">Python</SelectItem>
+                                <SelectItem value="c">C</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-muted-foreground">Codigo inicial</label>
+                          <div className="mt-1 overflow-hidden rounded-xl border border-border/35">
+                            <Editor height="280px" language={monacoLang(editingActivity.language)} value={editingActivity.starterCode} onChange={(v) => updateActivity({ starterCode: v || "" })} theme="vs-dark" options={{ minimap: { enabled: false }, lineNumbers: "on", automaticLayout: true, scrollBeyondLastLine: false, tabSize: 2, wordWrap: "off", fontSize: 14, fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace", padding: { top: 10, bottom: 10 } }} />
+                          </div>
+                        </div>
+                        <div>
+                          <div className="mb-2 flex items-center justify-between">
+                            <label className="text-xs font-semibold text-muted-foreground">Pruebas automaticas</label>
+                            <Button variant="outline" size="sm" onClick={() => updateActivity({ testCases: [...editingActivity.testCases, { id: `case-${nowID()}`, input: "", expectedOutput: "", hidden: false }] })}><Plus className="mr-1 h-3.5 w-3.5" /> Prueba</Button>
+                          </div>
+                          <div className="space-y-2">
+                            {editingActivity.testCases.map((tc) => (
+                              <div key={tc.id} className="rounded-xl border border-border/35 bg-background/60 p-3">
+                                <div className="grid gap-2 md:grid-cols-2">
+                                  <textarea className="min-h-16 rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-xs font-mono" placeholder="stdin / input" value={tc.input} onChange={(e) => { const next = editingActivity.testCases.map((t) => (t.id === tc.id ? { ...t, input: e.target.value } : t)); updateActivity({ testCases: next }); }} />
+                                  <textarea className="min-h-16 rounded-lg border border-border/35 bg-background/70 px-2 py-1.5 text-xs font-mono" placeholder="stdout esperado" value={tc.expectedOutput} onChange={(e) => { const next = editingActivity.testCases.map((t) => (t.id === tc.id ? { ...t, expectedOutput: e.target.value } : t)); updateActivity({ testCases: next }); }} />
+                                </div>
+                                <div className="mt-2 flex items-center justify-between">
+                                  <label className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+                                    <input type="checkbox" checked={tc.hidden} onChange={(e) => { const next = editingActivity.testCases.map((t) => (t.id === tc.id ? { ...t, hidden: e.target.checked } : t)); updateActivity({ testCases: next }); }} />
+                                    Oculta para el estudiante
+                                  </label>
+                                  <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive" onClick={() => updateActivity({ testCases: editingActivity.testCases.filter((t) => t.id !== tc.id) })}><Trash2 className="h-3.5 w-3.5" /></Button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    )}
                   </>
                 )}
 

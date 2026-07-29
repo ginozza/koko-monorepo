@@ -637,7 +637,7 @@ export default function AdminContent() {
               <CardContent>
                 <div className="flex items-center gap-3 mb-4">
                   <select
-                    className="border rounded px-2 py-1 text-sm"
+                    className="border rounded px-2 py-1 text-sm bg-background text-foreground"
                     value={baseVersion}
                     onChange={(e) => setBaseVersion(Number(e.target.value))}
                   >
@@ -648,7 +648,7 @@ export default function AdminContent() {
                   </select>
                   <span className="text-muted-foreground text-sm">vs</span>
                   <select
-                    className="border rounded px-2 py-1 text-sm"
+                    className="border rounded px-2 py-1 text-sm bg-background text-foreground"
                     value={targetVersion}
                     onChange={(e) => setTargetVersion(Number(e.target.value))}
                   >

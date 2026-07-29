@@ -65,14 +65,14 @@ func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 
 	var req struct {
-		Language       string `json:"language"`
-		RuntimeProfile string `json:"runtimeProfile,omitempty"`
-		Code           string `json:"code"`
-		Stdin          string `json:"stdin"`
-		TimeoutSeconds int    `json:"timeoutSeconds"`
+		Language       string   `json:"language"`
+		RuntimeProfile string   `json:"runtimeProfile,omitempty"`
+		Libraries      []string `json:"libraries,omitempty"`
+		Code           string   `json:"code"`
+		Stdin          string   `json:"stdin"`
+		TimeoutSeconds int      `json:"timeoutSeconds"`
 	}
 	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&req); err != nil {
 		if err == io.EOF {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "empty payload"})
@@ -124,6 +124,7 @@ func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {
 		ID:             randomID(),
 		Language:       language,
 		RuntimeProfile: runtimeProfile,
+		Libraries:      req.Libraries,
 		Code:           code,
 		Stdin:          stdin,
 		TimeoutSeconds: timeout,

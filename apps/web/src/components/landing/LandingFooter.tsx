@@ -24,7 +24,7 @@ const footerLinks = {
     { label: "Politica de privacidad", href: "/privacy" },
   ],
   Contacto: [
-    { label: "hola@koko.dev", href: "mailto:hola@koko.dev" },
+    { label: "hola@kokoacademy.xyz", href: "mailto:hola@kokoacademy.xyz" },
     { label: "Contacto", href: "/contact" },
   ],
 };
