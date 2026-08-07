@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS course_metadata (
     course_id TEXT PRIMARY KEY REFERENCES guided_courses(id),
     what_you_will_learn JSONB NOT NULL DEFAULT '[]'::jsonb,
     skills JSONB NOT NULL DEFAULT '[]'::jsonb,
-    estimated_duration_hours INT NOT NULL DEFAULT 0,
+    estimated_duration_hours DOUBLE PRECISION NOT NULL DEFAULT 0,
     level TEXT NOT NULL DEFAULT 'intermediate',
     rating_average DOUBLE PRECISION NOT NULL DEFAULT 0,
     rating_count INT NOT NULL DEFAULT 0,

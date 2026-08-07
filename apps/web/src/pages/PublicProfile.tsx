@@ -214,7 +214,7 @@ const PublicProfilePage = () => {
                       <div key={badge.id} className="flex items-center justify-between text-xs">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <GraduationCap className="h-3.5 w-3.5 shrink-0 text-accent" />
-                          <span className="text-foreground truncate">{badge.badgeClass?.name ?? badge.badgeClassId}</span>
+                          <span className="text-foreground truncate">{badge.courseTitle || badge.badgeClass?.name || badge.badgeClassId}</span>
                         </div>
                         <a
                           href={`/api/badges/${badge.id}`}

@@ -67,6 +67,7 @@ type Repository interface {
 	GetCourseEnrollment(userID, courseID string) (domain.CourseEnrollment, bool)
 	EnrollInCourse(userID, courseID string) domain.CourseEnrollment
 	MarkCourseCompleted(userID, courseID string) (domain.CourseEnrollment, bool)
+	GetLearningProfileRaw(userID string) domain.LearningProfileRaw
 
 	// Community
 	ListPosts(includeHidden bool, search string) []domain.CommunityPost

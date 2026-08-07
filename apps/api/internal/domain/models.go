@@ -39,6 +39,7 @@ const (
 	ContentOutputPrediction ContentType = "output_prediction"
 	ContentMatching        ContentType = "matching"
 	ContentCode            ContentType = "code"
+	ContentForum           ContentType = "forum"
 )
 
 type RuntimeProfile string
@@ -408,7 +409,6 @@ type BadgeClass struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description"`
-	ImageURL    string    `json:"imageUrl"`
 	CriteriaURL string    `json:"criteriaUrl"`
 	IssuerID    string    `json:"issuerId"`
 	IssuerName  string    `json:"issuerName"`
@@ -422,6 +422,7 @@ type BadgeAssertion struct {
 	ID               string      `json:"id"`
 	BadgeClassID     string      `json:"badgeClassId"`
 	UserID           string      `json:"userId"`
+	CourseID         string      `json:"courseId,omitempty"`
 	IssuedOn         time.Time   `json:"issuedOn"`
 	EvidenceURL      string      `json:"evidenceUrl"`
 	Revoked          bool        `json:"revoked"`
@@ -676,4 +677,188 @@ type MonthlyCostsConfig struct {
 	InfraCost     int `json:"infraCost"`
 	ServicesCost  int `json:"servicesCost"`
 	MarketingCost int `json:"marketingCost"`
+}
+
+// LearningProfileRaw contains raw counts and aggregates from the DB,
+// used by the usecase layer to compute the normalized 0-100 axes.
+type LearningProfileRaw struct {
+	// Code axis: submissions of type code/lab/exercise/project
+	CodeSubmissionsTotal  int
+	CodeSubmissionsPassed int // score == 100
+	CodeScoreSum          int // sum of all code scores (for avg)
+
+	// Theory axis: submissions of type mcq/exam/true_false/fill_blank/short_answer/output_prediction/matching
+	TheorySubmissionsTotal  int
+	TheorySubmissionsPassed int
+	TheoryScoreSum          int // sum of all theory scores (for avg)
+
+	// Persistence axis: unique content items attempted, and how many needed >1 attempt
+	UniqueContentsAttempted int
+	ContentsPassedFirst     int // passed on first attempt
+	ContentsNeedingRetry    int // required more than one attempt
+
+	// Consistency axis: distinct active days in last 30 days
+	ActiveDaysLast30 int
+
+	// Velocity axis: completed lessons and first activity timestamp
+	CompletedActivities int
+	FirstActivityAt     int64 // unix seconds, 0 if no activity
+	TotalDaysActive     int   // days between first activity and now (clamped)
+
+	// Depth axis: total activities with score>=100 vs total activities seen
+	ActivitiesCompleted int
+	ActivitiesSeen      int
+}
+
+// LearningProfile is the normalized 0-100 representation sent to clients.
+type LearningProfile struct {
+	Consistency float64 `json:"consistency"` // % active days last 30
+	Code        float64 `json:"code"`        // pass rate on code/lab/exercise/project
+	Theory      float64 `json:"theory"`      // pass rate on mcq/exam and theory types
+	Velocity    float64 `json:"velocity"`    // completions per active day, normalized
+	Persistence float64 `json:"persistence"` // % passed on first try
+	Depth       float64 `json:"depth"`       // % of seen activities fully completed
+
+	// Granular detail for tooltips (raw counts, not normalized)
+	CodeAttempts   int     `json:"codeAttempts"`
+	CodePassed     int     `json:"codePassed"`
+	AvgCodeScore   float64 `json:"avgCodeScore"`   // 0-100
+	TheoryAttempts int     `json:"theoryAttempts"`
+	TheoryPassed   int     `json:"theoryPassed"`
+	AvgTheoryScore float64 `json:"avgTheoryScore"` // 0-100
+	RetryRate      float64 `json:"retryRate"`      // % of contents that needed >1 attempt
+	ActiveDays     int     `json:"activeDays"`     // raw active days in last 30
+	TotalSeen      int     `json:"totalSeen"`      // total activity slots seen
+	TotalCompleted int     `json:"totalCompleted"` // activity slots with score >= 100
+}
+
+// ---------------------------------------------------------------------------
+// Milestone system
+// ---------------------------------------------------------------------------
+
+// MilestoneID is the stable identifier stored in User.Achievements.
+// Never rename an existing ID — it would orphan earned achievements.
+type MilestoneID string
+
+const (
+	MilestoneFirstSubmission   MilestoneID = "milestone_first_submission"
+	MilestoneFirstPerfect      MilestoneID = "milestone_first_perfect"
+	MilestoneCourseCompleted   MilestoneID = "milestone_first_course"
+	MilestoneStreak7           MilestoneID = "milestone_streak_7"
+	MilestoneStreak30          MilestoneID = "milestone_streak_30"
+	MilestoneLevel5            MilestoneID = "milestone_level_5"
+	MilestoneLevel10           MilestoneID = "milestone_level_10"
+	MilestoneLevel25           MilestoneID = "milestone_level_25"
+	Milestone10Submissions     MilestoneID = "milestone_10_submissions"
+	Milestone50Submissions     MilestoneID = "milestone_50_submissions"
+	MilestoneFirstTheory       MilestoneID = "milestone_first_theory"
+	Milestone3CoursesCompleted MilestoneID = "milestone_3_courses"
+)
+
+// Milestone describes a single achievement with its display metadata and XP reward.
+type Milestone struct {
+	ID          MilestoneID `json:"id"`
+	Label       string      `json:"label"`       // Short name shown in UI
+	Description string      `json:"description"` // What the user did to earn it
+	Icon        string      `json:"icon"`        // Lucide icon name (frontend resolves)
+	XPReward    int         `json:"xpReward"`
+}
+
+// MilestoneCatalog is the authoritative list of all possible milestones.
+// Order does not matter — evaluation is done by ID lookup.
+var MilestoneCatalog = []Milestone{
+	{
+		ID:          MilestoneFirstSubmission,
+		Label:       "Primer envío",
+		Description: "Enviaste tu primera solución de código.",
+		Icon:        "Code",
+		XPReward:    25,
+	},
+	{
+		ID:          MilestoneFirstPerfect,
+		Label:       "Solución perfecta",
+		Description: "Obtuviste 100% en un ejercicio de código.",
+		Icon:        "Star",
+		XPReward:    50,
+	},
+	{
+		ID:          MilestoneFirstTheory,
+		Label:       "Primer examen",
+		Description: "Completaste tu primera actividad teórica (MCQ, examen u otro).",
+		Icon:        "BookOpen",
+		XPReward:    25,
+	},
+	{
+		ID:          MilestoneCourseCompleted,
+		Label:       "Curso completado",
+		Description: "Terminaste tu primer curso guiado.",
+		Icon:        "GraduationCap",
+		XPReward:    100,
+	},
+	{
+		ID:          Milestone3CoursesCompleted,
+		Label:       "Trilogía",
+		Description: "Completaste 3 cursos guiados.",
+		Icon:        "Trophy",
+		XPReward:    200,
+	},
+	{
+		ID:          MilestoneStreak7,
+		Label:       "Racha de 7 días",
+		Description: "Mantuviste actividad durante 7 días consecutivos.",
+		Icon:        "Flame",
+		XPReward:    75,
+	},
+	{
+		ID:          MilestoneStreak30,
+		Label:       "Racha de 30 días",
+		Description: "Mantuviste actividad durante 30 días consecutivos.",
+		Icon:        "Zap",
+		XPReward:    300,
+	},
+	{
+		ID:          MilestoneLevel5,
+		Label:       "Nivel 5",
+		Description: "Alcanzaste el nivel 5.",
+		Icon:        "TrendingUp",
+		XPReward:    50,
+	},
+	{
+		ID:          MilestoneLevel10,
+		Label:       "Nivel 10",
+		Description: "Alcanzaste el nivel 10.",
+		Icon:        "TrendingUp",
+		XPReward:    100,
+	},
+	{
+		ID:          MilestoneLevel25,
+		Label:       "Nivel 25",
+		Description: "Alcanzaste el nivel 25.",
+		Icon:        "TrendingUp",
+		XPReward:    250,
+	},
+	{
+		ID:          Milestone10Submissions,
+		Label:       "10 envíos",
+		Description: "Realizaste 10 envíos de ejercicios.",
+		Icon:        "Send",
+		XPReward:    50,
+	},
+	{
+		ID:          Milestone50Submissions,
+		Label:       "50 envíos",
+		Description: "Realizaste 50 envíos de ejercicios.",
+		Icon:        "Send",
+		XPReward:    150,
+	},
+}
+
+// MilestoneByID returns a Milestone by its ID. Second return is false if not found.
+func MilestoneByID(id MilestoneID) (Milestone, bool) {
+	for _, m := range MilestoneCatalog {
+		if m.ID == id {
+			return m, true
+		}
+	}
+	return Milestone{}, false
 }

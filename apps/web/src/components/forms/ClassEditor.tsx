@@ -2,12 +2,30 @@ import { useMemo, useRef, useState } from "react";
 import Editor from "@monaco-editor/react";
 import hljs from "highlight.js";
 import "highlight.js/styles/github-dark.css";
+import katex from "katex";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { AlertTriangle, ArrowLeft, Check, Loader2, Plus, Save, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, GripVertical, Loader2, Plus, Save, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { StyledSelect } from "@/components/ui/StyledSelect";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 /* ─── Copied types & helpers from ContentManagement.tsx ─── */
 
@@ -84,18 +102,37 @@ const activityTypeLabel: Record<string, string> = {
   reading: "Lectura", mcq: "Pregunta", true_false: "Verdadero/Falso",
   fill_blank: "Fill in", short_answer: "Respuesta corta", output_prediction: "Prediccion de salida",
   matching: "Emparejar", code: "Codigo", lab: "Laboratorio", video: "Video",
-  exercise: "Ejercicio", exam: "Examen", project: "Proyecto",
+  exercise: "Ejercicio", exam: "Examen", project: "Proyecto", forum: "Foro",
 };
 
 const allowedTypesByTier = (tier: string): string[] => {
-  if (tier === "pro") return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "exercise", "exam", "project"];
-  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "exercise"];
+  if (tier === "pro") return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "forum", "exercise", "exam", "project"];
+  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "forum", "exercise"];
 };
 
 const parseMarkdownPreviewBlocks = (markdown?: string) => {
-  if (!markdown) return [];
-  const lines = markdown.replace(/\r/g, "").split("\n");
-  const blocks: { type: string; text?: string; items?: string[] }[] = [];
+  if (!markdown) return { blocks: [], latex: [] };
+  
+  let raw = markdown;
+  const latex: string[] = [];
+  raw = raw.replace(/\$\$\$([\s\S]+?)\$\$\$/g, (match, expr) => {
+    const isBlock = /\n/.test(expr);
+    try {
+      const rendered = katex.renderToString(expr.trim(), {
+        displayMode: isBlock,
+        throwOnError: false,
+        output: "html",
+      });
+      latex.push(rendered);
+      return `__LATEX_TOKEN_${latex.length - 1}__`;
+    } catch {
+      latex.push(match);
+      return `__LATEX_TOKEN_${latex.length - 1}__`;
+    }
+  });
+
+  const lines = raw.replace(/\r/g, "").split("\n");
+  const blocks: { type: string; text?: string; items?: string[]; lang?: string; header?: string[]; rows?: string[][] }[] = [];
   let i = 0;
   while (i < lines.length) {
     const line = lines[i]; const t = line.trim();
@@ -105,6 +142,8 @@ const parseMarkdownPreviewBlocks = (markdown?: string) => {
     // horizontal rule
     if (/^(-{3,}|\*{3,}|_{3,})\s*$/.test(t)) { blocks.push({ type: "hr" }); i++; continue; }
     // headings
+    if (t.startsWith("#### ")) { blocks.push({ type: "h4", text: t.replace(/^####\s+/, "") }); i++; continue; }
+
     if (t.startsWith("### ")) { blocks.push({ type: "h3", text: t.replace(/^###\s+/, "") }); i++; continue; }
     if (t.startsWith("## ")) { blocks.push({ type: "h2", text: t.replace(/^##\s+/, "") }); i++; continue; }
     if (t.startsWith("# ")) { blocks.push({ type: "h1", text: t.replace(/^#\s+/, "") }); i++; continue; }
@@ -114,27 +153,167 @@ const parseMarkdownPreviewBlocks = (markdown?: string) => {
     if (/^[-*]\s+/.test(t)) { const items: string[] = []; while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*[-*]\s+/, "").trim()); i++; } blocks.push({ type: "ul", items }); continue; }
     // ordered list
     if (/^\d+\.\s+/.test(t)) { const items: string[] = []; while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*\d+\.\s+/, "").trim()); i++; } blocks.push({ type: "ol", items }); continue; }
+    // table
+    if (t.startsWith("|") && t.endsWith("|")) {
+      const tableRows: string[][] = [];
+      while (i < lines.length) {
+        const tt = lines[i].trim();
+        if (!tt) { i++; continue; }
+        if (!tt.startsWith("|") || !tt.endsWith("|")) break;
+        tableRows.push(tt.split("|").slice(1, -1).map(c => c.trim())); i++;
+      }
+      if (tableRows.length >= 2) {
+        const header = tableRows[0];
+        const bodyRows = tableRows.filter((_, idx) => idx > 0 && !/^[-:|\s]+$/.test(tableRows[idx].join("")));
+        blocks.push({ type: "table", header, rows: bodyRows });
+      }
+      continue;
+    }
     // paragraph
-    const plines = [t]; i++; while (i < lines.length && lines[i].trim() && !/^#{1,3}\s+/.test(lines[i].trim()) && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*\d+\.\s+/.test(lines[i]) && !lines[i].trim().startsWith("```") && !lines[i].trim().startsWith("> ") && !/^(-{3,}|\*{3,}|_{3,})\s*$/.test(lines[i].trim())) { plines.push(lines[i].trim()); i++; }
+    const plines = [t]; i++; while (i < lines.length && lines[i].trim() && !/^#{1,4}\s+/.test(lines[i].trim()) && !/^\s*[-*]\s+/.test(lines[i]) && !/^\s*\d+\.\s+/.test(lines[i]) && !lines[i].trim().startsWith("```") && !lines[i].trim().startsWith("> ") && !lines[i].trim().startsWith("|") && !/^(-{3,}|\*{3,}|_{3,})\s*$/.test(lines[i].trim())) { plines.push(lines[i].trim()); i++; }
     blocks.push({ type: "p", text: plines.join(" ") });
   }
-  return blocks;
+  return { blocks, latex };
 };
 
 const LINK_RE = /(\[([^\]]+)\]\(([^)]+)\))/;
-const TOKEN_RE = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)|\*[^*]+\*|~~[^~]+~~)/g;
+const TOKEN_RE = /(`|\*\*|\[[^\]]+\]\([^)]+\)|\*|~~|__LATEX_TOKEN_\d+__)/g;
 
-function renderInline(text: string): React.ReactNode {
+function renderInline(text: string, latex: string[] = []): React.ReactNode {
+  if (!text) return null;
   const parts = text.split(TOKEN_RE);
-  return parts.map((part, i) => {
-    if (part.startsWith("**") && part.endsWith("**")) return <strong key={i}>{part.slice(2, -2)}</strong>;
-    if (part.startsWith("*") && part.endsWith("*")) return <em key={i}>{part.slice(1, -1)}</em>;
-    if (part.startsWith("`") && part.endsWith("`")) return <code key={i} className="rounded bg-slate-800 px-1 py-0.5 text-xs text-sky-200 font-mono">{part.slice(1, -1)}</code>;
+  const nodes: React.ReactNode[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (!part) continue;
+    // Handle tokens that may be embedded within other characters (e.g., quotes around a LaTeX token)
+    if (part.includes("__LATEX_TOKEN_")) {
+      const tokenRegex = /__LATEX_TOKEN_(\d+)__/g;
+      let lastIdx = 0;
+      let match;
+      while ((match = tokenRegex.exec(part)) !== null) {
+        // Text before the token
+        if (match.index > lastIdx) {
+          nodes.push(<span key={`${i}-pre-${lastIdx}`}>{part.slice(lastIdx, match.index)}</span>);
+        }
+        const idx = parseInt(match[1], 10);
+        nodes.push(<span key={`${i}-lat${idx}`} dangerouslySetInnerHTML={{ __html: latex[idx] }} />);
+        lastIdx = tokenRegex.lastIndex;
+      }
+      // Remaining text after last token
+      if (lastIdx < part.length) {
+        nodes.push(<span key={`${i}-post`}>{part.slice(lastIdx)}</span>);
+      }
+      continue;
+    }
+    // LaTeX token (standalone)
+    if (part.startsWith("__LATEX_TOKEN_")) {
+      const match = part.match(/__LATEX_TOKEN_(\d+)__/);
+      if (match) {
+        const idx = parseInt(match[1], 10);
+        nodes.push(<span key={i} dangerouslySetInnerHTML={{ __html: latex[idx] }} />);
+        continue;
+      }
+    }
+    // Bold **...**
+    if (part === "**" && i + 2 < parts.length && parts[i + 2] === "**") {
+      const inner = parts[i + 1];
+      nodes.push(<strong key={i}>{renderInline(inner, latex)}</strong>);
+      i += 2;
+      continue;
+    }
+    // Italic *...*
+    if (part === "*" && i + 2 < parts.length && parts[i + 2] === "*") {
+      const inner = parts[i + 1];
+      nodes.push(<em key={i}>{renderInline(inner, latex)}</em>);
+      i += 2;
+      continue;
+    }
+    // Strikethrough ~~...~~
+    if (part === "~~" && i + 2 < parts.length && parts[i + 2] === "~~") {
+      const inner = parts[i + 1];
+      nodes.push(<span key={i} className="line-through">{renderInline(inner, latex)}</span>);
+      i += 2;
+      continue;
+    }
+    // Inline code `...`
+    if (part === "`" && i + 2 < parts.length && parts[i + 2] === "`") {
+      const inner = parts[i + 1];
+      nodes.push(<code key={i} className="rounded bg-slate-800 px-1 py-0.5 text-xs text-sky-200 font-mono">{renderInline(inner, latex)}</code>);
+      i += 2;
+      continue;
+    }
+    // Link detection
     const link = part.match(LINK_RE);
-    if (link) return <a key={i} href={link[3]} className="text-sky-300 underline underline-offset-2 hover:text-sky-200" target="_blank" rel="noreferrer">{link[2]}</a>;
-    if (part.startsWith("~~") && part.endsWith("~~")) return <span key={i} className="line-through">{part.slice(2, -2)}</span>;
-    return part;
+    if (link) {
+      nodes.push(<a key={i} href={link[3]} className="text-sky-300 underline underline-offset-2 hover:text-sky-200" target="_blank" rel="noreferrer">{renderInline(link[2], latex)}</a>);
+      continue;
+    }
+    // Plain text
+    nodes.push(<span key={i}>{part}</span>);
+  }
+  return nodes;
+}
+
+/* ─── Sortable activity item ─── */
+
+function SortableActivityItem({
+  activity,
+  isSelected,
+  onSelect,
+  onRemove,
+}: {
+  activity: ActivityDraft;
+  isSelected: boolean;
+  onSelect: () => void;
+  onRemove: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: activity.id,
   });
+
+  const style: React.CSSProperties = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+    zIndex: isDragging ? 10 : undefined,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`rounded-lg border p-2 ${
+        isSelected ? "border-primary/60 bg-primary/10" : "border-border/35 bg-background/45"
+      } ${isDragging ? "shadow-lg ring-1 ring-primary/30" : ""}`}
+    >
+      <div className="flex items-start gap-1">
+        {/* Drag handle */}
+        <button
+          {...attributes}
+          {...listeners}
+          className="mt-0.5 shrink-0 cursor-grab touch-none rounded p-1 text-muted-foreground/40 hover:text-muted-foreground active:cursor-grabbing"
+          tabIndex={-1}
+          aria-label="Arrastrar para reordenar"
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+        {/* Content */}
+        <button className="flex-1 text-left min-w-0" onClick={onSelect}>
+          <p className="text-sm font-medium text-foreground truncate">{activity.title || "Actividad"}</p>
+          <p className="text-xs text-muted-foreground">{activityTypeLabel[activity.type] || activity.type}</p>
+        </button>
+      </div>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="mt-1 h-7 px-2 text-destructive"
+        onClick={onRemove}
+      >
+        <Trash2 className="mr-1 h-3.5 w-3.5" /> Borrar
+      </Button>
+    </div>
+  );
 }
 
 /* ─── Props ─── */
@@ -206,6 +385,20 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
       ),
     }));
     if (selectedActivityID === activityId) setSelectedActivityID("");
+  };
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id || !editingClass) return;
+    const oldIndex = editingClass.activities.findIndex((a) => a.id === active.id);
+    const newIndex = editingClass.activities.findIndex((a) => a.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+    updateClass({ activities: arrayMove(editingClass.activities, oldIndex, newIndex) });
   };
 
   const readingPreview = useMemo(
@@ -314,20 +507,28 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                 {editingClass.activities.length === 0 ? (
                   <p className="text-xs text-muted-foreground">No hay actividades. Agrega una usando el selector de arriba.</p>
                 ) : (
-                  editingClass.activities.map((activity) => (
-                    <div
-                      key={activity.id}
-                      className={`rounded-lg border p-2 ${selectedActivityID === activity.id ? "border-primary/60 bg-primary/10" : "border-border/35 bg-background/45"}`}
+                  <DndContext
+                    sensors={sensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleDragEnd}
+                  >
+                    <SortableContext
+                      items={editingClass.activities.map((a) => a.id)}
+                      strategy={verticalListSortingStrategy}
                     >
-                      <button className="w-full text-left" onClick={() => setSelectedActivityID(activity.id)}>
-                        <p className="text-sm font-medium text-foreground">{activity.title || "Actividad"}</p>
-                        <p className="text-xs text-muted-foreground">{activityTypeLabel[activity.type] || activity.type}</p>
-                      </button>
-                      <Button size="sm" variant="ghost" className="mt-1 h-7 px-2 text-destructive" onClick={() => removeActivity(activity.id)}>
-                        <Trash2 className="mr-1 h-3.5 w-3.5" /> Borrar
-                      </Button>
-                    </div>
-                  ))
+                      <div className="space-y-2">
+                        {editingClass.activities.map((activity) => (
+                          <SortableActivityItem
+                            key={activity.id}
+                            activity={activity}
+                            isSelected={selectedActivityID === activity.id}
+                            onSelect={() => setSelectedActivityID(activity.id)}
+                            onRemove={() => removeActivity(activity.id)}
+                          />
+                        ))}
+                      </div>
+                    </SortableContext>
+                  </DndContext>
                 )}
               </div>
             </div>
@@ -385,18 +586,40 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                           <div>
                             <label className="block text-xs font-semibold text-muted-foreground">Previsualizacion</label>
                             <div className="mt-1 min-h-[280px] rounded-xl border border-border/35 bg-slate-950/70 p-4">
-                              {readingPreview.length > 0 ? (
-                                <div className="space-y-3 text-sm text-slate-100">
-                                  {readingPreview.map((block, idx) => {
-                                    if (block.type === "h1") return <h1 key={idx} className="text-2xl font-bold text-slate-50">{block.text}</h1>;
-                                    if (block.type === "h2") return <h2 key={idx} className="text-xl font-semibold text-slate-100">{block.text}</h2>;
-                                    if (block.type === "h3") return <h3 key={idx} className="text-base font-semibold text-slate-100">{block.text}</h3>;
-                                    if (block.type === "blockquote") return <blockquote key={idx} className="border-l-2 border-slate-500 pl-3 italic text-slate-300">{renderInline(block.text || "")}</blockquote>;
+                              {readingPreview.blocks.length > 0 ? (
+                                <div className="space-y-4">
+                                  {readingPreview.blocks.map((block, idx) => {
+                                    if (block.type === "h1") return <h1 key={idx} className="text-2xl font-bold text-slate-50">{renderInline(block.text || "", readingPreview.latex)}</h1>;
+                                    if (block.type === "h2") return <h2 key={idx} className="text-xl font-semibold text-slate-100">{renderInline(block.text || "", readingPreview.latex)}</h2>;
+                                    if (block.type === "h3") return <h3 key={idx} className="text-base font-semibold text-slate-100">{renderInline(block.text || "", readingPreview.latex)}</h3>;
+                                    if (block.type === "blockquote") return <blockquote key={idx} className="border-l-2 border-slate-500 pl-3 italic text-slate-300">{renderInline(block.text || "", readingPreview.latex)}</blockquote>;
                                     if (block.type === "hr") return <hr key={idx} className="border-slate-700" />;
-                                    if (block.type === "ul") return <ul key={idx} className="list-disc space-y-1 pl-5 text-slate-200">{(block.items || []).map((item, i) => <li key={i}>{renderInline(item)}</li>)}</ul>;
-                                    if (block.type === "ol") return <ol key={idx} className="list-decimal space-y-1 pl-5 text-slate-200">{(block.items || []).map((item, i) => <li key={i}>{renderInline(item)}</li>)}</ol>;
+                                    if (block.type === "ul") return <ul key={idx} className="list-disc space-y-1 pl-5 text-slate-200">{(block.items || []).map((item, i) => <li key={i}>{renderInline(item, readingPreview.latex)}</li>)}</ul>;
+                                    if (block.type === "ol") return <ol key={idx} className="list-decimal space-y-1 pl-5 text-slate-200">{(block.items || []).map((item, i) => <li key={i}>{renderInline(item, readingPreview.latex)}</li>)}</ol>;
+                                    if (block.type === "table" && block.header && block.rows) return (
+                                      <div key={idx} className="overflow-x-auto my-2">
+                                        <table className="w-full text-xs border-collapse">
+                                          <thead>
+                                            <tr className="border-b border-slate-600">
+                                              {block.header.map((h, hi) => (
+                                                <th key={hi} className="px-2 py-1.5 text-left font-medium text-slate-100">{renderInline(h, readingPreview.latex)}</th>
+                                              ))}
+                                            </tr>
+                                          </thead>
+                                          <tbody>
+                                            {block.rows.map((row, ri) => (
+                                              <tr key={ri} className="border-b border-slate-700/50">
+                                                {row.map((c, ci) => (
+                                                  <td key={ci} className="px-2 py-1.5 text-slate-300">{renderInline(c, readingPreview.latex)}</td>
+                                                ))}
+                                              </tr>
+                                            ))}
+                                          </tbody>
+                                        </table>
+                                      </div>
+                                    );
                                     if (block.type === "code") { const codeText = block.text || ""; const codeLang = (block as any).lang; let codeHtml = ""; try { codeHtml = codeLang ? hljs.highlight(codeText, { language: codeLang }).value : hljs.highlightAuto(codeText).value; } catch { codeHtml = hljs.highlightAuto(codeText).value; } return <pre key={idx} className="overflow-x-auto rounded-lg border border-slate-700 bg-slate-900 p-3 font-mono text-xs"><code className="hljs" dangerouslySetInnerHTML={{ __html: codeHtml }} /></pre>; }
-                                    return <p key={idx} className="leading-relaxed text-slate-200">{renderInline(block.text || "")}</p>;
+                                    return <p key={idx} className="leading-relaxed text-slate-200">{renderInline(block.text || "", readingPreview.latex)}</p>;
                                   })}
                                 </div>
                               ) : <p className="text-xs text-slate-400">Escribe contenido .md para ver la previsualizacion.</p>}
@@ -480,6 +703,17 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                 {editingActivity.type === "output_prediction" && (
                   <>
                     <div>
+                      <label className="block text-xs font-semibold text-muted-foreground">
+                        Enunciado <span className="font-normal text-muted-foreground/60">(opcional)</span>
+                      </label>
+                      <textarea
+                        className="mt-1 min-h-16 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
+                        placeholder="Ej: Analiza el siguiente fragmento y predice qué imprime en pantalla."
+                        value={editingActivity.prompt}
+                        onChange={(e) => updateActivity({ prompt: e.target.value })}
+                      />
+                    </div>
+                    <div>
                       <label className="block text-xs font-semibold text-muted-foreground">Codigo</label>
                       <Editor height="280px" language={monacoLang(editingActivity.language)} value={editingActivity.predictionCode} onChange={(v) => updateActivity({ predictionCode: v || "" })} theme="vs-dark" options={{ minimap: { enabled: false }, lineNumbers: "on", automaticLayout: true, scrollBeyondLastLine: false, wordWrap: "on", fontSize: 14, tabSize: 2, fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace", padding: { top: 10, bottom: 10 } }} />
                     </div>
@@ -494,6 +728,15 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                 {editingActivity.type === "matching" && (
                   <>
                     <div className="space-y-2">
+                      <div>
+                        <label className="block text-xs font-semibold text-muted-foreground">Enunciado (opcional)</label>
+                        <textarea
+                          className="mt-1 min-h-20 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm"
+                          placeholder="Enunciado del ejercicio"
+                          value={editingActivity.prompt ?? ""}
+                          onChange={(e) => updateActivity({ prompt: e.target.value })}
+                        />
+                      </div>
                       {editingActivity.matchingPairs.map((pair, idx) => (
                         <div key={pair.id} className="grid grid-cols-2 gap-2">
                           <input className="rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" placeholder={`Izquierda ${idx + 1}`} value={pair.left} onChange={(e) => { const next = editingActivity.matchingPairs.map((p) => (p.id === pair.id ? { ...p, left: e.target.value } : p)); updateActivity({ matchingPairs: next }); }} />
@@ -501,12 +744,14 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                         </div>
                       ))}
                     </div>
-                    <Button variant="outline" size="sm" onClick={() => updateActivity({ matchingPairs: [...editingActivity.matchingPairs, { id: `pair-${nowID()}`, left: "", right: "" }] })}><Plus className="mr-1 h-3.5 w-3.5" /> Par</Button>
+                    <Button variant="outline" size="sm" onClick={() => updateActivity({ matchingPairs: [...editingActivity.matchingPairs, { id: `pair-${nowID()}`, left: "", right: "" }] })}>
+                      <Plus className="mr-1 h-3.5 w-3.5" /> Par
+                    </Button>
                   </>
                 )}
 
                 {/* Code / Lab */}
-                {(editingActivity.type === "code" || editingActivity.type === "lab") && (
+                {(editingActivity.type === "code" || editingActivity.type === "lab" || editingActivity.type === "exercise") && (
                   <>
                     <div className="grid gap-3 md:grid-cols-2">
                       <div>

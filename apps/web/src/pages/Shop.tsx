@@ -1,12 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { ElementType, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { playSound } from "@/lib/sound";
+import { csrfHeaders } from "@/lib/csrf";
 import {
+  BookOpen,
+  Code,
   Cpu,
+  Flame,
   Gem,
+  GraduationCap,
   ScanFace,
+  Send,
   ShoppingBag,
   Sparkles,
+  Star,
+  TrendingUp,
+  Trophy,
+  Zap,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,6 +37,7 @@ type SessionUser = {
   id: string;
   username: string;
   avatarPreset?: number;
+  achievements?: string[];
 };
 
 type ShopItem = {
@@ -50,6 +61,32 @@ type ShopState = {
     badges: string[];
   };
 };
+
+// ---------------------------------------------------------------------------
+// Milestone catalog (mirrors domain/models.go — IDs must never change)
+// ---------------------------------------------------------------------------
+type MilestoneEntry = {
+  id: string;
+  label: string;
+  description: string;
+  icon: ElementType;
+  xpReward: number;
+};
+
+const MILESTONE_CATALOG: MilestoneEntry[] = [
+  { id: "milestone_first_submission", label: "Primer envío",      description: "Enviaste tu primera solución de código.",                         icon: Code,          xpReward: 25  },
+  { id: "milestone_first_perfect",    label: "Solución perfecta", description: "Obtuviste 100% en un ejercicio de código.",                       icon: Star,          xpReward: 50  },
+  { id: "milestone_first_theory",     label: "Primer examen",     description: "Completaste tu primera actividad teórica (MCQ, examen u otro).",  icon: BookOpen,      xpReward: 25  },
+  { id: "milestone_first_course",     label: "Curso completado",  description: "Terminaste tu primer curso guiado.",                              icon: GraduationCap, xpReward: 100 },
+  { id: "milestone_3_courses",        label: "Trilogía",          description: "Completaste 3 cursos guiados.",                                   icon: Trophy,        xpReward: 200 },
+  { id: "milestone_streak_7",         label: "Racha de 7 días",   description: "Mantuviste actividad durante 7 días consecutivos.",               icon: Flame,         xpReward: 75  },
+  { id: "milestone_streak_30",        label: "Racha de 30 días",  description: "Mantuviste actividad durante 30 días consecutivos.",              icon: Zap,           xpReward: 300 },
+  { id: "milestone_level_5",          label: "Nivel 5",           description: "Alcanzaste el nivel 5.",                                          icon: TrendingUp,    xpReward: 50  },
+  { id: "milestone_level_10",         label: "Nivel 10",          description: "Alcanzaste el nivel 10.",                                         icon: TrendingUp,    xpReward: 100 },
+  { id: "milestone_level_25",         label: "Nivel 25",          description: "Alcanzaste el nivel 25.",                                         icon: TrendingUp,    xpReward: 250 },
+  { id: "milestone_10_submissions",   label: "10 envíos",         description: "Realizaste 10 envíos de ejercicios.",                             icon: Send,          xpReward: 50  },
+  { id: "milestone_50_submissions",   label: "50 envíos",         description: "Realizaste 50 envíos de ejercicios.",                             icon: Send,          xpReward: 150 },
+];
 
 const rarityTone: Record<ShopItem["rarity"], string> = {
   base: "from-slate-300/30 via-slate-200/15 to-background/40 dark:from-slate-600/30 dark:via-slate-500/15",
@@ -169,6 +206,7 @@ const Shop = () => {
         credentials: "include",
         headers: {
           "Content-Type": "application/json",
+          ...csrfHeaders(),
         },
         body: JSON.stringify({ itemId: itemID }),
       });
@@ -327,6 +365,41 @@ const Shop = () => {
                   </div>
                 </div>
               ))}
+
+              {/* Logros */}
+              <div>
+                <h2 className="mb-3 text-xl font-bold text-foreground">Logros</h2>
+                <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+                  {MILESTONE_CATALOG.map((m) => {
+                    const earned = user?.achievements?.includes(m.id) ?? false;
+                    const Icon = m.icon;
+                    return (
+                      <article
+                        key={m.id}
+                        className={`rounded-2xl border border-border/30 p-4 ${
+                          earned
+                            ? "bg-gradient-to-br from-primary/10 via-primary/5 to-background/40"
+                            : "bg-background/30 opacity-50"
+                        }`}
+                        aria-label={earned ? `Logro obtenido: ${m.label}` : `Logro bloqueado: ${m.label}`}
+                      >
+                        <div className="mb-3 flex items-start justify-between gap-3">
+                          <span className={`inline-flex items-center gap-1 rounded-full bg-background/65 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${earned ? "text-primary" : "text-muted-foreground"}`}>
+                            <Icon className="h-4 w-4" /> {earned ? "obtenido" : "bloqueado"}
+                          </span>
+                        </div>
+
+                        <h3 className="text-base font-semibold text-foreground">{m.label}</h3>
+                        <p className="mt-1 text-xs text-muted-foreground">{m.description}</p>
+
+                        <div className="mt-4">
+                          <p className={`text-sm font-semibold ${earned ? "text-primary" : "text-muted-foreground"}`}>+{m.xpReward} XP</p>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
             </section>
 
             <Dialog

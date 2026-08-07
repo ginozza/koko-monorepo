@@ -424,6 +424,49 @@ int main() { return 0; }
 	}
 }
 
+func TestParseOutputPredictionActivityWithEnunciado(t *testing.T) {
+	markdown := `
+## Clase 1: Output Prediction con Enunciado
+
+### Ejercicio: ¿Qué imprime este bucle?
+**Tipo:** output_prediction
+**Minutos estimados:** 5
+**Enunciado:** Analiza el siguiente bucle y predice qué se imprime en pantalla.
+**Código:**
+` + "```c" + `
+#include <stdio.h>
+int main() {
+    for (int i = 0; i < 3; i++) printf("%d\n", i);
+    return 0;
+}
+` + "```" + `
+**Salida correcta:** 0
+1
+2
+**Explicación:** El bucle itera de 0 a 2 inclusive.
+`
+
+	classes, err := ParseMarkdownCourse(markdown)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	acts := classes[0]["activities"].([]map[string]interface{})
+	if len(acts) != 1 {
+		t.Fatalf("expected 1 activity, got %d", len(acts))
+	}
+	if acts[0]["type"] != "output_prediction" {
+		t.Errorf("expected 'output_prediction', got '%v'", acts[0]["type"])
+	}
+	stmts, _ := acts[0]["statement"].([]string)
+	if len(stmts) == 0 || stmts[0] != "Analiza el siguiente bucle y predice qué se imprime en pantalla." {
+		t.Errorf("statement mismatch: got %v", stmts)
+	}
+	code, _ := acts[0]["predictionCode"].(string)
+	if code == "" {
+		t.Error("predictionCode should not be empty")
+	}
+}
+
 func TestParseCodeActivity(t *testing.T) {
 	markdown := `
 ## Clase 1: Code Test

@@ -1,0 +1,1 @@
+ALTER TABLE ob_assertions ADD COLUMN IF NOT EXISTS course_id TEXT NOT NULL DEFAULT '';

@@ -3,7 +3,9 @@ import { Link, useParams } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { BookOpen, CalendarClock, CheckCircle2, Clock3, Crown, GraduationCap, Star } from "lucide-react";
 import RetroAvatar from "@/components/profile/RetroAvatar";
 import PlatformHeader from "@/components/layout/PlatformHeader";
@@ -112,6 +114,7 @@ type CourseMetadata = {
 
 type CourseReview = {
   id: string;
+  userId: string;
   userName: string;
   rating: number;
   comment: string;
@@ -154,9 +157,12 @@ const CourseInfo = () => {
   const [upcomingSessions, setUpcomingSessions] = useState<MentoringSession[]>([]);
   const [courseMetadata, setCourseMetadata] = useState<CourseMetadata | null>(null);
   const [courseReviews, setCourseReviews] = useState<CourseReview[]>([]);
-  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewRating, setReviewRating] = useState(0);
+  const [reviewHover, setReviewHover] = useState(0);
   const [reviewComment, setReviewComment] = useState("");
   const [reviewSaving, setReviewSaving] = useState(false);
+  const [reviewError, setReviewError] = useState("");
+  const [reviewSubmitted, setReviewSubmitted] = useState(false);
   const [expandedLessons, setExpandedLessons] = useState<Record<string, boolean>>({});
   const [progress, setProgress] = useState<CourseProgress | null>(null);
   const [enrollment, setEnrollment] = useState<CourseEnrollment | null>(null);
@@ -409,23 +415,41 @@ const CourseInfo = () => {
     }
   };
 
+  // Pre-fill review form if the user already has a review for this course
+  useEffect(() => {
+    if (!user || courseReviews.length === 0) return;
+    const existing = courseReviews.find((r) => r.userId === user.id);
+    if (existing) {
+      setReviewRating(existing.rating);
+      setReviewComment(existing.comment);
+    }
+  }, [courseReviews, user]);
+
   const onSubmitReview = async () => {
-    if (!user || !courseID || !reviewComment.trim()) return;
+    if (!user || !courseID || !reviewComment.trim() || reviewRating < 1) return;
     setReviewSaving(true);
+    setReviewError("");
     try {
       const res = await fetch(`/api/courses/${courseID}/reviews`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ rating: reviewRating, comment: reviewComment.trim() }),
       });
       if (res.ok) {
-        setReviewComment("");
-        const reviewsRes = await fetch(`/api/public/courses/${courseID}/reviews`, { credentials: "include" });
+        setReviewSubmitted(true);
+        // cache: "no-store" bypasses the server's Cache-Control: public, max-age=300
+        // so the new review is visible immediately after posting.
+        const reviewsRes = await fetch(`/api/public/courses/${courseID}/reviews`, { credentials: "include", cache: "no-store" });
         if (reviewsRes.ok) setCourseReviews((await reviewsRes.json()) as CourseReview[]);
-        const metaRes = await fetch(`/api/public/courses/${courseID}/metadata`, { credentials: "include" });
+        const metaRes = await fetch(`/api/public/courses/${courseID}/metadata`, { credentials: "include", cache: "no-store" });
         if (metaRes.ok) setCourseMetadata((await metaRes.json()) as CourseMetadata);
+      } else {
+        const body = await res.json().catch(() => ({})) as { error?: string };
+        setReviewError(body.error || `Error ${res.status} al publicar reseña`);
       }
+    } catch {
+      setReviewError("Error de conexión. Intenta de nuevo.");
     } finally {
       setReviewSaving(false);
     }
@@ -459,6 +483,7 @@ const CourseInfo = () => {
   const enrollmentStatus = enrollment?.status;
   const isCompleted = enrollmentStatus === "completed" || progress?.completed;
   const isEnrolled = enrollmentStatus === "enrolled" || enrollmentStatus === "completed";
+  const myReview = user ? courseReviews.find((r) => r.userId === user.id) : undefined;
 
   return (
     <div className="bn-page">
@@ -484,8 +509,11 @@ const CourseInfo = () => {
                       <Link to="/register">Inscribirme</Link>
                     </Button>
                   ) : isCompleted ? (
-                    <Button className="h-10 px-4 bg-emerald-600 hover:bg-emerald-600 text-white" disabled>
-                      Finalizado
+                    <Button asChild className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white">
+                      <Link to={`/courses/${course.id}`}>
+                        <CheckCircle2 className="mr-2 h-4 w-4" />
+                        Revisar curso
+                      </Link>
                     </Button>
                   ) : isEnrolled ? (
                     <Button asChild className="h-10 px-4" variant="secondary">
@@ -745,33 +773,66 @@ const CourseInfo = () => {
             {user && isCompleted ? (
               <Card className="border-border/60 bg-card/30">
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-base">Reseña final de curso</CardTitle>
-                  <CardDescription>Disponible cuando completas el curso para mantener feedback fiel.</CardDescription>
+                  <CardTitle className="text-base">
+                    {myReview && !reviewSubmitted ? "Tu reseña" : "Reseña final de curso"}
+                  </CardTitle>
+                  <CardDescription>
+                    {myReview && !reviewSubmitted
+                      ? "Ya publicaste una reseña. Puedes editarla abajo."
+                      : "Disponible cuando completas el curso para mantener feedback fiel."}
+                  </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-2 pt-0">
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={0}
-                      max={5}
-                      step={0.5}
-                      value={reviewRating}
-                      onChange={(event) => setReviewRating(Number(event.target.value))}
-                      className="h-9 w-20 rounded-md border border-border/35 bg-background/70 px-2 text-sm"
-                    />
-                    <textarea
-                      value={reviewComment}
-                      onChange={(event) => setReviewComment(event.target.value)}
-                      className="min-h-16 flex-1 rounded-md border border-border/35 bg-background/70 px-3 py-2 text-sm"
-                      placeholder="Comparte tu experiencia final del curso..."
-                    />
-                  </div>
-                  <div>
-                    <Button size="sm" onClick={onSubmitReview} disabled={reviewSaving || !reviewComment.trim()}>
-                      {reviewSaving ? "Guardando..." : "Publicar reseña final"}
-                    </Button>
-                  </div>
-                </CardContent>
+                {reviewSubmitted ? (
+                  <CardContent className="pt-0">
+                    <p className="text-sm text-muted-foreground">
+                      ✓ Reseña publicada. Gracias por tu feedback.
+                    </p>
+                  </CardContent>
+                ) : (
+                  <CardContent className="space-y-4 pt-0">
+                    <div className="space-y-1.5">
+                      <Label className="text-sm font-medium">Calificación</Label>
+                      <div className="flex items-center gap-0.5">
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <Star
+                            key={star}
+                            className={`h-6 w-6 cursor-pointer transition-colors ${
+                              (reviewHover || reviewRating) >= star
+                                ? "fill-yellow-400 text-yellow-400"
+                                : "text-muted-foreground/30 hover:text-yellow-300"
+                            }`}
+                            onClick={() => setReviewRating(star)}
+                            onMouseEnter={() => setReviewHover(star)}
+                            onMouseLeave={() => setReviewHover(0)}
+                          />
+                        ))}
+                        {reviewRating === 0 && (
+                          <span className="ml-2 text-xs text-muted-foreground">Selecciona una calificación</span>
+                        )}
+                      </div>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="review-comment" className="text-sm font-medium">
+                        Comentario
+                      </Label>
+                      <Textarea
+                        id="review-comment"
+                        value={reviewComment}
+                        onChange={(event) => setReviewComment(event.target.value)}
+                        placeholder="Comparte tu experiencia final del curso..."
+                        className="min-h-24 resize-none"
+                      />
+                    </div>
+                    {reviewError && (
+                      <p className="text-sm text-destructive">{reviewError}</p>
+                    )}
+                    <div>
+                      <Button size="sm" onClick={onSubmitReview} disabled={reviewSaving || !reviewComment.trim() || reviewRating < 1}>
+                        {reviewSaving ? "Guardando..." : myReview ? "Actualizar reseña" : "Publicar reseña"}
+                      </Button>
+                    </div>
+                  </CardContent>
+                )}
               </Card>
             ) : null}
           </div>

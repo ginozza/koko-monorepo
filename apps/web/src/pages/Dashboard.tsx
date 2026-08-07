@@ -4,6 +4,7 @@ import {
   Activity,
   ArrowRight,
   ClipboardCheck,
+  Flame,
   GraduationCap,
   ShieldAlert,
   ShoppingBag,
@@ -587,7 +588,10 @@ const Dashboard = () => {
                 </div>
                 <div className="rounded-2xl bg-background/45 p-4">
                   <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground">Racha</p>
-                  <p className="mt-1 text-2xl font-bold text-foreground">{progressMe?.streak || 0}d</p>
+                  <p className="mt-1 flex items-center gap-1.5 text-2xl font-bold text-foreground">
+                    <Flame className="h-5 w-5 text-orange-500" />
+                    {progressMe?.streak || 0}d
+                  </p>
                 </div>
               </div>
             </div>

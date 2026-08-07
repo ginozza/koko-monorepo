@@ -907,6 +907,106 @@ func (r *PostgresRepository) SaveCourseProgress(p domain.CourseProgress) {
 	}
 }
 
+// GetLearningProfileRaw aggregates audit_logs and course_progress data for a user
+// into raw counters that the usecase layer normalises to 0-100 axes.
+func (r *PostgresRepository) GetLearningProfileRaw(userID string) domain.LearningProfileRaw {
+	var raw domain.LearningProfileRaw
+	since30 := time.Now().AddDate(0, 0, -30)
+
+	// Code types: code, lab, exercise, project
+	// Theory types: mcq, exam, true_false, fill_blank, short_answer, output_prediction, matching
+
+	// --- Code axis: pass rate + avg score ---
+	r.db.QueryRow(`
+		SELECT
+			COUNT(*) FILTER (WHERE meta->>'type' IN ('code','lab','exercise','project'))                             AS total,
+			COUNT(*) FILTER (WHERE meta->>'type' IN ('code','lab','exercise','project') AND meta->>'score' = '100') AS passed,
+			COALESCE(SUM((meta->>'score')::int) FILTER (WHERE meta->>'type' IN ('code','lab','exercise','project') AND meta->>'score' IS NOT NULL), 0) AS score_sum
+		FROM audit_logs
+		WHERE actor_id = $1 AND action = 'submit_content'`,
+		userID,
+	).Scan(&raw.CodeSubmissionsTotal, &raw.CodeSubmissionsPassed, &raw.CodeScoreSum)
+
+	// --- Theory axis: pass rate + avg score ---
+	r.db.QueryRow(`
+		SELECT
+			COUNT(*) FILTER (WHERE meta->>'type' IN ('mcq','exam','true_false','fill_blank','short_answer','output_prediction','matching'))                             AS total,
+			COUNT(*) FILTER (WHERE meta->>'type' IN ('mcq','exam','true_false','fill_blank','short_answer','output_prediction','matching') AND meta->>'score' = '100') AS passed,
+			COALESCE(SUM((meta->>'score')::int) FILTER (WHERE meta->>'type' IN ('mcq','exam','true_false','fill_blank','short_answer','output_prediction','matching') AND meta->>'score' IS NOT NULL), 0) AS score_sum
+		FROM audit_logs
+		WHERE actor_id = $1 AND action = 'submit_content'`,
+		userID,
+	).Scan(&raw.TheorySubmissionsTotal, &raw.TheorySubmissionsPassed, &raw.TheoryScoreSum)
+
+	// --- Persistence axis: unique content IDs attempted, passed on first try, and needed retry ---
+	r.db.QueryRow(`
+		WITH attempts_per_content AS (
+			SELECT
+				entity_id,
+				COUNT(*) AS attempt_count,
+				bool_or(meta->>'score' = '100') AS ever_passed,
+				MIN(meta->>'score') = '100'     AS passed_first
+			FROM audit_logs
+			WHERE actor_id = $1 AND action = 'submit_content'
+			GROUP BY entity_id
+		)
+		SELECT
+			COUNT(*)                                        AS unique_contents,
+			COUNT(*) FILTER (WHERE passed_first)            AS passed_first,
+			COUNT(*) FILTER (WHERE attempt_count > 1)       AS needed_retry
+		FROM attempts_per_content`,
+		userID,
+	).Scan(&raw.UniqueContentsAttempted, &raw.ContentsPassedFirst, &raw.ContentsNeedingRetry)
+
+	// --- Consistency axis: distinct active days in last 30 days ---
+	r.db.QueryRow(`
+		SELECT COUNT(DISTINCT DATE(created_at))
+		FROM audit_logs
+		WHERE actor_id = $1 AND created_at >= $2`,
+		userID, since30,
+	).Scan(&raw.ActiveDaysLast30)
+
+	// --- Velocity axis: completed activities count + first activity timestamp ---
+	r.db.QueryRow(`
+		SELECT
+			COUNT(*) AS completed,
+			COALESCE(EXTRACT(EPOCH FROM MIN(created_at))::BIGINT, 0) AS first_at
+		FROM audit_logs
+		WHERE actor_id = $1
+		  AND action IN ('award_course_activity_xp', 'submit_content')`,
+		userID,
+	).Scan(&raw.CompletedActivities, &raw.FirstActivityAt)
+
+	if raw.FirstActivityAt > 0 {
+		daysSince := int(time.Now().Unix()-raw.FirstActivityAt) / 86400
+		if daysSince < 1 {
+			daysSince = 1
+		}
+		raw.TotalDaysActive = daysSince
+	}
+
+	// --- Depth axis: activities with score>=100 vs total activities seen across all course_progress ---
+	rows, err := r.db.Query(`SELECT activity_scores FROM course_progress WHERE user_id = $1`, userID)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var raw2 []byte
+			rows.Scan(&raw2)
+			var scores map[string]int
+			if json.Unmarshal(raw2, &scores) == nil {
+				for _, score := range scores {
+					raw.ActivitiesSeen++
+					if score >= 100 {
+						raw.ActivitiesCompleted++
+					}
+				}
+			}
+		}
+	}
+
+	return raw
+}
+
 func (r *PostgresRepository) ListMyCourseProgress(userID string) []domain.CourseProgress {
 	rows, err := r.db.Query(`SELECT user_id, course_id, class_index, page_index, view_mode, activity_scores, completed, updated_at FROM course_progress WHERE user_id = $1 ORDER BY updated_at DESC`, userID)
 	if err != nil {
@@ -2363,7 +2463,7 @@ func (r *PostgresRepository) GetOptionReachedCountAt(optionID string, targetCoun
 // --- OpenBadges ---
 
 func (r *PostgresRepository) ListBadgeClasses() []domain.BadgeClass {
-	rows, err := r.db.Query(`SELECT id, name, description, image_url, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at FROM ob_badge_classes ORDER BY name`)
+	rows, err := r.db.Query(`SELECT id, name, description, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at FROM ob_badge_classes ORDER BY name`)
 	if err != nil {
 		return nil
 	}
@@ -2371,7 +2471,7 @@ func (r *PostgresRepository) ListBadgeClasses() []domain.BadgeClass {
 	var list []domain.BadgeClass
 	for rows.Next() {
 		var bc domain.BadgeClass
-		if rows.Scan(&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID, &bc.CreatedAt) == nil {
+		if rows.Scan(&bc.ID, &bc.Name, &bc.Description, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID, &bc.CreatedAt) == nil {
 			list = append(list, bc)
 		}
 	}
@@ -2379,32 +2479,42 @@ func (r *PostgresRepository) ListBadgeClasses() []domain.BadgeClass {
 }
 
 func (r *PostgresRepository) GetBadgeClass(id string) (domain.BadgeClass, bool) {
-	row := r.db.QueryRow(`SELECT id, name, description, image_url, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at FROM ob_badge_classes WHERE id = $1`, id)
+	row := r.db.QueryRow(`SELECT id, name, description, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at FROM ob_badge_classes WHERE id = $1`, id)
 	var bc domain.BadgeClass
-	if err := row.Scan(&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID, &bc.CreatedAt); err != nil {
+	if err := row.Scan(&bc.ID, &bc.Name, &bc.Description, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID, &bc.CreatedAt); err != nil {
 		return domain.BadgeClass{}, false
 	}
 	return bc, true
 }
 
 func (r *PostgresRepository) GetBadgeClassByCourse(courseID string) (domain.BadgeClass, bool) {
-	row := r.db.QueryRow(`SELECT id, name, description, image_url, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at FROM ob_badge_classes WHERE course_id = $1 LIMIT 1`, courseID)
+	row := r.db.QueryRow(`SELECT id, name, description, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at FROM ob_badge_classes WHERE course_id = $1 LIMIT 1`, courseID)
 	var bc domain.BadgeClass
-	if err := row.Scan(&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID, &bc.CreatedAt); err != nil {
+	if err := row.Scan(&bc.ID, &bc.Name, &bc.Description, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID, &bc.CreatedAt); err != nil {
 		return domain.BadgeClass{}, false
 	}
 	return bc, true
 }
 
 func (r *PostgresRepository) CreateBadgeClass(bc domain.BadgeClass) domain.BadgeClass {
-	r.db.Exec(`INSERT INTO ob_badge_classes (id, name, description, image_url, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW()) ON CONFLICT DO NOTHING`,
-		bc.ID, bc.Name, bc.Description, bc.ImageURL, bc.CriteriaURL, bc.IssuerID, bc.IssuerName, bc.IssuerURL, bc.IssuerEmail, bc.CourseID)
+	r.db.Exec(`INSERT INTO ob_badge_classes (id, name, description, criteria_url, issuer_id, issuer_name, issuer_url, issuer_email, course_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+		ON CONFLICT (id) DO UPDATE SET
+			name = EXCLUDED.name,
+			description = EXCLUDED.description,
+			criteria_url = EXCLUDED.criteria_url,
+			issuer_id = EXCLUDED.issuer_id,
+			issuer_name = EXCLUDED.issuer_name,
+			issuer_url = EXCLUDED.issuer_url,
+			issuer_email = EXCLUDED.issuer_email,
+			course_id = EXCLUDED.course_id`,
+		bc.ID, bc.Name, bc.Description, bc.CriteriaURL, bc.IssuerID, bc.IssuerName, bc.IssuerURL, bc.IssuerEmail, bc.CourseID)
 	return bc
 }
 
 func (r *PostgresRepository) CreateBadgeAssertion(a domain.BadgeAssertion) (domain.BadgeAssertion, error) {
-	_, err := r.db.Exec(`INSERT INTO ob_assertions (id, badge_class_id, user_id, issued_on, evidence_url) VALUES ($1, $2, $3, NOW(), $4)`,
-		a.ID, a.BadgeClassID, a.UserID, a.EvidenceURL)
+	_, err := r.db.Exec(`INSERT INTO ob_assertions (id, badge_class_id, user_id, issued_on, evidence_url, course_id) VALUES ($1, $2, $3, NOW(), $4, $5)`,
+		a.ID, a.BadgeClassID, a.UserID, a.EvidenceURL, a.CourseID)
 	if err != nil {
 		return domain.BadgeAssertion{}, err
 	}
@@ -2413,15 +2523,15 @@ func (r *PostgresRepository) CreateBadgeAssertion(a domain.BadgeAssertion) (doma
 
 func (r *PostgresRepository) GetBadgeAssertion(id string) (domain.BadgeAssertion, bool) {
 	row := r.db.QueryRow(`
-		SELECT a.id, a.badge_class_id, a.user_id, a.issued_on, a.evidence_url, a.revoked, a.revocation_reason, a.created_at,
-			bc.id, bc.name, bc.description, bc.image_url, bc.criteria_url, bc.issuer_id, bc.issuer_name, bc.issuer_url, bc.issuer_email, bc.course_id
+		SELECT a.id, a.badge_class_id, a.user_id, a.issued_on, a.evidence_url, a.revoked, a.revocation_reason, a.created_at, a.course_id,
+			bc.id, bc.name, bc.description, bc.criteria_url, bc.issuer_id, bc.issuer_name, bc.issuer_url, bc.issuer_email, bc.course_id
 		FROM ob_assertions a
 		JOIN ob_badge_classes bc ON a.badge_class_id = bc.id
 		WHERE a.id = $1`, id)
 	var a domain.BadgeAssertion
 	var bc domain.BadgeClass
-	if err := row.Scan(&a.ID, &a.BadgeClassID, &a.UserID, &a.IssuedOn, &a.EvidenceURL, &a.Revoked, &a.RevocationReason, &a.CreatedAt,
-		&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID); err != nil {
+	if err := row.Scan(&a.ID, &a.BadgeClassID, &a.UserID, &a.IssuedOn, &a.EvidenceURL, &a.Revoked, &a.RevocationReason, &a.CreatedAt, &a.CourseID,
+		&bc.ID, &bc.Name, &bc.Description, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID); err != nil {
 		return domain.BadgeAssertion{}, false
 	}
 	a.BadgeClass = &bc
@@ -2430,8 +2540,8 @@ func (r *PostgresRepository) GetBadgeAssertion(id string) (domain.BadgeAssertion
 
 func (r *PostgresRepository) ListUserBadgeAssertions(userID string) []domain.BadgeAssertion {
 	rows, err := r.db.Query(`
-		SELECT a.id, a.badge_class_id, a.user_id, a.issued_on, a.evidence_url, a.revoked, a.revocation_reason, a.created_at,
-			bc.id, bc.name, bc.description, bc.image_url, bc.criteria_url, bc.issuer_id, bc.issuer_name, bc.issuer_url, bc.issuer_email, bc.course_id
+		SELECT a.id, a.badge_class_id, a.user_id, a.issued_on, a.evidence_url, a.revoked, a.revocation_reason, a.created_at, a.course_id,
+			bc.id, bc.name, bc.description, bc.criteria_url, bc.issuer_id, bc.issuer_name, bc.issuer_url, bc.issuer_email, bc.course_id
 		FROM ob_assertions a
 		JOIN ob_badge_classes bc ON a.badge_class_id = bc.id
 		WHERE a.user_id = $1 AND a.revoked = false
@@ -2444,8 +2554,8 @@ func (r *PostgresRepository) ListUserBadgeAssertions(userID string) []domain.Bad
 	for rows.Next() {
 		var a domain.BadgeAssertion
 		var bc domain.BadgeClass
-		if rows.Scan(&a.ID, &a.BadgeClassID, &a.UserID, &a.IssuedOn, &a.EvidenceURL, &a.Revoked, &a.RevocationReason, &a.CreatedAt,
-			&bc.ID, &bc.Name, &bc.Description, &bc.ImageURL, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID) == nil {
+		if rows.Scan(&a.ID, &a.BadgeClassID, &a.UserID, &a.IssuedOn, &a.EvidenceURL, &a.Revoked, &a.RevocationReason, &a.CreatedAt, &a.CourseID,
+			&bc.ID, &bc.Name, &bc.Description, &bc.CriteriaURL, &bc.IssuerID, &bc.IssuerName, &bc.IssuerURL, &bc.IssuerEmail, &bc.CourseID) == nil {
 			a.BadgeClass = &bc
 			list = append(list, a)
 		}

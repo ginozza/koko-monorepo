@@ -14,6 +14,7 @@ import (
 	"hash/fnv"
 	"io"
 	"log"
+	"math"
 	"math/big"
 	"net/http"
 	netmail "net/mail"
@@ -301,7 +302,6 @@ func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, exec
 		paymentConfig:  pc,
 		founderName:    founderName,
 	}
-	svc.ensureBadgeClasses()
 	return svc
 }
 
@@ -419,7 +419,7 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 		DomainXP:       map[string]int{},
 		Level:          1,
 		Streak:         0,
-		Achievements:   []string{"Cuenta creada"},
+		Achievements:   []string{},
 		UnlockedItems:  []string{},
 		EquippedFrame:  "",
 		EquippedIcon:   "",
@@ -485,7 +485,7 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 			DomainXP:       map[string]int{},
 			Level:          1,
 			Streak:         0,
-			Achievements:   []string{"Cuenta OAuth activada"},
+			Achievements:   []string{},
 			UnlockedItems:  []string{},
 			EquippedFrame:  "",
 			EquippedIcon:   "",
@@ -1033,6 +1033,87 @@ func (s *PlatformService) ListRankings(limit int) []domain.RankingEntry {
 	return s.repo.ListRankings(limit)
 }
 
+// GetLearningProfile computes the 6 normalised axes (0-100) for a user's
+// learning profile. All values are derived from existing audit_logs and
+// course_progress rows — no extra tracking infrastructure required.
+//
+// Axes:
+//   - Consistency : % of the last 30 days the user was active (≥1 event/day)
+//   - Code        : pass-rate (score==100) on code/lab submissions
+//   - Theory      : pass-rate on mcq/exam submissions
+//   - Velocity    : completions per active day, capped and normalised to 0-100
+//   - Persistence : % of content items passed on the very first attempt
+//   - Depth       : % of activity slots (in course_progress) fully completed
+func (s *PlatformService) GetLearningProfile(userID string) domain.LearningProfile {
+	r := s.repo.GetLearningProfileRaw(userID)
+	return normalizeLearningProfile(r)
+}
+
+func normalizeLearningProfile(r domain.LearningProfileRaw) domain.LearningProfile {
+	pct := func(num, den int) float64 {
+		if den <= 0 {
+			return 0
+		}
+		v := float64(num) / float64(den) * 100
+		if v > 100 {
+			v = 100
+		}
+		return math.Round(v)
+	}
+
+	avg := func(sum, count int) float64 {
+		if count <= 0 {
+			return 0
+		}
+		return math.Round(float64(sum)/float64(count)*10) / 10
+	}
+
+	// Consistency: active days / 30
+	consistency := pct(r.ActiveDaysLast30, 30)
+
+	// Code: pass rate on code/lab/exercise/project submissions
+	code := pct(r.CodeSubmissionsPassed, r.CodeSubmissionsTotal)
+
+	// Theory: pass rate on mcq/exam/true_false/fill_blank/short_answer/output_prediction/matching
+	theory := pct(r.TheorySubmissionsPassed, r.TheorySubmissionsTotal)
+
+	// Velocity: completions per active day, normalised against a "good" pace of 5/day → 100
+	velocity := 0.0
+	if r.TotalDaysActive > 0 {
+		rate := float64(r.CompletedActivities) / float64(r.TotalDaysActive)
+		velocity = math.Round(math.Min(100, rate/5*100))
+	}
+
+	// Persistence: % of unique contents passed on first attempt
+	persistence := pct(r.ContentsPassedFirst, r.UniqueContentsAttempted)
+
+	// Depth: % of activity slots in course_progress with score >= 100
+	depth := pct(r.ActivitiesCompleted, r.ActivitiesSeen)
+
+	// Retry rate: % of attempted contents that needed more than one try
+	retryRate := pct(r.ContentsNeedingRetry, r.UniqueContentsAttempted)
+
+	return domain.LearningProfile{
+		Consistency: consistency,
+		Code:        code,
+		Theory:      theory,
+		Velocity:    velocity,
+		Persistence: persistence,
+		Depth:       depth,
+
+		CodeAttempts:   r.CodeSubmissionsTotal,
+		CodePassed:     r.CodeSubmissionsPassed,
+		AvgCodeScore:   avg(r.CodeScoreSum, r.CodeSubmissionsTotal),
+		TheoryAttempts: r.TheorySubmissionsTotal,
+		TheoryPassed:   r.TheorySubmissionsPassed,
+		AvgTheoryScore: avg(r.TheoryScoreSum, r.TheorySubmissionsTotal),
+		RetryRate:      retryRate,
+		ActiveDays:     r.ActiveDaysLast30,
+		TotalSeen:      r.ActivitiesSeen,
+		TotalCompleted: r.ActivitiesCompleted,
+	}
+}
+
 func (s *PlatformService) ListShopItems() []domain.ShopItem {
 	return s.repo.ListShopItems()
 }
@@ -1207,6 +1288,13 @@ func (s *PlatformService) SaveCourseProgress(userID, courseID string, req Course
 		previousActivityScores = previousProgress.ActivityScores
 	}
 
+	// Never downgrade a completed course back to incomplete.
+	// If the DB already has completed=true, preserve it regardless of what the client sends.
+	effectiveCompleted := req.Completed
+	if previousExists && previousProgress.Completed {
+		effectiveCompleted = true
+	}
+
 	item := domain.CourseProgress{
 		UserID:         userID,
 		CourseID:       courseID,
@@ -1214,7 +1302,7 @@ func (s *PlatformService) SaveCourseProgress(userID, courseID string, req Course
 		PageIndex:      req.PageIndex,
 		ViewMode:       viewMode,
 		ActivityScores: req.ActivityScores,
-		Completed:      req.Completed,
+		Completed:      effectiveCompleted,
 		UpdatedAt:      time.Now(),
 	}
 	if item.ActivityScores == nil {
@@ -1227,11 +1315,13 @@ func (s *PlatformService) SaveCourseProgress(userID, courseID string, req Course
 	if item.Completed {
 		_, _ = s.repo.MarkCourseCompleted(userID, courseID)
 		_ = s.AutoIssueBadgeOnCourseCompletion(userID, courseID)
+		go s.checkAndAwardMilestones(userID)
 	}
 
 	completedActivities := 0
 	activityXPAwarded := 0
-	if item.Completed {
+	if item.Completed && !previousProgress.Completed {
+		// Only award completion bonus XP the first time the course is completed
 		activityXPAwarded += courseCompletionBonusXP
 	}
 	for activityID, score := range item.ActivityScores {
@@ -1401,7 +1491,46 @@ func (s *PlatformService) UpsertCourseMetadata(actorID string, item domain.Cours
 }
 
 func (s *PlatformService) ListCourseReviews(courseID string, limit int) []domain.CourseReview {
-	return s.repo.ListCourseReviews(courseID, limit)
+	if limit <= 0 {
+		limit = 3
+	}
+	// Fetch a broad set, then rank by a composite score:
+	// score = rating * 0.7 + normalized_comment_length * 0.3
+	// This surfaces well-rated reviews that also have substantive comments.
+	all := s.repo.ListCourseReviews(courseID, 100)
+	if len(all) == 0 {
+		return all
+	}
+
+	// Find max comment length for normalization
+	maxLen := 1
+	for _, r := range all {
+		if l := len(r.Comment); l > maxLen {
+			maxLen = l
+		}
+	}
+
+	type scored struct {
+		review domain.CourseReview
+		score  float64
+	}
+	ranked := make([]scored, len(all))
+	for i, r := range all {
+		normalized := float64(len(r.Comment)) / float64(maxLen)
+		ranked[i] = scored{review: r, score: r.Rating*0.7 + normalized*0.3*5}
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		return ranked[i].score > ranked[j].score
+	})
+
+	if limit > len(ranked) {
+		limit = len(ranked)
+	}
+	result := make([]domain.CourseReview, limit)
+	for i := 0; i < limit; i++ {
+		result[i] = ranked[i].review
+	}
+	return result
 }
 
 func (s *PlatformService) UpsertCourseReview(userID, courseID string, rating float64, comment string) (domain.CourseReview, error) {
@@ -1810,19 +1939,40 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 
 	testCases := content.TestCases
 	hasSyntheticTestCase := false
-	if len(testCases) == 0 {
-		expectedOutput := ""
-		if extraJSON := content.ExtraJSON(); len(extraJSON) > 0 {
-			var extra map[string]interface{}
-			if err := json.Unmarshal(extraJSON, &extra); err == nil {
-				if eo, ok := extra["expectedOutput"].(string); ok {
-					expectedOutput = eo
-				}
+
+	// Always extract expectedOutput from metadata — it may supplement or replace testCases
+	expectedOutput := ""
+	if extraJSON := content.ExtraJSON(); len(extraJSON) > 0 {
+		var extra map[string]interface{}
+		if err := json.Unmarshal(extraJSON, &extra); err == nil {
+			if eo, ok := extra["expectedOutput"].(string); ok {
+				expectedOutput = eo
 			}
 		}
+	}
+	// Fall back to the value the frontend sent if the stored metadata is missing it
+	if expectedOutput == "" && strings.TrimSpace(req.ExpectedOutput) != "" {
+		expectedOutput = strings.TrimSpace(req.ExpectedOutput)
+	}
+
+	if len(testCases) == 0 {
+		// No explicit test cases: use expectedOutput as single test case
 		testCases = []domain.TestCase{{Input: "", ExpectedOutput: expectedOutput}}
 		if expectedOutput == "" {
 			hasSyntheticTestCase = true
+		}
+	} else if expectedOutput != "" {
+		// Has both testCases and expectedOutput: add expectedOutput as an extra test case
+		// only if it's not already covered by one of the existing test cases
+		alreadyCovered := false
+		for _, tc := range testCases {
+			if strings.TrimSpace(tc.Input) == "" && normalizeOutput(tc.ExpectedOutput) == normalizeOutput(expectedOutput) {
+				alreadyCovered = true
+				break
+			}
+		}
+		if !alreadyCovered {
+			testCases = append(testCases, domain.TestCase{Input: "", ExpectedOutput: expectedOutput})
 		}
 	}
 	testResults := make([]TestCaseResult, 0, len(testCases))
@@ -1883,6 +2033,7 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 		},
 		CreatedAt: time.Now(),
 	})
+	go s.checkAndAwardMilestones(userID)
 
 	return SubmissionReport{
 		Result:    result,
@@ -1944,27 +2095,31 @@ func (s *PlatformService) applyProgress(userID string, content domain.ContentIte
 	newLevel := user.GlobalXP/100 + 1
 	if newLevel > user.Level {
 		user.Level = newLevel
-		label := fmt.Sprintf("Nivel %d desbloqueado", newLevel)
-		if !contains(user.Achievements, label) {
-			user.Achievements = append(user.Achievements, label)
-		}
 	}
 
 	lastDate := previousDate
 	today := time.Now().Format("2006-01-02")
-	if lastDate == "" || lastDate == today {
+	if lastDate == "" {
+		// First ever activity
+		user.Streak = 1
+	} else if lastDate == today {
+		// Same day, already counted — ensure at least 1
 		if user.Streak == 0 {
 			user.Streak = 1
 		}
 	} else {
-		user.Streak++
-	}
-
-	if user.Streak >= 7 && !contains(user.Achievements, "Ciclo de Estudio 7d") {
-		user.Achievements = append(user.Achievements, "Ciclo de Estudio 7d")
+		// Check if lastDate was exactly yesterday
+		yesterday := time.Now().AddDate(0, 0, -1).Format("2006-01-02")
+		if lastDate == yesterday {
+			user.Streak++
+		} else {
+			// Gap of 2+ days — reset streak
+			user.Streak = 1
+		}
 	}
 
 	s.repo.SaveUser(user)
+	go s.checkAndAwardMilestones(userID)
 	return xpAwarded
 }
 
@@ -2860,6 +3015,17 @@ func (s *PlatformService) DeleteLearningPath(id string) error {
 func (s *PlatformService) UpsertGuidedCourse(actorID string, item domain.GuidedCourse) {
 	s.repo.UpsertGuidedCourse(item)
 	s.audit(actorID, "upsert_guided_course", "guided_course", item.ID)
+	// Ensure metadata exists; if not, create an empty placeholder to avoid "Próximamente" UI
+	if _, ok := s.repo.GetCourseMetadata(item.ID); !ok {
+		emptyMeta := domain.CourseMetadata{
+			CourseID:               item.ID,
+			WhatYouWillLearn:       []string{},
+			Skills:                 []string{},
+			EstimatedDurationHours: 0,
+			Level:                  "",
+		}
+		s.repo.UpsertCourseMetadata(emptyMeta)
+	}
 }
 
 func (s *PlatformService) UpsertModule(actorID string, item domain.Module) {
@@ -2902,6 +3068,69 @@ func (s *PlatformService) ReplaceContentCatalog(actorID string, payload []byte) 
 						log.Printf("[CATALOG_SAVE] activity %s readingContent MISSING from payload", act["id"])
 					}
 				}
+			}
+
+			// Sync whatYouWillLearn, skills and estimatedHours into course_metadata so
+			// the public CourseInfo page always reflects the latest catalog values.
+			courseID, _ := c["id"].(string)
+			courseID = strings.TrimSpace(courseID)
+			if courseID == "" {
+				continue
+			}
+
+			// Extract whatYouWillLearn
+			var whatYouWillLearn []string
+			if raw, ok := c["whatYouWillLearn"].([]interface{}); ok {
+				for _, v := range raw {
+					if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+						whatYouWillLearn = append(whatYouWillLearn, s)
+					}
+				}
+			}
+
+			// Extract skills
+			var skills []string
+			if raw, ok := c["skills"].([]interface{}); ok {
+				for _, v := range raw {
+					if s, ok := v.(string); ok && strings.TrimSpace(s) != "" {
+						skills = append(skills, s)
+					}
+				}
+			}
+
+			// Extract estimatedHours (catalog stores it as estimatedHours)
+			var estimatedHours float64
+			switch v := c["estimatedHours"].(type) {
+			case float64:
+				estimatedHours = v
+			case int:
+				estimatedHours = float64(v)
+			}
+
+			// Extract level
+			level, _ := c["level"].(string)
+			if level == "" {
+				level = string(domain.CourseLevelIntermediate)
+			}
+
+			// Only upsert if there is actual content to write
+			if len(whatYouWillLearn) > 0 || len(skills) > 0 {
+				existing, exists := s.repo.GetCourseMetadata(courseID)
+				meta := domain.CourseMetadata{
+					CourseID:               courseID,
+					WhatYouWillLearn:       whatYouWillLearn,
+					Skills:                 skills,
+					EstimatedDurationHours: estimatedHours,
+					Level:                  domain.CourseLevel(strings.ToLower(strings.TrimSpace(level))),
+					UpdatedAt:              time.Now(),
+				}
+				if exists {
+					// Preserve existing rating data
+					meta.RatingAverage = existing.RatingAverage
+					meta.RatingCount = existing.RatingCount
+				}
+				s.repo.UpsertCourseMetadata(meta)
+				log.Printf("[CATALOG_SYNC] synced metadata for course %s (learn=%d skills=%d)", courseID, len(whatYouWillLearn), len(skills))
 			}
 		}
 	}
@@ -3943,13 +4172,10 @@ func (s *PlatformService) awardFlatXP(userID string, xp int, skillRewards map[st
 	newLevel := user.GlobalXP/100 + 1
 	if newLevel > user.Level {
 		user.Level = newLevel
-		label := fmt.Sprintf("Nivel %d desbloqueado", newLevel)
-		if !contains(user.Achievements, label) {
-			user.Achievements = append(user.Achievements, label)
-		}
 	}
 
 	s.repo.SaveUser(user)
+	go s.checkAndAwardMilestones(userID)
 
 	auditMeta := cloneAuditMeta(meta)
 	auditMeta["xpAwarded"] = strconv.Itoa(xp)
@@ -3983,6 +4209,133 @@ func (s *PlatformService) awardedXPForActionToday(userID, action string, now tim
 
 func (s *PlatformService) hasAuditAction(actorID, action, entity, entityID string) bool {
 	return s.repo.CountAuditActions(actorID, action, entity, entityID, time.Time{}) > 0
+}
+
+// checkAndAwardMilestones evaluates the milestone catalog against the current
+// state of the user and awards any newly-unlocked milestones (XP + achievement
+// label).  It must be called AFTER the user has been persisted so that the
+// saved state matches what the repo returns.
+//
+// Important: to avoid infinite recursion this function writes XP directly via
+// AddUserXP + SaveUser rather than calling awardFlatXP.
+func (s *PlatformService) checkAndAwardMilestones(userID string) {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return
+	}
+
+	// Build a set of already-earned milestone IDs for O(1) lookup.
+	earned := make(map[domain.MilestoneID]bool, len(user.Achievements))
+	for _, a := range user.Achievements {
+		earned[domain.MilestoneID(a)] = true
+	}
+
+	// Lazily-computed stats (only queried when needed by a condition check).
+	totalSubmissions := -1
+	completedCourses := -1
+
+	getSubmissions := func() int {
+		if totalSubmissions < 0 {
+			totalSubmissions = s.repo.CountAuditActions(userID, "submit_content", "", "", time.Time{})
+		}
+		return totalSubmissions
+	}
+
+	getCompletedCourses := func() int {
+		if completedCourses < 0 {
+			completedCourses = 0
+			for _, cp := range s.repo.ListCourseProgressByUser(userID) {
+				if cp.Completed {
+					completedCourses++
+				}
+			}
+		}
+		return completedCourses
+	}
+
+	// Evaluate each milestone in catalog order.
+	var newMilestones []domain.Milestone
+	for _, m := range domain.MilestoneCatalog {
+		if earned[m.ID] {
+			continue
+		}
+
+		unlocked := false
+		switch m.ID {
+		case domain.MilestoneFirstSubmission:
+			unlocked = getSubmissions() >= 1
+		case domain.MilestoneFirstPerfect:
+			unlocked = s.repo.CountAuditActions(userID, "submit_content", "", "", time.Time{}) > 0 &&
+				s.repo.CountAuditActions(userID, "submit_content", "content", "", time.Time{}) > 0 &&
+				// Check via audit meta would require a custom query; use the profile raw instead.
+				func() bool {
+					raw := s.repo.GetLearningProfileRaw(userID)
+					return raw.CodeSubmissionsPassed >= 1 || raw.TheorySubmissionsPassed >= 1
+				}()
+		case domain.MilestoneFirstTheory:
+			unlocked = func() bool {
+				raw := s.repo.GetLearningProfileRaw(userID)
+				return raw.TheorySubmissionsTotal >= 1
+			}()
+		case domain.MilestoneCourseCompleted:
+			unlocked = getCompletedCourses() >= 1
+		case domain.Milestone3CoursesCompleted:
+			unlocked = getCompletedCourses() >= 3
+		case domain.MilestoneStreak7:
+			unlocked = user.Streak >= 7
+		case domain.MilestoneStreak30:
+			unlocked = user.Streak >= 30
+		case domain.MilestoneLevel5:
+			unlocked = user.Level >= 5
+		case domain.MilestoneLevel10:
+			unlocked = user.Level >= 10
+		case domain.MilestoneLevel25:
+			unlocked = user.Level >= 25
+		case domain.Milestone10Submissions:
+			unlocked = getSubmissions() >= 10
+		case domain.Milestone50Submissions:
+			unlocked = getSubmissions() >= 50
+		}
+
+		if unlocked {
+			newMilestones = append(newMilestones, m)
+		}
+	}
+
+	if len(newMilestones) == 0 {
+		return
+	}
+
+	// Re-fetch the user to apply all changes atomically in a single SaveUser.
+	user, ok = s.repo.GetUser(userID)
+	if !ok {
+		return
+	}
+	for _, m := range newMilestones {
+		user.Achievements = append(user.Achievements, string(m.ID))
+		user.GlobalXP += m.XPReward
+	}
+	// Recalculate level after bonus XP.
+	newLevel := user.GlobalXP/100 + 1
+	if newLevel > user.Level {
+		user.Level = newLevel
+	}
+	s.repo.SaveUser(user)
+
+	// Audit each milestone grant separately for traceability.
+	for _, m := range newMilestones {
+		s.repo.AddAuditLog(domain.AuditLog{
+			ActorID:  userID,
+			Action:   "milestone_unlocked",
+			Entity:   "user",
+			EntityID: userID,
+			Meta: map[string]string{
+				"milestoneId": string(m.ID),
+				"xpReward":    strconv.Itoa(m.XPReward),
+			},
+			CreatedAt: time.Now(),
+		})
+	}
 }
 
 func (s *PlatformService) hasLiveAttendanceAwardToday(userID, roomID string, now time.Time) bool {
@@ -4507,7 +4860,7 @@ func (s *PlatformService) applyCatalogCourseApproval(courseID string) error {
 	s.repo.AppendContentCatalogVersion("system-approval", updated)
 
 	state := s.repo.GetContentCatalogState()
-	if err := s.PublishContentCatalogVersion(state.LatestVersion); err != nil {
+	if err := s.PublishContentCatalogVersion("system-approval", state.PublishedVersion, state.LatestVersion, "Auto-publicación tras aprobación de propuesta"); err != nil {
 		log.Printf("publish error during approval: %v", err)
 	}
 
@@ -4559,18 +4912,22 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 		}
 	}
 
-	lpID := "lp-" + courseID
-	if !strings.HasPrefix(courseID, "lp-") && !strings.HasPrefix(courseID, "gc-") {
-		lpID = "lp-" + domainName + "-" + courseID
-	}
-
-	lp := domain.LearningPath{
-		ID:          lpID,
-		Slug:        courseID,
-		Domain:      domainName,
-		Title:       title,
-		Description: subtitle,
-		Level:       level,
+	// Map domain to existing learning path ID
+	lpID := resolveLearningPathID(domainName)
+	
+	// Get or create the learning path
+	lp, lpExists := s.repo.GetLearningPath(lpID)
+	if !lpExists {
+		// Create a new learning path only if it doesn't exist
+		lp = domain.LearningPath{
+			ID:          lpID,
+			Slug:        domainName,
+			Domain:      domainName,
+			Title:       resolveLearningPathTitle(domainName),
+			Description: resolveLearningPathDescription(domainName),
+			Level:       level,
+			ModuleIDs:   []string{},
+		}
 	}
 
 	gc := domain.GuidedCourse{
@@ -4666,6 +5023,24 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 				item.CorrectIndexes = idxs
 			}
 
+			if rawTCs, ok := activity["testCases"].([]interface{}); ok {
+				tcs := make([]domain.TestCase, 0, len(rawTCs))
+				for _, t := range rawTCs {
+					tc, ok := t.(map[string]interface{})
+					if !ok {
+						continue
+					}
+					input, _ := tc["input"].(string)
+					expected, _ := tc["expectedOutput"].(string)
+					// Skip placeholder test cases with both fields empty
+					if strings.TrimSpace(input) == "" && strings.TrimSpace(expected) == "" {
+						continue
+					}
+					tcs = append(tcs, domain.TestCase{Input: input, ExpectedOutput: expected})
+				}
+				item.TestCases = tcs
+			}
+
 			contents = append(contents, item)
 			contentIDs = append(contentIDs, actID)
 		}
@@ -4680,13 +5055,44 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 		moduleIDs = append(moduleIDs, modID)
 	}
 
-	lp.ModuleIDs = moduleIDs
+	// Accumulate module IDs in the learning path instead of replacing them
+	existingModuleIDSet := make(map[string]bool)
+	for _, id := range lp.ModuleIDs {
+		existingModuleIDSet[id] = true
+	}
+	for _, id := range moduleIDs {
+		if !existingModuleIDSet[id] {
+			lp.ModuleIDs = append(lp.ModuleIDs, id)
+		}
+	}
+	
 	gc.ModuleIDs = moduleIDs
 
 	if err := s.repo.SyncApprovedCourse(lp, gc, modules, lessons, contents); err != nil {
 		log.Printf("SyncApprovedCourse error: %v", err)
 		return err
 	}
+
+	// Auto-create (or update) a badge class for this course so that
+	// AutoIssueBadgeOnCourseCompletion can find it by courseID.
+	// The badge is keyed to the guided course ID so each course gets its own badge.
+	badgeID := "badge-" + courseID
+	badgeDescription := subtitle
+	if badgeDescription == "" {
+		badgeDescription = "Completaste el curso: " + title + "."
+	}
+	s.repo.CreateBadgeClass(domain.BadgeClass{
+		ID:          badgeID,
+		Name:        title,
+		Description: badgeDescription,
+		CriteriaURL: "Completar todos los módulos y actividades del curso: " + title,
+		IssuerID:    "https://kokoacademy.xyz/issuers/1",
+		IssuerName:  "Koko",
+		IssuerURL:   "https://kokoacademy.xyz",
+		IssuerEmail: "certificaciones@kokoacademy.xyz",
+		// CourseID holds the guided course ID so AutoIssueBadgeOnCourseCompletion can match it.
+		CourseID:    courseID,
+	})
 
 	return nil
 }
@@ -4858,6 +5264,134 @@ func (s *PlatformService) GetPaymentActivitySummary(userID, paymentID string) (P
 
 func (s *PlatformService) CheckExpiringPlans() []domain.User {
 	return s.repo.ListExpiringSubscriptions(7)
+}
+
+// resolveLearningPathID maps a domain name to the correct learning path ID
+func resolveLearningPathID(domain string) string {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	
+	// Map common domain variations to canonical learning path IDs
+	domainMap := map[string]string{
+		"compilers":         "lp-compilers",
+		"compiladores":      "lp-compilers",
+		"operating-systems": "lp-operating-systems",
+		"sistemas-operativos": "lp-operating-systems",
+		"os":                "lp-operating-systems",
+		"ai":                "lp-ai",
+		"artificial-intelligence": "lp-ai",
+		"inteligencia-artificial": "lp-ai",
+		"data-structures":   "lp-data-structures",
+		"estructuras-de-datos": "lp-data-structures",
+		"networks":          "lp-networks",
+		"redes":             "lp-networks",
+		"databases":         "lp-databases",
+		"bases-de-datos":    "lp-databases",
+		"cybersecurity":     "lp-cybersecurity",
+		"ciberseguridad":    "lp-cybersecurity",
+	}
+	
+	if lpID, exists := domainMap[domain]; exists {
+		return lpID
+	}
+	
+	// Default: create ID from domain
+	return "lp-" + domain
+}
+
+// resolveLearningPathTitle returns a display title for a domain
+func resolveLearningPathTitle(domain string) string {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	
+	titleMap := map[string]string{
+		"compilers":         "Rama de Compiladores",
+		"compiladores":      "Rama de Compiladores",
+		"operating-systems": "Rama de Sistemas Operativos",
+		"sistemas-operativos": "Rama de Sistemas Operativos",
+		"os":                "Rama de Sistemas Operativos",
+		"ai":                "Rama de Inteligencia Artificial",
+		"artificial-intelligence": "Rama de Inteligencia Artificial",
+		"inteligencia-artificial": "Rama de Inteligencia Artificial",
+		"data-structures":   "Rama de Estructuras de Datos",
+		"estructuras-de-datos": "Rama de Estructuras de Datos",
+		"networks":          "Rama de Redes",
+		"redes":             "Rama de Redes",
+		"databases":         "Rama de Bases de Datos",
+		"bases-de-datos":    "Rama de Bases de Datos",
+		"cybersecurity":     "Rama de Ciberseguridad",
+		"ciberseguridad":    "Rama de Ciberseguridad",
+	}
+	
+	if title, exists := titleMap[domain]; exists {
+		return title
+	}
+	
+	// Default: capitalize first letter
+	if len(domain) > 0 {
+		return "Rama de " + strings.ToUpper(domain[:1]) + domain[1:]
+	}
+	return "Rama Académica"
+}
+
+// resolveLearningPathDescription returns a description for a domain
+func resolveLearningPathDescription(domain string) string {
+	domain = strings.ToLower(strings.TrimSpace(domain))
+	
+	descMap := map[string]string{
+		"compilers":         "Teoría y práctica de compiladores, análisis léxico, sintáctico y generación de código",
+		"compiladores":      "Teoría y práctica de compiladores, análisis léxico, sintáctico y generación de código",
+		"operating-systems": "Fundamentos de sistemas operativos, procesos, memoria, concurrencia y filesystems",
+		"sistemas-operativos": "Fundamentos de sistemas operativos, procesos, memoria, concurrencia y filesystems",
+		"os":                "Fundamentos de sistemas operativos, procesos, memoria, concurrencia y filesystems",
+		"ai":                "Fundamentos de inteligencia artificial, búsqueda, aprendizaje automático y procesamiento de lenguaje natural",
+		"artificial-intelligence": "Fundamentos de inteligencia artificial, búsqueda, aprendizaje automático y procesamiento de lenguaje natural",
+		"inteligencia-artificial": "Fundamentos de inteligencia artificial, búsqueda, aprendizaje automático y procesamiento de lenguaje natural",
+	}
+	
+	if desc, exists := descMap[domain]; exists {
+		return desc
+	}
+	
+	return "Cursos y recursos académicos"
+}
+
+// SyncAllPublishedCourses syncs all published courses from the catalog to structured tables.
+// This should be called on application startup to ensure database consistency.
+func (s *PlatformService) SyncAllPublishedCourses() (int, int, error) {
+	catalog, ok := s.repo.GetContentCatalog()
+	if !ok {
+		log.Println("[SYNC] No content catalog found in Redis")
+		return 0, 0, nil
+	}
+
+	var courses []map[string]interface{}
+	if err := json.Unmarshal(catalog, &courses); err != nil {
+		return 0, 0, fmt.Errorf("failed to parse catalog: %w", err)
+	}
+
+	synced := 0
+	failed := 0
+	
+	for _, course := range courses {
+		courseID, _ := course["id"].(string)
+		status, _ := course["status"].(string)
+		
+		if status != "published" {
+			log.Printf("[SYNC] Skipping unpublished course: %s", courseID)
+			continue
+		}
+
+		if err := s.syncCourseFromCatalog(course); err != nil {
+			log.Printf("[SYNC] Failed to sync course %s: %v", courseID, err)
+			failed++
+			continue
+		}
+		
+		synced++
+		log.Printf("[SYNC] Successfully synced course: %s", courseID)
+	}
+
+	log.Printf("[SYNC] Completed: %d synced, %d failed out of %d total courses", synced, failed, len(courses))
+	return synced, failed, nil
 }
 
 // --- Session Polls ---
@@ -5088,50 +5622,6 @@ func (s *PlatformService) ListBadgeClasses() []domain.BadgeClass {
 	return s.repo.ListBadgeClasses()
 }
 
-func (s *PlatformService) ensureBadgeClasses() {
-	defaultBadges := []domain.BadgeClass{
-		{
-			ID: "badge-compilers-foundations", Name: "Compiladores - Fundamentos",
-			Description: "Completaste el curso de compiladores: análisis léxico, sintáctico y generación de código.",
-			ImageURL:    "/badges/compilers-foundations.svg",
-			CriteriaURL: "Completar todos los módulos y actividades del curso de Compiladores",
-			IssuerID:     "https://kokoacademy.xyz/issuers/1",
-			IssuerName:   "Koko",
-			IssuerURL:    "https://kokoacademy.xyz",
-			IssuerEmail:  "certificaciones@kokoacademy.xyz",
-			CourseID:     "lp-compilers",
-		},
-		{
-			ID: "badge-os-foundations", Name: "Sistemas Operativos - Fundamentos",
-			Description: "Completaste el curso de sistemas operativos: procesos, memoria, filesystems y concurrencia.",
-			ImageURL:    "/badges/os-foundations.svg",
-			CriteriaURL: "Completar todos los módulos y actividades del curso de Sistemas Operativos",
-			IssuerID:     "https://kokoacademy.xyz/issuers/1",
-			IssuerName:   "Koko",
-			IssuerURL:    "https://kokoacademy.xyz",
-			IssuerEmail:  "certificaciones@kokoacademy.xyz",
-			CourseID:     "lp-os",
-		},
-		{
-			ID: "badge-ai-foundations", Name: "Inteligencia Artificial - Fundamentos",
-			Description: "Completaste el curso de inteligencia artificial: búsqueda, ML y NLP.",
-			ImageURL:    "/badges/ai-foundations.svg",
-			CriteriaURL: "Completar todos los módulos y actividades del curso de Inteligencia Artificial",
-			IssuerID:     "https://kokoacademy.xyz/issuers/1",
-			IssuerName:   "Koko",
-			IssuerURL:    "https://kokoacademy.xyz",
-			IssuerEmail:  "certificaciones@kokoacademy.xyz",
-			CourseID:     "lp-ai",
-		},
-	}
-
-	for _, bc := range defaultBadges {
-		if _, exists := s.repo.GetBadgeClass(bc.ID); !exists {
-			s.repo.CreateBadgeClass(bc)
-		}
-	}
-}
-
 func (s *PlatformService) GetUserBadges(userID string) []domain.BadgeAssertion {
 	assertions := s.repo.ListUserBadgeAssertions(userID)
 	for i := range assertions {
@@ -5162,6 +5652,7 @@ func (s *PlatformService) GetBadgeAssertionView(assertionID string) (map[string]
 		"id":            a.ID,
 		"badgeClassId":  a.BadgeClassID,
 		"userId":        a.UserID,
+		"courseId":      a.CourseID,
 		"userName":      a.UserName,
 		"userEmail":     a.UserEmail,
 		"issuedOn":      a.IssuedOn,
@@ -5201,7 +5692,6 @@ func (s *PlatformService) GetBadgeAssertionLD(assertionID string) (*domain.Badge
 			"id":          fmt.Sprintf("https://kokoacademy.xyz/api/badge-classes/%s", bc.ID),
 			"name":        bc.Name,
 			"description": bc.Description,
-			"image":       map[string]string{"id": bc.ImageURL},
 			"criteria":    map[string]string{"narrative": bc.CriteriaURL},
 			"issuer": map[string]string{
 				"id":    bc.IssuerID,
@@ -5255,6 +5745,7 @@ func (s *PlatformService) AutoIssueBadgeOnCourseCompletion(userID, courseID stri
 		ID:           "assert-" + uuid.New().String()[:8],
 		BadgeClassID: bc.ID,
 		UserID:       userID,
+		CourseID:     courseID,
 	}
 	_, err := s.repo.CreateBadgeAssertion(assertion)
 	if err != nil {

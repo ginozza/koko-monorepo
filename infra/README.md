@@ -55,7 +55,7 @@ Desde la raíz del repositorio:
 cp .env.example .env
 
 # 2. Levantar todos los servicios
-docker compose -f infra/docker-compose.yml --env-file .env.example up --build
+docker compose -f infra/docker-compose.yml --env-file .env up --build
 ```
 
 ### Servicios Disponibles

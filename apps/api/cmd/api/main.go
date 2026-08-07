@@ -54,6 +54,14 @@ func main() {
 	service := usecase.NewPlatformService(repo, jwtSecret, executorURL, executorToken, googleClientID, founderName, mailer, paymentConfig)
 	service.SeedDemoUsers()
 
+	// Sync all published courses from catalog to PostgreSQL on startup
+	log.Println("Syncing published courses from catalog to database...")
+	if synced, failed, err := service.SyncAllPublishedCourses(); err != nil {
+		log.Printf("Warning: course sync failed: %v", err)
+	} else {
+		log.Printf("Course sync completed: %d synced, %d failed", synced, failed)
+	}
+
 	nvidiaKey := os.Getenv("NVIDIA_API_KEY")
 	nvidiaModel := envOrDefault("NVIDIA_MODEL", "")
 	service.AIService = ai.NewAIService(nvidiaKey, nvidiaModel)

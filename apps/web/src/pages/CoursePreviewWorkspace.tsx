@@ -372,14 +372,14 @@ const CoursePreviewWorkspace = () => {
           {course.subtitle && <p className="mt-1 text-sm text-muted-foreground">{course.subtitle}</p>}
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] lg:items-stretch">
           {/* Sidebar */}
-          <aside className="rounded-2xl border border-border/60 bg-card/35 p-3">
-            <p className="mb-2 text-xs uppercase tracking-[0.12em] text-muted-foreground">
+          <aside className="rounded-2xl border border-border/60 bg-card/35 p-3 flex flex-col self-stretch">
+            <p className="mb-2 text-xs uppercase tracking-[0.12em] text-muted-foreground shrink-0">
               {course.classes.length > 1 ? "Ruta del módulo" : "Actividades"}
             </p>
-            <h2 className="mb-3 text-sm font-semibold text-foreground">{currentModule?.title || "Clase"}</h2>
-            <div className="max-h-[70vh] space-y-2 overflow-y-auto pr-1">
+            <h2 className="mb-3 text-sm font-semibold text-foreground shrink-0">{currentModule?.title || "Clase"}</h2>
+            <div className="flex-1 space-y-2 overflow-y-auto pr-1">
               {steps.map((step, idx) => {
                 const active = idx === activeStepIndex;
                 const isCompleted = Boolean(completedByStep[step.id]);

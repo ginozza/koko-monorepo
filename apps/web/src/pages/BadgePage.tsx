@@ -7,9 +7,10 @@ import { ExternalLink, Printer } from "lucide-react";
 
 type BadgeAssertion = {
   id: string; badgeClassId: string; userId: string;
+  courseId: string;
   userName: string; userEmail: string; issuedOn: string;
   badgeClass: { id: string; name: string; description: string;
-    imageUrl: string; issuerName: string; issuerUrl: string; courseId: string; };
+    issuerName: string; issuerUrl: string; courseId: string; };
 };
 
 type MonitorProfile = { id: string; name: string; username: string; avatarPreset: number; };
@@ -30,14 +31,23 @@ const BadgePage = () => {
       if (!res.ok) { setLoading(false); return; }
       const data: BadgeAssertion = await res.json();
       setAssertion(data);
-      const badgeCourseId = data?.badgeClass?.courseId || "";
+      // assertion.courseId is the real guided course ID stored at badge issuance time.
+      // badgeClass.courseId is the learning path ID (lp-os, lp-compilers, etc.) — used only as fallback.
+      const assertionCourseId = data?.courseId || "";
+      const badgeClassCourseId = data?.badgeClass?.courseId || "";
+
       const coursesRes = await fetch("/api/guided-courses").catch(() => null);
       const coursesData = coursesRes?.ok ? await coursesRes.json() : null;
       const courses = coursesData?.items || (Array.isArray(coursesData) ? coursesData : []);
-      const matched = courses.find((c: { learningPathId?: string; id?: string; title?: string }) =>
-        c.learningPathId?.startsWith(badgeCourseId) || c.id?.includes(badgeCourseId?.replace("lp-", ""))
-      );
-      const realCourseId = matched?.id || badgeCourseId;
+
+      // Use the assertion's direct courseId first (exact match), then fall back to matching by learningPathId
+      const matched = (assertionCourseId
+        ? courses.find((c: { id?: string }) => c.id === assertionCourseId)
+        : undefined)
+        || courses.find((c: { learningPathId?: string }) => c.learningPathId === badgeClassCourseId);
+
+      const realCourseId = matched?.id || assertionCourseId || badgeClassCourseId;
+      // Use the matched course title, or fall back to badgeClass.name (never guess a wrong course)
       setCourseTitle(matched?.title || data.badgeClass.name);
       const [metaRes, monRes] = await Promise.all([
         fetch(`/api/public/courses/${realCourseId}/metadata`).catch(() => null),
@@ -142,7 +152,11 @@ const BadgePage = () => {
             {/* Signature */}
             <div className="flex items-end justify-center gap-8 pt-2">
               <div className="text-center min-w-[160px]">
-                <div className="h-12" />
+                {(mainMonitor?.username === "jsimancas.monitor" || mainMonitor?.name?.toLowerCase().includes("juan simancas")) ? (
+                  <img src="/signatures/firma-juan-simancas.svg" alt="Firma" className="h-12 mx-auto object-contain" />
+                ) : (
+                  <div className="h-12" />
+                )}
                 <div className="border-b-2 border-border/60 w-36 mx-auto" />
                 <p className="text-[10px] text-muted-foreground mt-1">Firma</p>
                 <p className="text-[10px] font-semibold text-foreground">Monitor responsable</p>

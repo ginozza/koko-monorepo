@@ -3,6 +3,8 @@ import { useState } from "react";
 type SkillPoint = {
   label: string;
   value: number;
+  /** Optional context line shown under the percentage in the tooltip */
+  detail?: string;
 };
 
 type SkillHexagonProps = {
@@ -20,13 +22,14 @@ const polarToCartesian = (angle: number, radius: number) => ({
 });
 
 const SkillHexagon = ({ points }: SkillHexagonProps) => {
-  const [hovered, setHovered] = useState<{ label: string; value: number; x: number; y: number } | null>(null);
+  const [hovered, setHovered] = useState<{ label: string; value: number; detail?: string; x: number; y: number } | null>(null);
 
   const normalized = Array.from({ length: AXES }).map((_, index) => {
     const source = points[index] || { label: `Habilidad ${index + 1}`, value: 0 };
     return {
       label: source.label,
       value: Math.max(0, Math.min(100, source.value)),
+      detail: source.detail,
     };
   });
 
@@ -79,7 +82,7 @@ const SkillHexagon = ({ points }: SkillHexagonProps) => {
                   x1={CENTER} y1={CENTER} x2={end.x} y2={end.y}
                   stroke="transparent" strokeWidth="18"
                   className="cursor-pointer"
-                  onMouseEnter={() => setHovered({ label: item.label, value: item.value, x: mid.x, y: mid.y })}
+                  onMouseEnter={() => setHovered({ label: item.label, value: item.value, detail: item.detail, x: mid.x, y: mid.y })}
                 />
                 <text
                   x={labelPos.x}
@@ -89,7 +92,7 @@ const SkillHexagon = ({ points }: SkillHexagonProps) => {
                   textAnchor="middle"
                   dominantBaseline="middle"
                   className="cursor-pointer"
-                  onMouseEnter={() => setHovered({ label: item.label, value: item.value, x: labelPos.x, y: labelPos.y - 14 })}
+                  onMouseEnter={() => setHovered({ label: item.label, value: item.value, detail: item.detail, x: labelPos.x, y: labelPos.y - 14 })}
                 >
                   {item.label}
                 </text>
@@ -112,7 +115,7 @@ const SkillHexagon = ({ points }: SkillHexagonProps) => {
                 fill="hsl(var(--primary))"
                 className="cursor-pointer transition-all origin-center hover:scale-[1.35] stroke-background stroke-[1.5]"
                 style={{ transformOrigin: `${point.x}px ${point.y}px` }}
-                onMouseEnter={() => setHovered({ label: item.label, value: item.value, x: point.x, y: point.y })}
+                onMouseEnter={() => setHovered({ label: item.label, value: item.value, detail: item.detail, x: point.x, y: point.y })}
               />
             );
           })}
@@ -120,10 +123,13 @@ const SkillHexagon = ({ points }: SkillHexagonProps) => {
 
         {hovered && (
           <div
-            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border border-primary/30 bg-popover px-2.5 py-1.5 text-xs font-semibold text-foreground shadow-md"
+            className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full rounded-md border border-primary/30 bg-popover px-2.5 py-1.5 text-xs shadow-md"
             style={{ left: `${hovered.x}px`, top: `${hovered.y - 8}px` }}
           >
-            {hovered.label}: {hovered.value}%
+            <p className="font-semibold text-foreground">{hovered.label}: {hovered.value}%</p>
+            {hovered.detail && (
+              <p className="mt-0.5 text-muted-foreground">{hovered.detail}</p>
+            )}
           </div>
         )}
       </div>

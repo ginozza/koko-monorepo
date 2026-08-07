@@ -216,6 +216,7 @@ func (m *MockRepository) SaveProgress(progress domain.Progress) {
 func (m *MockRepository) GetCourseProgress(userID, courseID string) (domain.CourseProgress, bool) { key := userID + ":" + courseID; p, ok := m.CourseProgress[key]; return p, ok }
 func (m *MockRepository) SaveCourseProgress(progress domain.CourseProgress) { key := progress.UserID + ":" + progress.CourseID; m.CourseProgress[key] = progress }
 func (m *MockRepository) ListCourseProgressByUser(userID string) []domain.CourseProgress { var list []domain.CourseProgress; for _, p := range m.CourseProgress { if p.UserID == userID { list = append(list, p) } }; return list }
+func (m *MockRepository) GetLearningProfileRaw(userID string) domain.LearningProfileRaw { return domain.LearningProfileRaw{} }
 func (m *MockRepository) GetCourseEnrollment(userID, courseID string) (domain.CourseEnrollment, bool) {
 	e, ok := m.Enrollments[userID+":"+courseID]
 	return e, ok

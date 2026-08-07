@@ -24,7 +24,7 @@ const steps = [
     icon: ClipboardCheck,
     title: "Avanza con evaluaciones",
     description:
-      "Quizzes, laboratorios y proyectos con revision automatica. Gana XP, mantén tu racha y mira como crece tu perfil tecnico.",
+      "Quizzes, laboratorios y proyectos con revisión automática. Gana XP, mantén tu racha y mira cómo evolucionan tus seis ejes: Teoría, Código, Persistencia, Profundidad, Velocidad y Consistencia.",
   },
 ];
 

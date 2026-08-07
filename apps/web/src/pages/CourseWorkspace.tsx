@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { CheckCircle2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Award, Brain, CheckCircle2, ChevronLeft, ChevronRight, Code2, Sparkles, Terminal } from "lucide-react";
 const ActivityRenderer = lazy(() => import("@/components/courses/ActivityRenderer"));
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
@@ -88,7 +88,8 @@ const CourseWorkspace = () => {
   const [completedByStep, setCompletedByStep] = useState<Record<string, boolean>>({});
   const [activityScores, setActivityScores] = useState<Record<string, number>>({});
   const [courseCompleted, setCourseCompleted] = useState(false);
-  const [earnedBadge, setEarnedBadge] = useState<{id:string;name:string;description:string;imageUrl:string}|null>(null);
+  const [earnedBadge, setEarnedBadge] = useState<{id:string;name:string;description:string;courseId:string}|null>(null);
+  const [hasNewContent, setHasNewContent] = useState(false);
 
   const saveProgress = async (completed: Record<string, boolean>, scores: Record<string, number>, classIdx: number, pageIdx: number) => {
     if (!courseID || !user) return;
@@ -152,21 +153,43 @@ const CourseWorkspace = () => {
 
   useEffect(() => {
     if (!courseID || !user) return;
-    fetch(`/api/progress/courses/${courseID}`, { credentials: "include" })
-      .then((r) => r.ok ? r.json() : null)
-      .then((data) => {
-        if (data?.activityScores) {
-          setCurrentModuleIndex(data.classIndex ?? 0);
-          setActiveStepIndex(data.pageIndex ?? 0);
-          setActivityScores(data.activityScores);
+    const load = async () => {
+      try {
+        const [progressRes, metaRes] = await Promise.all([
+          fetch(`/api/progress/courses/${courseID}`, { credentials: "include" }),
+          fetch(`/api/public/courses/${courseID}/metadata`, { credentials: "include" }),
+        ]);
+
+        const progressData = progressRes.ok ? await progressRes.json() : null;
+        const metaData = metaRes.ok ? await metaRes.json() : null;
+
+        if (progressData?.activityScores) {
+          setCurrentModuleIndex(progressData.classIndex ?? 0);
+          setActiveStepIndex(progressData.pageIndex ?? 0);
+          setActivityScores(progressData.activityScores);
           const completed: Record<string, boolean> = {};
-          Object.entries(data.activityScores || {}).forEach(([id, score]) => {
+          Object.entries(progressData.activityScores || {}).forEach(([id, score]) => {
             if ((score as number) > 0) completed[id] = true;
           });
           setCompletedByStep(completed);
+
+          // Restore completed state from saved progress
+          if (progressData.completed) {
+            setCourseCompleted(true);
+          }
+
+          // Show banner if: student already completed AND course was updated after their last progress save
+          if (progressData.completed && metaData?.updatedAt && progressData.updatedAt) {
+            const courseUpdated = new Date(metaData.updatedAt).getTime();
+            const studentProgress = new Date(progressData.updatedAt).getTime();
+            if (courseUpdated > studentProgress) {
+              setHasNewContent(true);
+            }
+          }
         }
-      })
-      .catch(() => {});
+      } catch { /* intentionally empty */ }
+    };
+    void load();
   }, [courseID, user]);
 
   useEffect(() => {
@@ -295,6 +318,9 @@ const CourseWorkspace = () => {
   };
 
   const finishCourse = async () => {
+    // Guard: if already completed (loaded from saved progress), do nothing
+    if (courseCompleted) return;
+
     setCourseCompleted(true);
     playSound("success");
     setTimeout(() => playSound("chime"), 200);
@@ -308,7 +334,12 @@ const CourseWorkspace = () => {
       const badgeRes = await fetch(`/api/profiles/${user.username}/badges`, { credentials: "include" }).catch(() => null);
       if (badgeRes?.ok) {
         const badges = await badgeRes.json();
-        if (badges?.length > 0) setEarnedBadge(badges[badges.length - 1]);
+        // Find the badge that belongs to this specific course
+        const match = (badges as Array<{ id: string; courseId?: string; badgeClass?: { courseId?: string; name: string; description: string } }>)
+          .find((b) => b.courseId === courseID || b.badgeClass?.courseId === courseID);
+        if (match && match.badgeClass) {
+          setEarnedBadge({ id: match.id, name: match.badgeClass.name, description: match.badgeClass.description, courseId: match.badgeClass.courseId ?? "" });
+        }
       }
     }
   };
@@ -323,6 +354,9 @@ const CourseWorkspace = () => {
       setCurrentModuleIndex((value) => value + 1);
       return;
     }
+
+    // Already completed — don't call finishCourse again (would re-trigger badge/XP logic)
+    if (courseCompleted) return;
 
     finishCourse();
   };
@@ -411,7 +445,8 @@ const CourseWorkspace = () => {
     );
   }
 
-  if (courseCompleted) {
+  if (courseCompleted && earnedBadge) {
+    // Show celebration screen only immediately after finishing (earnedBadge is only set by finishCourse())
     return (
       <div className="bn-page">
         <PlatformHeader user={user} />
@@ -422,30 +457,40 @@ const CourseWorkspace = () => {
             </div>
             <h1 className="text-3xl font-bold text-foreground">Curso completado</h1>
             <p className="mt-3 text-muted-foreground">Has finalizado <strong>{course?.title}</strong>.</p>
-            {earnedBadge && (
-              <div className="mt-6 rounded-2xl border border-border/40 bg-card/40 p-5">
-                <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground mb-3">Certificación obtenida</p>
-                <div className="flex items-center gap-4 justify-center">
-                  {earnedBadge.imageUrl && (
-                    <img src={earnedBadge.imageUrl} alt={earnedBadge.name} className="h-16 w-16 rounded-xl" />
-                  )}
-                  <div className="text-left">
-                    <p className="text-sm font-semibold text-foreground">{earnedBadge.name}</p>
-                    <p className="text-xs text-muted-foreground">{earnedBadge.description}</p>
-                  </div>
+            <div className="mt-6 rounded-2xl border border-border/40 bg-card/40 p-5">
+              <p className="text-xs uppercase tracking-[0.14em] text-muted-foreground mb-3">Certificación obtenida</p>
+              <div className="flex items-center gap-4 justify-center">
+                {(() => {
+                  const cid = (earnedBadge.courseId ?? "").toLowerCase();
+                  const Icon = cid.includes("compilers") || cid.includes("compiler")
+                    ? Code2
+                    : cid.includes("operating") || cid.includes("-os") || cid.includes("os-")
+                    ? Terminal
+                    : cid.includes("ai") || cid.includes("machine") || cid.includes("neural") || cid.includes("intelligence")
+                    ? Brain
+                    : Award;
+                  return (
+                    <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-primary/10">
+                      <Icon className="h-8 w-8 text-primary" />
+                    </div>
+                  );
+                })()}
+                <div className="text-left">
+                  <p className="text-sm font-semibold text-foreground">{earnedBadge.name}</p>
+                  <p className="text-xs text-muted-foreground">{earnedBadge.description}</p>
                 </div>
-                <p className="mt-3 text-xs text-muted-foreground">
-                  Verificable en <Link to={`/badges/${earnedBadge.id}`} target="_blank" className="text-primary underline" rel="noreferrer">kokoacademy.xyz/badges/{earnedBadge.id}</Link>
-                </p>
               </div>
-            )}
-            <p className="mt-4 text-sm text-muted-foreground">+{earnedBadge ? "100" : "100"} XP</p>
+              <p className="mt-3 text-xs text-muted-foreground">
+                Verificable en <Link to={`/badges/${earnedBadge.id}`} target="_blank" className="text-primary underline" rel="noreferrer">kokoacademy.xyz/badges/{earnedBadge.id}</Link>
+              </p>
+            </div>
+            <p className="mt-4 text-sm text-muted-foreground">+100 XP</p>
             <div className="mt-8 flex items-center justify-center gap-3">
               <Button asChild>
                 <Link to="/dashboard">Ir al inicio</Link>
               </Button>
-              <Button asChild variant="outline">
-                <Link to={`/courses/${courseID}/info`}>Ver curso</Link>
+              <Button variant="outline" onClick={() => setEarnedBadge(null)}>
+                Revisar contenido
               </Button>
             </div>
           </div>
@@ -457,12 +502,40 @@ const CourseWorkspace = () => {
   return (
     <div className="bn-page select-none">
       <main className="bn-container py-6 md:py-8 flex flex-col min-h-[calc(100vh-64px)]">
+        <div className="mb-1 shrink-0">
+          <Link
+            to={`/courses/${courseID}/info`}
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" />
+            Volver al curso
+          </Link>
+        </div>
+
         <div className="mb-4 shrink-0">
           <h1 className="text-2xl font-bold text-foreground">{course.title}</h1>
         </div>
 
+        {hasNewContent && (
+          <div className="mb-4 shrink-0 flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3">
+            <Sparkles className="h-4 w-4 text-primary shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-foreground">El monitor añadió material nuevo desde que completaste este curso.</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Tu certificación sigue siendo válida.{" "}
+                <button
+                  className="underline underline-offset-2 hover:text-foreground transition-colors"
+                  onClick={() => setHasNewContent(false)}
+                >
+                  Descartar
+                </button>
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)] flex-1 min-h-0">
-          <aside className="rounded-2xl border border-border/60 bg-card/35 p-3 flex flex-col min-h-0">
+          <aside className="rounded-2xl border border-border/60 bg-card/35 p-3 flex flex-col self-stretch">
             <p className="mb-2 text-xs uppercase tracking-[0.12em] text-muted-foreground shrink-0">Ruta del módulo</p>
             <h2 className="mb-3 text-sm font-semibold text-foreground shrink-0">{currentModule?.title || "Módulo"}</h2>
             <div className="flex-1 space-y-2 overflow-y-auto pr-1">
@@ -497,7 +570,7 @@ const CourseWorkspace = () => {
             </div>
           </aside>
 
-          <section className="min-w-0 rounded-2xl border border-border/60 bg-card/35 p-4 md:p-5 flex flex-col">
+          <section className="min-w-0 rounded-2xl border border-border/60 bg-card/35 p-4 md:p-5 flex flex-col self-stretch">
             {activeStep ? (
               <>
                 <header className="mb-4 shrink-0">
@@ -538,7 +611,6 @@ const CourseWorkspace = () => {
                         setCompletedByStep((prev) => ({ ...prev, [stepId]: true }));
                         setActivityScores((prev) => ({ ...prev, [activityID]: _score }));
                         saveProgress(nextCompleted, nextScores, currentModuleIndex, activeStepIndex);
-                        if (_score > 0) setTimeout(() => goToNext(), 800);
                       }}
                       onRunCode={async (params) => {
                         const response = await fetch(`/api/content/${activeStep.content?.id}/submit`, {

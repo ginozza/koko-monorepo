@@ -7,6 +7,7 @@ import {
   Edit,
   Eye,
   GraduationCap,
+  GripVertical,
   Hourglass,
   Loader2,
   Plus,
@@ -25,6 +26,23 @@ import { ClassEditor } from "@/components/forms/ClassEditor";
 import { StyledSelect } from "@/components/ui/StyledSelect";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { AIChatButton } from "@/components/ai/AIChatButton";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -471,6 +489,92 @@ const persistCourses = async (courses: CourseDraft[]) => {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 };
 
+// ─── SortableClassItem (DnD) ──────────────────────────────────────────────
+
+function SortableClassItem({
+  courseClass,
+  isSelected,
+  onSelect,
+  onEdit,
+  onDelete,
+}: {
+  courseClass: ClassDraft;
+  isSelected: boolean;
+  onSelect: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: courseClass.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.4 : 1,
+    zIndex: isDragging ? 50 : undefined,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`rounded-lg border p-2 flex items-start gap-2 ${
+        isSelected
+          ? "border-primary/60 bg-primary/10"
+          : "border-border/35 bg-background/45"
+      }`}
+    >
+      <button
+        className="mt-1 cursor-grab active:cursor-grabbing text-muted-foreground/50 hover:text-muted-foreground shrink-0"
+        {...attributes}
+        {...listeners}
+      >
+        <GripVertical className="h-4 w-4" />
+      </button>
+      <div className="flex-1 min-w-0">
+        <button
+          className="w-full text-left"
+          onClick={() => {
+            onSelect();
+            onEdit();
+          }}
+        >
+          <p className="text-sm font-medium text-foreground hover:text-primary transition-colors truncate">
+            {courseClass.title || "Clase sin titulo"}
+          </p>
+          <p className="text-xs text-muted-foreground">
+            {courseClass.activities.length} actividades
+          </p>
+        </button>
+        <div className="mt-2 flex gap-1">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="h-7 px-2 text-xs"
+            onClick={onEdit}
+          >
+            <Edit className="mr-1 h-3 w-3" /> Editar
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-destructive"
+            onClick={onDelete}
+          >
+            <Trash2 className="mr-1 h-3.5 w-3.5" /> Borrar
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const ContentManagement = () => {
   const navigate = useNavigate();
   const [authorized, setAuthorized] = useState(false);
@@ -811,6 +915,26 @@ const ContentManagement = () => {
     } finally {
       setSavingEdit(false);
     }
+  };
+
+  // ─── class DnD ──────────────────────────────────────────────────────────
+
+  const classSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const handleClassDragEnd = (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    updateEditingCourse((course) => {
+      const classes = course.classes;
+      const oldIndex = classes.findIndex((c) => c.id === active.id);
+      const newIndex = classes.findIndex((c) => c.id === over.id);
+      if (oldIndex < 0 || newIndex < 0) return course;
+      return { ...course, classes: arrayMove(classes, oldIndex, newIndex) };
+    });
   };
 
   const addClassToCourse = () => {
@@ -1324,61 +1448,40 @@ const ContentManagement = () => {
                     <Plus className="h-3.5 w-3.5" /> Clase
                   </Button>
                 </div>
-                <div className="space-y-2">
-                  {editingCourse.classes.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No hay clases. Crea una nueva.</p>
-                  ) : (
-                    editingCourse.classes.map((courseClass) => (
-                      <div
-                        key={courseClass.id}
-                        className={`rounded-lg border p-2 ${selectedClassID === courseClass.id ? "border-primary/60 bg-primary/10" : "border-border/35 bg-background/45"}`}
-                      >
-                        <button
-                          className="w-full text-left"
-                          onClick={() => {
-                            setSelectedClassID(courseClass.id);
-                            setSelectedActivityID(courseClass.activities[0]?.id || "");
-                          }}
-                        >
-                          <p
-                            className="text-sm font-medium text-foreground cursor-pointer hover:text-primary transition-colors"
-                            onClick={(e) => {
-                              e.stopPropagation();
+                <DndContext
+                  sensors={classSensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleClassDragEnd}
+                >
+                  <SortableContext
+                    items={editingCourse.classes.map((c) => c.id)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    <div className="space-y-2">
+                      {editingCourse.classes.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">No hay clases. Crea una nueva.</p>
+                      ) : (
+                        editingCourse.classes.map((courseClass) => (
+                          <SortableClassItem
+                            key={courseClass.id}
+                            courseClass={courseClass}
+                            isSelected={selectedClassID === courseClass.id}
+                            onSelect={() => {
+                              setSelectedClassID(courseClass.id);
+                              setSelectedActivityID(courseClass.activities[0]?.id || "");
+                            }}
+                            onEdit={() => {
                               setSelectedClassID(courseClass.id);
                               setSelectedActivityID(courseClass.activities[0]?.id || "");
                               setClassEditOpen(true);
                             }}
-                          >
-                            {courseClass.title || "Clase sin titulo"}
-                          </p>
-                          <p className="text-xs text-muted-foreground">{courseClass.activities.length} actividades</p>
-                        </button>
-                        <div className="mt-2 flex gap-1">
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            className="h-7 px-2 text-xs"
-                            onClick={() => {
-                              setSelectedClassID(courseClass.id);
-                              setSelectedActivityID(courseClass.activities[0]?.id || "");
-                              setClassEditOpen(true);
-                            }}
-                          >
-                            <Edit className="mr-1 h-3 w-3" /> Editar
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="h-7 px-2 text-destructive"
-                            onClick={() => removeClassFromCourse(courseClass.id)}
-                          >
-                            <Trash2 className="mr-1 h-3.5 w-3.5" /> Borrar
-                          </Button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
+                            onDelete={() => removeClassFromCourse(courseClass.id)}
+                          />
+                        ))
+                      )}
+                    </div>
+                  </SortableContext>
+                </DndContext>
               </div>
           </section>
         ) : null}

@@ -114,7 +114,7 @@ function mockBadgeEndpoints() {
         userName: "Juan Perez", userEmail: "juan@koko.dev",
         issuedOn: "2026-06-15T10:00:00Z",
         badgeClass: { id: "b-1", name: "Compiladores", description: "Curso completo",
-          imageUrl: "", issuerName: "Koko", issuerUrl: "", courseId: "compilers-base" },
+          issuerName: "Koko", issuerUrl: "", courseId: "compilers-base" },
       });
     }
     if (url.includes("/guided-courses")) {

@@ -584,7 +584,41 @@ func (h *Handler) GetProgressMe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 		return
 	}
-	writeJSONCached(w, http.StatusOK, h.service.GetProgress(user.ID), 60)
+	writeJSONPrivateCached(w, http.StatusOK, h.service.GetProgress(user.ID), 15)
+}
+
+// GetLearningProfile returns the 6-axis learning profile for a given username.
+// The requesting user can fetch their own profile; monitors and admins can fetch any profile.
+func (h *Handler) GetLearningProfile(w http.ResponseWriter, r *http.Request) {
+	requester, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
+		return
+	}
+
+	username := chi.URLParam(r, "username")
+	if username == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "username requerido"})
+		return
+	}
+
+	// Resolve username → user ID via the public profile (already normalises username).
+	targetProfile, found := h.service.GetPublicProfileByUsername(username)
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "usuario no encontrado"})
+		return
+	}
+
+	// Only the user themselves, monitors, or admins can view the learning profile.
+	isOwner := requester.ID == targetProfile.ID
+	isPrivileged := requester.Role == domain.RoleAdmin || requester.Role == domain.RoleInstructor
+	if !isOwner && !isPrivileged {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "acceso no autorizado"})
+		return
+	}
+
+	profile := h.service.GetLearningProfile(targetProfile.ID)
+	writeJSONPrivateCached(w, http.StatusOK, profile, 30)
 }
 
 func (h *Handler) GetRankings(w http.ResponseWriter, r *http.Request) {
@@ -624,7 +658,7 @@ func (h *Handler) GetShopMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSONCached(w, http.StatusOK, state, 60)
+	writeJSONPrivateCached(w, http.StatusOK, state, 15)
 }
 
 func (h *Handler) UnlockShopItem(w http.ResponseWriter, r *http.Request) {
@@ -844,7 +878,7 @@ func (h *Handler) ListCourseReviewsPublic(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "curso no encontrado"})
 		return
 	}
-	writeJSONCached(w, http.StatusOK, h.service.ListCourseReviews(courseID, 10), 300)
+	writeJSONCached(w, http.StatusOK, h.service.ListCourseReviews(courseID, 3), 300)
 }
 
 func (h *Handler) UpsertCourseReview(w http.ResponseWriter, r *http.Request) {
@@ -1866,6 +1900,15 @@ func writeJSONCached(w http.ResponseWriter, status int, payload interface{}, max
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
+// writeJSONPrivateCached is like writeJSONCached but uses Cache-Control: private,
+// preventing browsers and shared proxies from caching user-specific responses.
+func writeJSONPrivateCached(w http.ResponseWriter, status int, payload interface{}, maxAgeSeconds int) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", fmt.Sprintf("private, max-age=%d", maxAgeSeconds))
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
 func isValidUsername(value string) bool {
 	for _, r := range value {
 		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
@@ -2052,4 +2095,26 @@ func (h *Handler) AdminAnalyticsProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(resp.StatusCode)
 	io.Copy(w, resp.Body)
+}
+
+func (h *Handler) AdminSyncCatalogCourses(w http.ResponseWriter, r *http.Request) {
+	if _, ok := currentUser(r); !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
+		return
+	}
+
+	synced, failed, err := h.service.SyncAllPublishedCourses()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": err.Error(),
+		})
+		return
+	}
+	
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"success": true,
+		"synced":  synced,
+		"failed":  failed,
+		"message": fmt.Sprintf("Sincronizados %d cursos, %d fallidos", synced, failed),
+	})
 }

@@ -69,6 +69,7 @@ func (h *Handler) Router() http.Handler {
 		r.Get("/courses", h.ListMyCourseProgress)
 		r.Get("/courses/{courseID}", h.GetMyCourseProgress)
 		r.Put("/courses/{courseID}", h.SaveMyCourseProgress)
+		r.Get("/learning-profile/{username}", h.GetLearningProfile)
 	})
 
 	r.With(h.RequireAuth, h.RequirePlan).Route("/courses", func(r chi.Router) {
@@ -164,6 +165,7 @@ func (h *Handler) Router() http.Handler {
 		r.Post("/content/catalog/publish", h.AdminPublishContentCatalogVersion)
 		r.Post("/content/catalog/rollback", h.AdminRollbackContentCatalogVersion)
 		r.Get("/content/catalog/compare", h.AdminCompareContentCatalogVersions)
+		r.Post("/content/catalog/sync", h.AdminSyncCatalogCourses)
 		r.Get("/proposals", h.AdminListProposals)
 		r.Post("/proposals/{id}/approve", h.AdminApproveProposal)
 		r.Post("/proposals/{id}/reject", h.AdminRejectProposal)

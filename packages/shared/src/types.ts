@@ -122,15 +122,29 @@ export interface ListPostsResponse { items: CommunityPost[]; }
 export interface ListPostRepliesResponse { items: CommunityReply[]; }
 
 // Mentorías
+export type SessionPlatform = "meet" | "teams" | "skype" | "zoom" | "jitsi" | "other";
+export type SessionStatus = "upcoming" | "live" | "ended";
+
 export interface MentoringSession {
   id: string;
-  courseId?: string;
-  title: string;
-  platform: string;
+  monitorId: string;
   monitorName: string;
+  monitorUsername: string;
+  courseId?: string;
+  courseIds?: string[];
+  title: string;
+  description: string;
+  platform: SessionPlatform;
+  sessionUrl: string;
+  recordingUrl?: string;
   scheduledAt: string;
   durationMinutes: number;
-  status: string;
+  status: SessionStatus;
+  maxAttendees: number;
+  currentAttendees: number;
+  pricePerSeat: number;
+  createdAt: string;
+  updatedAt: string;
 }
 export interface ListMentoringSessionsResponse { items: MentoringSession[]; }
 export type Domain = "compilers" | "operating-systems" | "ai" | "data-structures" | "networks" | "databases" | "cybersecurity";

@@ -30,12 +30,12 @@ func ParseMarkdownCourse(text string) ([]map[string]interface{}, error) {
 		titleStart := classMatches[i][2]
 		titleEnd := classMatches[i][3]
 		title := strings.TrimSpace(text[titleStart:titleEnd])
-		
+
 		end := len(text)
 		if i+1 < len(classMatches) {
 			end = classMatches[i+1][0]
 		}
-		
+
 		classContent := text[start:end]
 		activities := parseActivities(classContent)
 
@@ -58,39 +58,39 @@ func ParseMarkdownCourse(text string) ([]map[string]interface{}, error) {
 }
 
 func parseActivities(classContent string) []map[string]interface{} {
-	activityRegex := regexp.MustCompile(`(?i)(?:^|\n)###\s+(Lectura|Ejercicio|Examen|Proyecto|Laboratorio|Quiz):?\s*(.*)`)
+	activityRegex := regexp.MustCompile(`(?i)(?:^|\n)###\s+(Lectura|Ejercicio|Examen|Proyecto|Laboratorio|Quiz|Foro|Participacion):?\s*(.*)`)
 	matches := activityRegex.FindAllStringSubmatchIndex(classContent, -1)
-	
+
 	var activities []map[string]interface{}
-	
+
 	for i := 0; i < len(matches); i++ {
 		typeStart := matches[i][2]
 		typeEnd := matches[i][3]
 		titleStart := matches[i][4]
 		titleEnd := matches[i][5]
-		
+
 		actTypeHeading := strings.ToLower(strings.TrimSpace(classContent[typeStart:typeEnd]))
 		title := strings.TrimSpace(classContent[titleStart:titleEnd])
-		
+
 		end := len(classContent)
 		if i+1 < len(matches) {
 			end = matches[i+1][0]
 		}
-		
+
 		content := strings.TrimSpace(classContent[matches[i][1]:end])
-		
+
 		blocks, unstructured := extractMetadataBlocks(content)
-		
+
 		actMap := map[string]interface{}{
 			"title": title,
 		}
-		
+
 		actType := strings.ToLower(blocks["Tipo"])
 		if actType == "" {
-			if strings.Contains(actTypeHeading, "ejercicio") { actType = "code" } else if strings.Contains(actTypeHeading, "examen") { actType = "exam" } else if strings.Contains(actTypeHeading, "proyecto") { actType = "project" } else { actType = "reading" }
+			if strings.Contains(actTypeHeading, "ejercicio") { actType = "code" } else if strings.Contains(actTypeHeading, "examen") { actType = "exam" } else if strings.Contains(actTypeHeading, "proyecto") { actType = "project" } else if strings.Contains(actTypeHeading, "foro") || strings.Contains(actTypeHeading, "participacion") { actType = "forum" } else { actType = "reading" }
 		}
 		actMap["type"] = actType
-		
+
 		if mins, ok := blocks["Minutos estimados"]; ok {
 			// Extract just the leading number — the block value may contain
 			// trailing content (e.g. reading text after the minutes).
@@ -136,7 +136,12 @@ func parseActivities(classContent string) []map[string]interface{} {
 			actMap["predictionCode"] = extractCodeBlock(blocks["Código"])
 			actMap["predictionOutput"] = cleanBackticks(blocks["Salida correcta"])
 			actMap["explicacion"] = blocks["Explicación"]
-			actMap["statement"] = splitIntoParagraphs(rebuildRemaining(blocks, unstructured, map[string]bool{"Tipo": true, "Minutos estimados": true, "Código": true, "Salida correcta": true, "Explicación": true}))
+			if enun, ok := blocks["Enunciado"]; ok && strings.TrimSpace(enun) != "" {
+				actMap["statement"] = splitIntoParagraphs(enun)
+				handledKeys["Enunciado"] = true
+			} else {
+				actMap["statement"] = splitIntoParagraphs(rebuildRemaining(blocks, unstructured, map[string]bool{"Tipo": true, "Minutos estimados": true, "Código": true, "Salida correcta": true, "Explicación": true, "Enunciado": true}))
+			}
 			handledKeys["Código"] = true; handledKeys["Salida correcta"] = true; handledKeys["Explicación"] = true
 		case "short_answer":
 			actMap["statement"] = splitIntoParagraphs(blocks["Pregunta"])
@@ -200,6 +205,18 @@ func parseActivities(classContent string) []map[string]interface{} {
 				}
 			}
 			actMap["statement"] = splitIntoParagraphs(rebuildRemaining(blocks, projectText, handledKeys))
+		case "forum":
+			forumTopic := blocks["Tema"]
+			if forumTopic == "" {
+				forumTopic = blocks["Tema del foro"]
+			}
+			actMap["forumTopic"] = splitIntoParagraphs(forumTopic)
+			actMap["forumInstructions"] = splitIntoParagraphs(blocks["Instrucciones"])
+			handledKeys["Tema"] = true
+			handledKeys["Tema del foro"] = true
+			handledKeys["Instrucciones"] = true
+			// Statement = any remaining explanatory text
+			actMap["statement"] = splitIntoParagraphs(rebuildRemaining(blocks, unstructured, handledKeys))
 		case "exam":
 			mode := strings.ToLower(blocks["Modalidad"])
 			if mode == "" { mode = "mcq" }
@@ -224,23 +241,23 @@ func parseActivities(classContent string) []map[string]interface{} {
 				actMap["statement"] = splitIntoParagraphs(rebuildRemaining(blocks, unstructured, handledKeys))
 			}
 		}
-		
+
 		activities = append(activities, actMap)
 	}
-	
+
 	return activities
 }
 
 func extractMetadataBlocks(content string) (map[string]string, string) {
 	lines := strings.Split(content, "\n")
 	blocks := make(map[string]string)
-	
+
 	var currentKey string
 	var currentBlock []string
 	var unstructured []string
-	
+
 	tagRegex := regexp.MustCompile(`^\*\*([^:]+):\*\*(.*)`)
-	
+
 	for _, line := range lines {
 		matches := tagRegex.FindStringSubmatch(line)
 		if len(matches) > 0 {
@@ -262,7 +279,7 @@ func extractMetadataBlocks(content string) (map[string]string, string) {
 	} else {
 		unstructured = append(unstructured, currentBlock...)
 	}
-	
+
 	return blocks, strings.TrimSpace(strings.Join(unstructured, "\n"))
 }
 

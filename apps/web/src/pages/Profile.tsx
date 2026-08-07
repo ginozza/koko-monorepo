@@ -63,6 +63,26 @@ type CourseProgress = {
   updatedAt: string;
 };
 
+type LearningProfile = {
+  consistency: number;
+  code: number;
+  theory: number;
+  velocity: number;
+  persistence: number;
+  depth: number;
+  // Granular detail for tooltips
+  codeAttempts: number;
+  codePassed: number;
+  avgCodeScore: number;
+  theoryAttempts: number;
+  theoryPassed: number;
+  avgTheoryScore: number;
+  retryRate: number;
+  activeDays: number;
+  totalSeen: number;
+  totalCompleted: number;
+};
+
 type ShopState = {
   xp: number;
   items: Array<{
@@ -92,6 +112,9 @@ const CosmeticToken = ({ kind, itemID, size = "md" }: { kind: CosmeticKind; item
   );
 };
 
+// Total number of milestones in the catalog (must match domain/models.go)
+const MILESTONE_COUNT = 12;
+
 const Profile = () => {
   const navigate = useNavigate();
 
@@ -104,6 +127,7 @@ const Profile = () => {
   const [progress, setProgress] = useState<ProgressMe | null>(null);
   const [courses, setCourses] = useState<CourseProgress[]>([]);
   const [shopState, setShopState] = useState<ShopState | null>(null);
+  const [learningProfile, setLearningProfile] = useState<LearningProfile | null>(null);
   const [courseTitleByID, setCourseTitleByID] = useState<Map<string, string>>(new Map());
 
   const [nameDraft, setNameDraft] = useState("");
@@ -141,10 +165,11 @@ const Profile = () => {
         setLinksDraft(initialLinks.length > 0 ? initialLinks : [""]);
         setAvatarPresetDraft(session.avatarPreset || 0);
 
-        const [progressResponse, courseResponse, shopResponse] = await Promise.all([
+        const [progressResponse, courseResponse, shopResponse, learningProfileResponse] = await Promise.all([
           fetch(`${API_URL}/progress/me`, { method: "GET", credentials: "include" }),
           fetch(`${API_URL}/progress/courses`, { method: "GET", credentials: "include" }),
           fetch(`${API_URL}/shop/me`, { method: "GET", credentials: "include" }),
+          fetch(`${API_URL}/progress/learning-profile/${session.username}`, { method: "GET", credentials: "include" }),
         ]);
 
         if (progressResponse.ok) {
@@ -160,6 +185,11 @@ const Profile = () => {
         if (shopResponse.ok) {
           const shopPayload = (await shopResponse.json()) as ShopState;
           setShopState(shopPayload);
+        }
+
+        if (learningProfileResponse.ok) {
+          const lp = (await learningProfileResponse.json()) as LearningProfile;
+          setLearningProfile(lp);
         }
       } catch {
         navigate("/login", { replace: true });
@@ -224,20 +254,61 @@ const Profile = () => {
   const isStaffProfile = user?.role === "instructor" || user?.role === "admin";
 
   const skillPoints = useMemo(() => {
-    const rawSkills = progress?.skills || {};
+    const lp = learningProfile;
 
-    // Asymptotic progression formula for 0-100 scale: Final = min(100, floor(100 * (1 - exp(-XP / 1000))))
-    const calc = (xp: number) => Math.min(100, Math.floor(100 * (1 - Math.exp(-(xp || 0) / 1000))));
+    const detail = (passed: number, total: number, extra?: string) => {
+      if (!total) return "Sin actividad registrada";
+      const base = `${passed} de ${total} aprobados`;
+      return extra ? `${base} · ${extra}` : base;
+    };
 
     return [
-      { label: "Fundamentos Teóricos", value: calc(rawSkills["theory"]) },
-      { label: "Implementación Práctica", value: calc(rawSkills["implementation"]) },
-      { label: "Resolución de Problemas", value: calc(rawSkills["problem_solving"]) },
-      { label: "Diseño y Arquitectura", value: calc(rawSkills["architecture"]) },
-      { label: "Rendimiento y Optimización", value: calc(rawSkills["performance"]) },
-      { label: "Buenas Prácticas", value: calc(rawSkills["best_practices"]) },
+      {
+        label: "Teoría",
+        value: lp?.theory ?? 0,
+        detail: lp
+          ? detail(lp.theoryPassed, lp.theoryAttempts, lp.theoryAttempts > 0 ? `Promedio: ${lp.avgTheoryScore}%` : undefined)
+          : undefined,
+      },
+      {
+        label: "Código",
+        value: lp?.code ?? 0,
+        detail: lp
+          ? detail(lp.codePassed, lp.codeAttempts, lp.codeAttempts > 0 ? `Promedio: ${lp.avgCodeScore}%` : undefined)
+          : undefined,
+      },
+      {
+        label: "Persistencia",
+        value: lp?.persistence ?? 0,
+        detail: lp
+          ? lp.theoryAttempts + lp.codeAttempts > 0
+            ? `${100 - Math.round(lp.retryRate)}% aprobados al primer intento`
+            : "Sin actividad registrada"
+          : undefined,
+      },
+      {
+        label: "Profundidad",
+        value: lp?.depth ?? 0,
+        detail: lp
+          ? lp.totalSeen > 0
+            ? `${lp.totalCompleted} de ${lp.totalSeen} actividades al 100%`
+            : "Sin actividad registrada"
+          : undefined,
+      },
+      {
+        label: "Velocidad",
+        value: lp?.velocity ?? 0,
+        detail: lp ? "Completaciones por día activo (meta: 5/día)" : undefined,
+      },
+      {
+        label: "Consistencia",
+        value: lp?.consistency ?? 0,
+        detail: lp
+          ? `${lp.activeDays} de 30 días activos`
+          : undefined,
+      },
     ];
-  }, [progress]);
+  }, [learningProfile]);
 
   const onChangeLink = (index: number, value: string) => {
     setLinksDraft((current) => current.map((item, idx) => (idx === index ? value : item)));
@@ -422,6 +493,7 @@ const Profile = () => {
         credentials: "include",
         headers: {
           "Content-Type": "application/json",
+          ...csrfHeaders(),
         },
         body: JSON.stringify({ itemId: itemID }),
       });
@@ -743,13 +815,18 @@ const Profile = () => {
                   </article>
                   <article className="rounded-2xl bg-background/40 p-4">
                     <p className="text-xs text-muted-foreground">Logros</p>
-                    <p className="text-2xl font-semibold text-foreground">{progress?.achievements?.length || 0}</p>
+                    <p className="text-2xl font-semibold text-foreground">
+                      {progress?.achievements?.length || 0}
+                      <span className="ml-1 text-base font-normal text-muted-foreground">/ {MILESTONE_COUNT}</span>
+                    </p>
                   </article>
                 </section>
 
                 <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
-                  <h2 className="mb-1 text-xl font-bold text-foreground">Árbol de habilidades</h2>
-                  <p className="mb-4 text-sm text-muted-foreground">Hexágono de evolución técnica por dominio y consistencia.</p>
+                  <h2 className="mb-1 text-xl font-bold text-foreground">Perfil de aprendizaje</h2>
+                  <p className="mb-4 text-sm text-muted-foreground">
+                    Seis ejes: Teoría, Código, Persistencia, Profundidad, Velocidad y Consistencia.
+                  </p>
                   <SkillHexagon points={skillPoints} />
                 </article>
 
@@ -766,8 +843,10 @@ const Profile = () => {
                       {badges.map((badge) => (
                         <div key={badge.id} className="flex items-start gap-3 rounded-xl bg-background/50 p-3">
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-foreground">{badge.badgeClass?.name ?? badge.badgeClassId}</p>
-                            <p className="text-xs text-muted-foreground line-clamp-1">{badge.badgeClass?.description}</p>
+                            <p className="text-sm font-medium text-foreground">
+                              {badge.courseTitle || badge.badgeClass?.name || badge.badgeClassId}
+                            </p>
+                            <p className="text-xs text-muted-foreground line-clamp-1">{badge.courseDescription || badge.badgeClass?.description}</p>
                             <p className="text-xs text-accent mt-1">
                               Obtenida: {new Date(badge.issuedOn).toLocaleDateString("es-CO")}
                             </p>

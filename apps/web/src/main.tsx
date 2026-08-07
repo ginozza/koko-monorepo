@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { loader } from "@monaco-editor/react";
 import App from "./App.tsx";
 import "./index.css";
+import "katex/dist/katex.min.css";
 import { setupGlobalClientErrorTelemetry } from "@/lib/clientTelemetry";
 import { setupSoundSystem } from "@/lib/sound";
 

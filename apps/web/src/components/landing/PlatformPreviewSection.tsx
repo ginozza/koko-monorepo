@@ -1,17 +1,5 @@
-import FanCarousel from "@/components/landing/FanCarousel";
 import { useScrollReveal } from "@/hooks/use-scroll-reveal";
 import { Code2, Trophy, Users } from "lucide-react";
-
-const screenshots = [
-  { src: "01_dashboard.png", alt: "Panel principal de Koko", label: "Panel Principal" },
-  { src: "04_courses_list.png", alt: "Catálogo de cursos", label: "Catálogo de Cursos" },
-  { src: "06_course_workspace.png", alt: "Workspace con editor de código", label: "Workspace Interactivo" },
-  { src: "09_live_mentoring.png", alt: "Monitorías en vivo", label: "Monitorías en Vivo" },
-  { src: "11_rankings.png", alt: "Rankings y competencias", label: "Rankings" },
-  { src: "06b_course_badge.png", alt: "Insignias y logros", label: "Insignias y Logros" },
-  { src: "10_community_threads.png", alt: "Comunidad de estudiantes", label: "Comunidad" },
-  { src: "07_profile.png", alt: "Perfil de usuario", label: "Perfil" },
-];
 
 const highlights = [
   {
@@ -22,9 +10,9 @@ const highlights = [
   },
   {
     icon: Trophy,
-    title: "Progreso y gamificacion",
+    title: "Perfil adaptativo",
     description:
-      "Gana XP, mantén tu racha, desbloquea logros y compite en el ranking semanal. Tu perfil crece con cada ejercicio que completas.",
+      "Tu perfil crece con cada actividad: Teoría, Código, Persistencia, Profundidad, Velocidad y Consistencia. El hexágono refleja exactamente cómo estudias, no solo cuánto.",
   },
   {
     icon: Users,
@@ -44,16 +32,7 @@ const PlatformPreviewSection = () => {
           <h2 className="mb-3 text-3xl font-semibold tracking-tight text-foreground">
             La plataforma por dentro
           </h2>
-          <p className="max-w-lg leading-relaxed text-warm-gray">
-            Un vistazo real a como se ve estudiar en Koko: editor, ejercicios,
-            gamificacion y monitorias. Todo integrado en un solo lugar.
-          </p>
         </div>
-
-        <FanCarousel
-          images={screenshots}
-          className="mb-14"
-        />
 
         <div
           ref={ref}
