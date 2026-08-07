@@ -3,40 +3,48 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 
 const faqItems = [
   {
-    q: "Que es Koko y como funciona?",
-    a: "Koko es una plataforma educativa en linea con teoria rigurosa y ejecucion de codigo real en sandboxes aislados. Empezamos con ciencias de la computacion de bajo nivel (compiladores, sistemas operativos, inteligencia artificial) y expandiremos a otras areas. Puedes inscribirte, elegir una ruta de aprendizaje y empezar a estudiar inmediatamente.",
+    q: "¿Qué es Koko y cómo funciona?",
+    a: "Koko es una plataforma educativa en línea con teoría rigurosa y ejecución de código real en sandboxes aislados. Empezamos con ciencias de la computación de bajo nivel (compiladores, sistemas operativos, inteligencia artificial) y expandiremos a otras áreas. Puedes inscribirte, elegir una ruta de aprendizaje y empezar a estudiar inmediatamente.",
   },
   {
-    q: "Necesito experiencia previa para empezar?",
-    a: "Nuestros cursos asumen fundamentos de programacion. Si ya sabes programar en al menos un lenguaje (C, Python, Java, etc.) y tienes nociones basicas de estructuras de datos, estas listo para empezar.",
+    q: "¿Necesito experiencia previa para empezar?",
+    a: "Nuestros cursos asumen fundamentos de programación. Si ya sabes programar en al menos un lenguaje (C, Python, Java, etc.) y tienes nociones básicas de estructuras de datos, estás listo para empezar.",
   },
   {
-    q: "Como funcionan los precios y los planes?",
-    a: "Ofrecemos tres planes: Base ($29,000 COP/mes) con acceso a teoria, quizzes y foro; Pro ($69,000 COP/mes) que agrega soporte prioritario, videos exclusivos y monitorias grupales; y Plus ($99,000 COP/mes) con sesiones en grupos reducidos, revision de codigo prioritaria y preparacion intensiva para examenes.",
+    q: "¿Cómo funcionan los planes y qué incluye cada uno?",
+    a: "Los tres planes comparten el mismo contenido base: clases textuales, ejercicios interactivos, exámenes, proyectos, certificados de completación, ejecución real de código en sandbox y comunidad de WhatsApp. La diferencia está en los laboratorios y las monitorías. Plan Base ($29.000 COP/mes): laboratorios con cuota de hasta 9 créditos (se recargan 2 cada 12 h), monitorías disponibles pagando por sesión. Plan Pro ($69.000 COP/mes): laboratorios ilimitados y monitorías académicas incluidas (~3 por mes). Plan Plus (próximamente): igual que Pro más cursos en formato de video con mayor detalle.",
   },
   {
-    q: "Hay periodo de prueba gratuito?",
-    a: "Si. Al registrarte obtienes acceso gratuito al primer modulo de cada ruta, con una ejecucion en el sandbox incluida. Puedes explorar la plataforma, leer teoria, hacer quizzes y probar el entorno de ejecucion sin pagar.",
+    q: "¿Cómo funcionan las monitorías académicas?",
+    a: "Las monitorías son sesiones en vivo con monitores académicos especializados. En promedio se realizan 3 monitorías de 2 horas por mes por curso, aproximadamente 1 por semana. Con el Plan Base puedes acceder a ellas pagando una tarifa por sesión. Con el Plan Pro están incluidas en tu suscripción sin costo adicional.",
   },
   {
-    q: "Que es el sandbox de ejecucion?",
-    a: "Es un entorno aislado donde tu codigo se ejecuta de verdad. Escribes tu solucion, el sistema la ejecuta contra casos de prueba predefinidos y te da feedback inmediato: que paso, que fallo, que esperaba el test. No es un simulador ni un editor de texto con resaltado de sintaxis.",
+    q: "¿Qué es la cuota de laboratorios?",
+    a: "Los laboratorios son ejercicios que ejecutan tu código contra casos de prueba reales en un sandbox aislado. En el Plan Base tienes hasta 9 créditos de ejecución activos al mismo tiempo, y el sistema recarga 2 créditos cada 12 horas. En el Plan Pro y Plus los laboratorios son ilimitados.",
   },
   {
-    q: "Quienes son los monitores?",
-    a: "Son ex monitores academicos universitarios con trayectoria comprobada en las materias que ensenan. Pasan por un proceso de validacion antes de poder crear contenido, moderar la comunidad o dar mentorias.",
+    q: "¿Hay periodo de prueba gratuito?",
+    a: "Sí. Al registrarte obtienes acceso gratuito al primer módulo de cada ruta, con una ejecución en el sandbox incluida. Puedes explorar la plataforma, leer teoría, hacer quizzes y probar el entorno de ejecución sin pagar.",
   },
   {
-    q: "Como funciona la gamificacion?",
-    a: "Ganas XP por completar actividades, mantener rachas de estudio, participar en la comunidad y resolver ejercicios. El XP determina tu nivel y posicion en el ranking. Ademas, puedes desbloquear items cosmeticos (iconos, marcos, insignias) en la tienda usando XP.",
+    q: "¿Qué es el sandbox de ejecución?",
+    a: "Es un entorno aislado donde tu código se ejecuta de verdad. Escribes tu solución, el sistema la ejecuta contra casos de prueba predefinidos y te da feedback inmediato: qué pasó, qué falló, qué esperaba el test. No es un simulador ni un editor de texto con resaltado de sintaxis.",
   },
   {
-    q: "Puedo cancelar mi suscripcion en cualquier momento?",
-    a: "Si. No hay contratos de permanencia ni penalizaciones por cancelacion. Tu suscripcion permanece activa hasta el final del periodo facturado.",
+    q: "¿Quiénes son los monitores?",
+    a: "Son ex monitores académicos universitarios con trayectoria comprobada en las materias que enseñan. Pasan por un proceso de validación antes de poder crear contenido, moderar la comunidad o dar mentorías.",
   },
   {
-    q: "Que tecnologias necesito para usar Koko?",
-    a: "Solo necesitas un navegador web moderno y conexion a internet. Todo el entorno de desarrollo y ejecucion esta en la nube. No necesitas instalar compiladores, interpretes ni herramientas adicionales en tu maquina.",
+    q: "¿Cómo funciona la gamificación?",
+    a: "Ganas XP por completar actividades, mantener rachas de estudio, participar en la comunidad y resolver ejercicios. El XP determina tu nivel y posición en el ranking. Además, puedes desbloquear ítems cosméticos (íconos, marcos, insignias) en la tienda usando XP.",
+  },
+  {
+    q: "¿Puedo cancelar mi suscripción en cualquier momento?",
+    a: "Sí. No hay contratos de permanencia ni penalizaciones por cancelación. Tu suscripción permanece activa hasta el final del periodo facturado.",
+  },
+  {
+    q: "¿Qué tecnologías necesito para usar Koko?",
+    a: "Solo necesitas un navegador web moderno y conexión a internet. Todo el entorno de desarrollo y ejecución está en la nube. No necesitas instalar compiladores, intérpretes ni herramientas adicionales en tu máquina.",
   },
 ];
 
