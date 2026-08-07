@@ -618,7 +618,7 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                                         </table>
                                       </div>
                                     );
-                                    if (block.type === "code") { const codeText = block.text || ""; const codeLang = (block as any).lang; let codeHtml = ""; try { codeHtml = codeLang ? hljs.highlight(codeText, { language: codeLang }).value : hljs.highlightAuto(codeText).value; } catch { codeHtml = hljs.highlightAuto(codeText).value; } return <pre key={idx} className="overflow-x-auto rounded-lg border border-slate-700 bg-slate-900 p-3 font-mono text-xs"><code className="hljs" dangerouslySetInnerHTML={{ __html: codeHtml }} /></pre>; }
+                                    if (block.type === "code") { const codeText = block.text || ""; const codeLang = block.lang; let codeHtml = ""; try { codeHtml = codeLang ? hljs.highlight(codeText, { language: codeLang }).value : hljs.highlightAuto(codeText).value; } catch { codeHtml = hljs.highlightAuto(codeText).value; } return <pre key={idx} className="overflow-x-auto rounded-lg border border-slate-700 bg-slate-900 p-3 font-mono text-xs"><code className="hljs" dangerouslySetInnerHTML={{ __html: codeHtml }} /></pre>; }
                                     return <p key={idx} className="leading-relaxed text-slate-200">{renderInline(block.text || "", readingPreview.latex)}</p>;
                                   })}
                                 </div>
