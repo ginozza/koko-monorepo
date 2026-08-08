@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import KokoLogo from "@/components/ui/KokoLogo";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -184,22 +185,7 @@ const Billing = () => {
         <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
           <Link to="/" className="group flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-5 w-5"
-              >
-                <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5v11.8l2.2-1.8 2.8 2.2 3-2.2 3 2.2 2.8-2.2 2.2 1.8V9.5A7.5 7.5 0 0 0 12 2z"/>
-                <circle cx="9.5" cy="10.5" r="2.5" fill="currentColor"/>
-                <circle cx="14.5" cy="10.5" r="2.5" fill="currentColor"/>
-                <path d="M12 10.5h1"/>
-                <path d="M7 10.5l-2.5-2"/>
-                <path d="M17 10.5l2.5-2"/>
-              </svg>
+              <KokoLogo className="h-5 w-5" />
             </div>
             <span className="text-xl font-bold tracking-tight text-foreground">koko</span>
           </Link>

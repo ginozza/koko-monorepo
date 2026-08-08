@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import KokoLogo from "@/components/ui/KokoLogo";
 import { useParams, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -99,10 +100,7 @@ const BadgePage = () => {
         {/* Row 1: Logo + title */}
         <div className="flex items-center justify-between gap-6 border-b border-border/30 pb-5">
           <div className="flex items-center gap-3 shrink-0">
-            <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="text-primary">
-              <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5v11.8l2.2-1.8 2.8 2.2 3-2.2 3 2.2 2.8-2.2 2.2 1.8V9.5A7.5 7.5 0 0 0 12 2z"/>
-              <circle cx="9.5" cy="10.5" r="2.5" fill="currentColor"/><circle cx="14.5" cy="10.5" r="2.5" fill="currentColor"/>
-            </svg>
+            <KokoLogo className="h-7 w-7" />
             <div>
               <span className="text-lg font-serif font-bold text-foreground">Koko Academy</span>
               <p className="text-[10px] uppercase tracking-[0.25em] text-muted-foreground">Certificado de finalización</p>

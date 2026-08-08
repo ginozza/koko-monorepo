@@ -1,6 +1,7 @@
 import { useScrollReveal } from "@/hooks/use-scroll-reveal";
 import { useState, useEffect } from "react";
 import { Play, Pause } from "lucide-react";
+import KokoLogo from "@/components/ui/KokoLogo";
 
 interface PlatformVideoProps {
   src: string;
@@ -47,17 +48,7 @@ const PlatformVideo = ({ src, className = "" }: PlatformVideoProps) => {
           <div className="flex h-full w-full items-center justify-center bg-[#1a1814]">
             <div className="text-center">
               <div className="mb-3">
-                <svg
-                  width="48"
-                  height="48"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="#c96442"
-                  strokeWidth="2"
-                  className="mx-auto"
-                >
-                  <path d="M12 2a7.5 7.5 0 0 0-7.5 7.5v11.8l2.2-1.8 2.8 2.2 3-2.2 3 2.2 2.8-2.2 2.2 1.8V9.5A7.5 7.5 0 0 0 12 2z" />
-                </svg>
+                <KokoLogo className="h-12 w-12 mx-auto" />
               </div>
               <p className="text-sm text-muted-foreground">
                 Video de la plataforma disponible
