@@ -7,6 +7,10 @@ RUN npm install --ignore-scripts
 
 COPY . .
 
+# Build args injected by docker-compose (VITE_* vars must be available at build time)
+ARG VITE_GOOGLE_CLIENT_ID
+ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
+
 # Build in production mode; lovable-tagger is skipped (not development mode)
 RUN npm run build
 
