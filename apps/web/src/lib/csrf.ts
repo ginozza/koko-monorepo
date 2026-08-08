@@ -1,5 +1,7 @@
 export function getCSRFToken(): string {
-  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
+  // In production with COOKIE_SECURE=true the API sets __Host-csrf_token.
+  // In development it sets csrf_token. Match both.
+  const match = document.cookie.match(/(?:^|;\s*)(?:__Host-)?csrf_token=([^;]*)/);
   return match ? match[1] : "";
 }
 
