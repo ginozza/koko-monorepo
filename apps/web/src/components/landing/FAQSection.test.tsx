@@ -29,8 +29,8 @@ describe("FAQSection", () => {
   it("renders multiple FAQ items", async () => {
     renderFAQSection();
     await waitFor(() => {
-      expect(screen.getByText(/Que es Koko/)).toBeInTheDocument();
-      expect(screen.getByText(/Como funcionan los precios/)).toBeInTheDocument();
+      expect(screen.getByText(/Koko y cómo funciona/)).toBeInTheDocument();
+      expect(screen.getByText(/Cómo funcionan los planes/)).toBeInTheDocument();
       expect(screen.getByText(/Hay periodo de prueba/)).toBeInTheDocument();
     });
   });
