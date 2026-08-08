@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, FormEvent } from "react";
+import { csrfHeaders } from "@/lib/csrf";
 import { Link, useNavigate } from "react-router-dom";
 import {
   Activity,
@@ -445,7 +446,7 @@ const Dashboard = () => {
       const response = await fetch(`${API_URL}/instructor/proposals`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify(payload),
       });
 

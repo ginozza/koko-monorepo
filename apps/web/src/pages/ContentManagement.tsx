@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { csrfHeaders } from "@/lib/csrf";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,

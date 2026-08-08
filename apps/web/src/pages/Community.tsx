@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { csrfHeaders } from "@/lib/csrf";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, ArrowUpRight, MessageSquareText, Plus, Search, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -247,7 +248,7 @@ const Community = () => {
     try {
       const response = await fetch(`${API_URL}/community/posts`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         credentials: "include",
         body: JSON.stringify({
           title: createTitle.trim(),
@@ -299,7 +300,7 @@ const Community = () => {
     try {
       const response = await fetch(`${API_URL}/community/posts/${reportDialogPostID}/report`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         credentials: "include",
         body: JSON.stringify({ reason: resolvedReason }),
       });

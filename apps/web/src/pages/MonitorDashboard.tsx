@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { csrfHeaders } from "@/lib/csrf";
 import { Link, useNavigate } from "react-router-dom";
 
 import { Skeleton } from "@/components/ui/skeleton";
@@ -16,7 +17,7 @@ const reportDeniedAccess = async (reason: string) => {
     await fetch(`${API_URL}/telemetry/access-attempts`, {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...csrfHeaders() },
       body: JSON.stringify({
         target: "/monitor/dashboard",
         outcome: "denied",

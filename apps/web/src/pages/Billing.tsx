@@ -7,6 +7,7 @@ import { setBillingRequired, setSelectedBillingPlan, getSelectedBillingPlan, cle
 import { Check, Clock, Zap } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { ErrorModal } from "@/components/ui/error-modal";
+import { csrfHeaders } from "@/lib/csrf";
 
 type PlanKey = "free_trial" | "base" | "pro" | "plus";
 
@@ -143,7 +144,7 @@ const Billing = () => {
     try {
       const response = await fetch("/api/auth/membership", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         credentials: "include",
         body: JSON.stringify({ plan: selectedPlan }),
       });

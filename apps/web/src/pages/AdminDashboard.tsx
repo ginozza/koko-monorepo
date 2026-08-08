@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { csrfHeaders } from "@/lib/csrf";
 import { Link } from "react-router-dom";
 import {
   AlertTriangle,
@@ -457,7 +458,7 @@ const AdminDashboard = () => {
       const response = await fetch(`${API_URL}/admin/content/catalog/${endpoint}`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           version,
           expectedPublishedVersion: catalogState?.publishedVersion || 0,
@@ -566,7 +567,7 @@ const AdminDashboard = () => {
       const response = await fetch(`${API_URL}/admin/proposals/${proposalID}/${decision}`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ note: proposalReviewNoteByID[proposalID] || "" }),
       });
 
@@ -588,7 +589,7 @@ const AdminDashboard = () => {
       const response = await fetch(`${API_URL}/admin/rate-limit/auth`, {
         method: "PATCH",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           windowSeconds: Number(authRateLimit.windowSeconds),
           maxEvents: Number(authRateLimit.maxEvents),
@@ -639,7 +640,7 @@ const AdminDashboard = () => {
       const response = await fetch(`${API_URL}/admin/monitors`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           name: monitorName,
           username: monitorUsername,
@@ -677,7 +678,7 @@ const AdminDashboard = () => {
       const response = await fetch(`${API_URL}/admin/monitors/${monitorID}`, {
         method: "PATCH",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({
           courseIds: parseCourseIDs(monitorCoursesByID[monitorID] || ""),
         }),
@@ -730,7 +731,7 @@ const AdminDashboard = () => {
         ? await fetch(`${API_URL}/admin/users/${userID}/status`, {
           method: "PATCH",
           credentials: "include",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...csrfHeaders() },
           body: JSON.stringify({ isActive }),
         })
         : await fetch(`${API_URL}/admin/users/${userID}`, {
