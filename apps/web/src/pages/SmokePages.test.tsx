@@ -84,7 +84,7 @@ describe("Privacy", () => {
 describe("Terms", () => {
   it("renders the main heading", () => {
     renderPage(Terms);
-    expect(screen.getByText(/términos y condiciones/i)).toBeDefined();
+    expect(screen.getByRole("heading", { name: /términos y condiciones/i })).toBeDefined();
   });
 });
 
