@@ -387,7 +387,7 @@ func (s *PlatformService) Login(email, password string) (string, domain.User, er
 	return signed, sanitizeUser(user), nil
 }
 
-func (s *PlatformService) Register(username, email, password string) (string, domain.User, bool, error) {
+func (s *PlatformService) Register(username, email, password, birthDate string) (string, domain.User, bool, error) {
 	if _, exists := s.repo.GetUserByEmail(email); exists {
 		return "", domain.User{}, false, errors.New("email already registered")
 	}
@@ -407,6 +407,7 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 		return "", domain.User{}, false, err
 	}
 
+	now := time.Now()
 	user := domain.User{
 		ID:             "u-" + uuid.New().String(),
 		Name:           resolvedUsername,
@@ -429,6 +430,10 @@ func (s *PlatformService) Register(username, email, password string) (string, do
 		EquippedFrame:  "",
 		EquippedIcon:   "",
 		EquippedBadges: []string{},
+		BirthDate:      birthDate,
+		AcceptedTermsVersion:  "2026-08-v1",
+		AcceptedPrivacyVersion: "2026-08-v1",
+		ConsentTimestamp: &now,
 	}
 
 	s.repo.SaveUser(user)

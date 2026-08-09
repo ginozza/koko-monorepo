@@ -137,13 +137,36 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	writeNoStore(w)
 
 	var req struct {
-		Email    string `json:"email"`
-		Password string `json:"password"`
-		Username string `json:"username"`
+		Email          string `json:"email"`
+		Password       string `json:"password"`
+		Username       string `json:"username"`
+		BirthDate      string `json:"birthDate"`      // YYYY-MM-DD
+		AcceptedTerms  bool   `json:"acceptedTerms"`
+		AcceptedPrivacy bool  `json:"acceptedPrivacy"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
+		return
+	}
+
+	if !req.AcceptedTerms || !req.AcceptedPrivacy {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "debes aceptar los terminos y la politica de privacidad"})
+		return
+	}
+
+	// Validate age: must be 18+
+	birthDate, err := time.Parse("2006-01-02", strings.TrimSpace(req.BirthDate))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "fecha de nacimiento invalida"})
+		return
+	}
+	age := time.Now().Year() - birthDate.Year()
+	if time.Now().YearDay() < birthDate.YearDay() {
+		age--
+	}
+	if age < 18 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "debes ser mayor de 18 anos para registrarte en Koko"})
 		return
 	}
 
@@ -179,7 +202,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, user, requiresBilling, err := h.service.Register(username, email, password)
+	token, user, requiresBilling, err := h.service.Register(username, email, password, req.BirthDate)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "already") {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "ya existe una cuenta con este correo"})

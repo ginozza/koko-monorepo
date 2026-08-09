@@ -39,6 +39,11 @@ const Register = () => {
   const [googleReady, setGoogleReady] = useState(false);
   const [googleFailed, setGoogleFailed] = useState(false);
   const [error, setError] = useState("");
+  const [birthDay, setBirthDay] = useState("");
+  const [birthMonth, setBirthMonth] = useState("");
+  const [birthYear, setBirthYear] = useState("");
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
 
   useEffect(() => {
     const checkSession = async () => {
@@ -177,6 +182,26 @@ const Register = () => {
       return;
     }
 
+    if (!birthDay || !birthMonth || !birthYear) {
+      setError("La fecha de nacimiento es obligatoria.");
+      return;
+    }
+
+    const day = parseInt(birthDay, 10);
+    const month = parseInt(birthMonth, 10);
+    const year = parseInt(birthYear, 10);
+    if (day < 1 || day > 31 || month < 1 || month > 12 || year < 1900 || year > new Date().getFullYear()) {
+      setError("Fecha de nacimiento inválida.");
+      return;
+    }
+
+    if (!acceptedTerms || !acceptedPrivacy) {
+      setError("Debes aceptar los Términos y Condiciones y la Política de Tratamiento de Datos Personales.");
+      return;
+    }
+
+    const birthDate = `${year.toString().padStart(4, "0")}-${month.toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
+
     const passwordError = validateStrongPassword(password);
     if (passwordError) {
       setError(passwordError);
@@ -194,15 +219,20 @@ const Register = () => {
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           password,
+          birthDate,
+          acceptedTerms,
+          acceptedPrivacy,
         }),
       });
 
       if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        const serverError = (data as { error?: string }).error;
         if (response.status === 409) {
           setError("Ese correo ya está registrado.");
           return;
         }
-        setError("No se pudo crear la cuenta.");
+        setError(serverError ? translateApiError(serverError) : "No se pudo crear la cuenta.");
         return;
       }
 
@@ -233,7 +263,7 @@ const Register = () => {
   };
 
   return (
-    <div className="h-screen overflow-hidden bg-background text-foreground">
+    <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border/50 bg-background/80 backdrop-blur-md">
         <div className="container mx-auto flex h-16 items-center justify-between px-4 md:px-8">
           <Link to="/" className="flex items-center gap-2">
@@ -245,7 +275,7 @@ const Register = () => {
         </div>
       </header>
 
-      <main className="container mx-auto flex h-[calc(100vh-4rem)] items-center justify-center px-4 py-4 md:px-8">
+      <main className="container mx-auto flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-4 md:px-8">
         <div className="w-full max-w-md rounded-xl border border-border/60 bg-card/40 p-6 shadow-xl shadow-primary/5">
           <div className="mb-6">
             <h1 className="text-2xl font-bold text-foreground">Crear cuenta</h1>
@@ -295,6 +325,52 @@ const Register = () => {
                 </button>
               </div>
               <p className="text-xs text-muted-foreground">{STRONG_PASSWORD_HINT}</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Fecha de nacimiento</Label>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <Label htmlFor="birthDay" className="text-[10px] uppercase text-muted-foreground">Día</Label>
+                  <Input id="birthDay" type="number" min={1} max={31} placeholder="DD" value={birthDay}
+                    onChange={(e) => setBirthDay(e.target.value)} className="h-11" required />
+                </div>
+                <div>
+                  <Label htmlFor="birthMonth" className="text-[10px] uppercase text-muted-foreground">Mes</Label>
+                  <Input id="birthMonth" type="number" min={1} max={12} placeholder="MM" value={birthMonth}
+                    onChange={(e) => setBirthMonth(e.target.value)} className="h-11" required />
+                </div>
+                <div>
+                  <Label htmlFor="birthYear" className="text-[10px] uppercase text-muted-foreground">Año</Label>
+                  <Input id="birthYear" type="number" min={1900} max={new Date().getFullYear()} placeholder="AAAA" value={birthYear}
+                    onChange={(e) => setBirthYear(e.target.value)} className="h-11" required />
+                </div>
+              </div>
+              <p className="text-[11px] text-muted-foreground">Koko es solo para mayores de 18 años.</p>
+            </div>
+
+            <div className="space-y-3 rounded-lg bg-background/60 border border-border/40 p-3">
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" checked={acceptedTerms} onChange={(e) => setAcceptedTerms(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-primary" />
+                <span className="text-xs text-foreground/80 leading-relaxed">
+                  Acepto los{" "}
+                  <Link to="/terms" target="_blank" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">
+                    Términos y Condiciones
+                  </Link>{" "}
+                  de Koko.
+                </span>
+              </label>
+              <label className="flex items-start gap-2 cursor-pointer">
+                <input type="checkbox" checked={acceptedPrivacy} onChange={(e) => setAcceptedPrivacy(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-primary" />
+                <span className="text-xs text-foreground/80 leading-relaxed">
+                  Autorizo el tratamiento de mis datos personales conforme a la{" "}
+                  <Link to="/privacy" target="_blank" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">
+                    Política de Tratamiento de Datos Personales
+                  </Link>.
+                </span>
+              </label>
             </div>
 
             {error ? <p className="text-sm text-destructive">{error}</p> : null}

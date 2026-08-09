@@ -1,0 +1,4 @@
+ALTER TABLE users ADD COLUMN IF NOT EXISTS birth_date DATE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS accepted_terms_version TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS accepted_privacy_version TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS consent_timestamp TIMESTAMPTZ;

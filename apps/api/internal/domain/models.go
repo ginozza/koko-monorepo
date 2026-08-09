@@ -82,6 +82,10 @@ type User struct {
 	PlanExpiresAt         *time.Time     `json:"-"`
 	TrialSandboxCompleted bool           `json:"-"`
 	DeleteRequestedAt     *time.Time     `json:"deleteRequestedAt,omitempty"`
+	BirthDate             string         `json:"birthDate,omitempty"` // YYYY-MM-DD
+	AcceptedTermsVersion  string         `json:"-"`
+	AcceptedPrivacyVersion string        `json:"-"`
+	ConsentTimestamp      *time.Time     `json:"-"`
 	ExecutionCredits      int            `json:"executionCredits"`
 	ExecutionCreditsAt    time.Time      `json:"executionCreditsAt"`
 }
