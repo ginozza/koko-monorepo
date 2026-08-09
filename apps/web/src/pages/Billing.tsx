@@ -167,6 +167,11 @@ const Billing = () => {
   }, []);
 
   useEffect(() => {
+    if (!loading && !user) {
+      clearBillingState();
+      navigate("/login", { replace: true });
+      return;
+    }
     if (user?.role === "admin") {
       clearBillingState();
       navigate("/admin/dashboard", { replace: true });
@@ -174,7 +179,7 @@ const Billing = () => {
       clearBillingState();
       navigate("/monitor/dashboard", { replace: true });
     }
-  }, [user, navigate]);
+  }, [user, loading, navigate]);
 
   useEffect(() => {
     const validPlans: PlanKey[] = ["free_trial", "base", "pro", "plus"];
