@@ -155,6 +155,7 @@ services:
       dockerfile: Dockerfile
       args:
         - VITE_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+        - VITE_PLAUSIBLE_URL=${PLAUSIBLE_URL:-}
     image: koko-web
     container_name: koko-web
     ports:
