@@ -77,7 +77,7 @@ describe("Pricing", () => {
 describe("Privacy", () => {
   it("renders the main heading", () => {
     renderPage(Privacy);
-    expect(screen.getByText(/política de tratamiento/i)).toBeDefined();
+    expect(screen.getByRole("heading", { name: /política de tratamiento/i })).toBeDefined();
   });
 });
 

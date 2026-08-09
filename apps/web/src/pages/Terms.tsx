@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import LandingHeader from "@/components/landing/LandingHeader";
 import LandingFooter from "@/components/landing/LandingFooter";
 
