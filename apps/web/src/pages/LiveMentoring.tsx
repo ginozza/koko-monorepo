@@ -26,7 +26,7 @@ declare global {
       reference: string;
       publicKey: string;
       signature: { integrity: string };
-      taxInCents: { vatInCents: number; consumptionInCents: number };
+      taxInCents: Array<{ type: string; valueInCents: number }>;
       shipping: boolean;
       redirectUrl: string;
     }) => {
@@ -390,7 +390,7 @@ const LiveMentoring = () => {
         reference: checkout.reference,
         publicKey: checkout.publicKey,
         signature: { integrity: checkout.signature },
-        taxInCents: { vatInCents: 0, consumptionInCents: 0 },
+        taxInCents: [],
         shipping: false,
         redirectUrl: window.location.origin + "/live-mentoring?paid=" + sessionID,
       });

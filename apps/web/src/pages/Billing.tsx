@@ -102,7 +102,7 @@ interface WompiWidgetConfig {
   publicKey: string;
   signature: { integrity: string };
   customerData: { tokenize: boolean };
-  taxInCents: { vatInCents: number; consumptionInCents: number };
+  taxInCents: Array<{ type: string; valueInCents: number }>;
   shipping: boolean;
   redirectUrl: string;
 }
@@ -223,7 +223,7 @@ const Billing = () => {
         publicKey: checkout.publicKey,
         signature: { integrity: checkout.signature },
         customerData: { tokenize: true },
-        taxInCents: { vatInCents: 0, consumptionInCents: 0 },
+        taxInCents: [],
         shipping: false,
         redirectUrl: window.location.origin + "/dashboard?payment=success",
       });
