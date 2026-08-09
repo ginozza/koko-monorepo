@@ -90,6 +90,57 @@ func PasswordResetTemplate(name, code string) string {
 	return bgLayout(body)
 }
 
+// MentoringReminderTemplate returns a full HTML email reminding a user of an upcoming session.
+func MentoringReminderTemplate(userName, sessionTitle, monitorName, sessionURL, scheduledAt string, durationMinutes int) string {
+	body := fmt.Sprintf(`
+		<h1 style="margin:0 0 8px 0;font-size:22px;font-weight:700;color:%s;font-family:'Playfair Display',Georgia,'Times New Roman',serif;letter-spacing:-0.01em;">
+			Tu monitor&iacute;a empieza pronto, %s
+		</h1>
+		<p style="margin:0 0 20px 0;font-size:15px;line-height:24px;color:%s;">
+			Tienes una sesi&oacute;n de monitor&iacute;a programada. Aqu&iacute; los detalles:
+		</p>
+		<div style="background-color:%s;border:1px solid rgba(143,67,203,0.15);border-radius:10px;padding:20px 24px;margin:0 0 20px 0;">
+			<table role="presentation" cellpadding="0" cellspacing="0" width="100%%" style="border-collapse:collapse;">
+				<tr>
+					<td style="padding:6px 0;font-size:13px;color:#6b6b6b;width:90px;">T&iacute;tulo</td>
+					<td style="padding:6px 0;font-size:14px;font-weight:600;color:%s;">%s</td>
+				</tr>
+				<tr>
+					<td style="padding:6px 0;font-size:13px;color:#6b6b6b;">Monitor</td>
+					<td style="padding:6px 0;font-size:14px;font-weight:600;color:%s;">%s</td>
+				</tr>
+				<tr>
+					<td style="padding:6px 0;font-size:13px;color:#6b6b6b;">Fecha y hora</td>
+					<td style="padding:6px 0;font-size:14px;font-weight:600;color:%s;">%s</td>
+				</tr>
+				<tr>
+					<td style="padding:6px 0;font-size:13px;color:#6b6b6b;">Duraci&oacute;n</td>
+					<td style="padding:6px 0;font-size:14px;font-weight:600;color:%s;">%d minutos</td>
+				</tr>
+			</table>
+		</div>
+		<table role="presentation" cellpadding="0" cellspacing="0">
+			<tr>
+				<td align="center" style="border-radius:8px;background-color:%s;padding:0;">
+					<a href="%s" target="_blank" style="display:inline-block;padding:12px 28px;font-size:14px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">
+						Unirse a la sesi&oacute;n
+					</a>
+				</td>
+			</tr>
+		</table>
+		<p style="margin:20px 0 0 0;font-size:13px;line-height:20px;color:#6b6b6b;">
+			Revisa la plataforma para m&aacute;s detalles. Si tienes preguntas, contacta al monitor.
+		</p>
+`, colorTerracotta, userName, colorNearBlack,
+		colorParchment, colorNearBlack, sessionTitle,
+		colorNearBlack, monitorName,
+		colorNearBlack, scheduledAt,
+		colorNearBlack, durationMinutes,
+		colorTerracotta, sessionURL)
+
+	return bgLayout(body)
+}
+
 // WelcomeTemplate returns a full HTML email welcoming a new user to koko.
 func WelcomeTemplate(name string) string {
 	body := fmt.Sprintf(`

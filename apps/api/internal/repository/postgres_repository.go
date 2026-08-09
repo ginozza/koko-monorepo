@@ -953,6 +953,56 @@ func (r *PostgresRepository) BookSession(userID, sessionID string) error {
 	return err
 }
 
+// ListSessionsStartingSoon returns upcoming sessions starting between now and the given window end.
+func (r *PostgresRepository) ListSessionsStartingSoon(windowEnd time.Time) []domain.MentoringSession {
+	rows, err := r.db.Query(`
+		SELECT id, monitor_id, monitor_name, monitor_username, course_id, course_ids, title, description, platform, session_url, recording_url, scheduled_at, duration_minutes, status, max_attendees, current_attendees, price_per_seat, created_at, updated_at
+		FROM mentoring_sessions
+		WHERE scheduled_at BETWEEN NOW() AND $1 AND status = 'upcoming'
+		ORDER BY scheduled_at ASC`, windowEnd)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var sessions []domain.MentoringSession
+	for rows.Next() {
+		var s domain.MentoringSession
+		var courseIDs []byte
+		if err := rows.Scan(&s.ID, &s.MonitorID, &s.MonitorName, &s.MonitorUsername, &s.CourseID, &courseIDs, &s.Title, &s.Description, &s.Platform, &s.SessionURL, &s.RecordingURL, &s.ScheduledAt, &s.DurationMinutes, &s.Status, &s.MaxAttendees, &s.CurrentAttendees, &s.PricePerSeat, &s.CreatedAt, &s.UpdatedAt); err != nil {
+			continue
+		}
+		if len(courseIDs) > 0 {
+			json.Unmarshal(courseIDs, &s.CourseIDs)
+		}
+		sessions = append(sessions, s)
+	}
+	return sessions
+}
+
+// ListBookedUsersForSession returns the user IDs and emails booked for a session.
+func (r *PostgresRepository) ListBookedUsersForSession(sessionID string) []domain.User {
+	rows, err := r.db.Query(`
+		SELECT u.id, u.email, u.name
+		FROM users u
+		JOIN mentoring_bookings b ON u.id = b.user_id
+		WHERE b.session_id = $1`, sessionID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var users []domain.User
+	for rows.Next() {
+		var u domain.User
+		if err := rows.Scan(&u.ID, &u.Email, &u.Name); err != nil {
+			continue
+		}
+		users = append(users, u)
+	}
+	return users
+}
+
 func (r *PostgresRepository) ListUserBookings(userID string) []domain.MentoringSession {
 	rows, err := r.db.Query(`
 		SELECT s.id, s.monitor_id, s.monitor_name, s.monitor_username, s.course_id, s.course_ids, s.title, s.description, s.platform, s.session_url, s.recording_url, s.scheduled_at, s.duration_minutes, s.status, s.max_attendees, s.current_attendees, s.created_at, s.updated_at 

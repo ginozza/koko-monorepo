@@ -168,3 +168,66 @@ SMTP_FROM=Koko <noreply@kokoacademy.xyz>
 | **Executor** | 8081 | - | Sandbox de código |
 | **Postgres** | 5432 | - | Base de datos |
 | **Redis** | 6379 | - | Cola y caché |
+
+### Configurar Amazon SES (SMTP para correos)
+
+Koko usa Amazon SES para enviar correos transaccionales (bienvenida, cambio de contraseña, recordatorios de mentoría).
+
+#### 1. Verificar el dominio en SES
+
+1. Entra a [AWS Console → SES](https://us-east-1.console.aws.amazon.com/ses/home)
+2. Ve a **Verified identities** → **Create identity**
+3. Elige **Domain** e ingresa `kokoacademy.xyz`
+4. Agrega los registros DNS que te muestra (CNAME, TXT, MX, etc.) en tu proveedor de dominio
+5. Espera a que aparezca como **Verified**
+
+#### 2. Salir del sandbox
+
+Por defecto, SES está en modo sandbox (solo envía a emails verificados). Para producción:
+
+1. En SES, ve a **Account dashboard**
+2. Haz clic en **Request production access**
+3. Describe tu caso de uso: "Transactional emails for educational platform - welcome emails, password resets, and mentoring reminders. All recipients are registered users."
+4. Se aprueba usualmente en 24-48 horas.
+
+#### 3. Crear credenciales SMTP
+
+1. En SES, ve a **SMTP settings**
+2. Haz clic en **Create SMTP credentials**
+3. Asigna un nombre al IAM user (ej. `koko-smtp-user`)
+4. **Guarda las credenciales** que te muestra (solo se muestran una vez):
+
+```
+SMTP Host:     email-smtp.us-east-1.amazonaws.com
+SMTP Port:     587 (STARTTLS)
+SMTP Username: AKIA... (las credenciales IAM generadas)
+SMTP Password: BF... (el secreto SMTP)
+```
+
+#### 4. Configurar en el .env del servidor
+
+```ini
+SMTP_HOST=email-smtp.us-east-1.amazonaws.com
+SMTP_PORT=587
+SMTP_USER=AKIAxxxxxxxx
+SMTP_PASS=BFxxxxxxxxxxxxxxxx
+SMTP_FROM=Koko <noreply@kokoacademy.xyz>
+```
+
+#### 5. Recordatorios de mentoría (cron)
+
+Para que los recordatorios de mentoría se envíen automáticamente, configura un cron en el servidor cada 15 minutos:
+
+```bash
+# En el servidor EC2, edita el crontab:
+crontab -e
+
+# Agrega esta línea:
+*/15 * * * * curl -s -X POST http://localhost:8080/admin/send-mentoring-reminders
+```
+
+O si prefieres que lo haga un servicio externo, puedes llamar al endpoint:
+```
+POST /api/admin/send-mentoring-reminders
+```
+(requiere autenticación de admin)

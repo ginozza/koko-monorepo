@@ -501,6 +501,7 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 		}
 		s.repo.SaveUser(user)
 		s.audit(user.ID, "oauth_signup_google", "user", user.ID)
+		go s.mailer.Send(email, "Bienvenido a Koko", mail.WelcomeTemplate(resolvedUsername))
 		created = true
 	} else {
 		if !user.IsActive {
@@ -671,6 +672,29 @@ func (s *PlatformService) ScheduleMentoring(userID, sessionID string) error {
 
 func (s *PlatformService) ListMyBookings(userID string) []domain.MentoringSession {
 	return s.repo.ListUserBookings(userID)
+}
+
+// SendMentoringReminders finds sessions starting within the next hour and emails
+// booked users a reminder with the session link. Returns the number of reminders sent.
+func (s *PlatformService) SendMentoringReminders() int {
+	repo := s.repo.(*repository.PostgresRepository)
+	windowEnd := time.Now().Add(1 * time.Hour)
+	sessions := repo.ListSessionsStartingSoon(windowEnd)
+
+	sent := 0
+	for _, session := range sessions {
+		users := repo.ListBookedUsersForSession(session.ID)
+		scheduledStr := session.ScheduledAt.Format("2 de enero de 2006, 15:04")
+		for _, u := range users {
+			html := mail.MentoringReminderTemplate(
+				u.Name, session.Title, session.MonitorName,
+				session.SessionURL, scheduledStr, session.DurationMinutes,
+			)
+			go s.mailer.Send(u.Email, "Recordatorio: "+session.Title, html)
+			sent++
+		}
+	}
+	return sent
 }
 
 func (s *PlatformService) issueToken(user domain.User) (string, error) {

@@ -2,6 +2,7 @@ package http
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
@@ -346,6 +347,15 @@ func (h *Handler) DeleteSession(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
+}
+
+// AdminSendMentoringReminders triggers reminder emails for sessions starting within the next hour.
+func (h *Handler) AdminSendMentoringReminders(w http.ResponseWriter, r *http.Request) {
+	sent := h.service.SendMentoringReminders()
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"sent": sent,
+		"message": fmt.Sprintf("Se enviaron %d recordatorios.", sent),
+	})
 }
 
 func normalizeSessionCourseIDs(primary string, many []string) []string {

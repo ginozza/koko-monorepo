@@ -155,6 +155,7 @@ func (h *Handler) Router() http.Handler {
 		r.Get("/monitors/metrics", h.AdminMonitorMetrics)
 		r.Get("/payments", h.AdminListPayments)
 			r.Get("/transactions", h.AdminListTransactions)
+			r.Post("/send-mentoring-reminders", h.AdminSendMentoringReminders)
 		r.Get("/metrics", h.AdminMetrics)
 		r.Post("/moderation/posts/{id}/hide", h.AdminModerateHidePost)
 		r.Get("/audit-logs", h.AdminAuditLogs)
