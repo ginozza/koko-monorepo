@@ -26,10 +26,9 @@ declare global {
       reference: string;
       publicKey: string;
       signature: { integrity: string };
-      customerData: { email: string; fullName: string; tokenize?: boolean };
-      taxInCents: Array<{ type: string; valueInCents: number }>;
-      shipping: boolean;
-      redirectUrl: string;
+      redirectUrl?: string;
+      taxInCents?: { vat: number; consumption: number };
+      customerData?: { email: string; fullName: string };
     }) => {
       open: (cb: (result: { transaction?: { id: string; status: string }; error?: { messages: string[] } }) => void) => void;
     };
@@ -391,13 +390,11 @@ const LiveMentoring = () => {
         reference: checkout.reference,
         publicKey: checkout.publicKey,
         signature: { integrity: checkout.signature },
+        redirectUrl: window.location.origin + "/live-mentoring?paid=" + sessionID,
         customerData: {
           email: user?.email || "",
           fullName: user?.name || "",
         },
-        taxInCents: [],
-        shipping: false,
-        redirectUrl: window.location.origin + "/live-mentoring?paid=" + sessionID,
       });
 
       widget.open((result) => {

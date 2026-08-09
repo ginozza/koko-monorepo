@@ -101,10 +101,9 @@ interface WompiWidgetConfig {
   reference: string;
   publicKey: string;
   signature: { integrity: string };
-  customerData: { email: string; fullName: string; tokenize?: boolean };
-  taxInCents: Array<{ type: string; valueInCents: number }>;
-  shipping: boolean;
-  redirectUrl: string;
+  redirectUrl?: string;
+  taxInCents?: { vat: number; consumption: number };
+  customerData?: { email: string; fullName: string };
 }
 
 interface WompiWidgetInstance {
@@ -220,14 +219,12 @@ const Billing = () => {
         reference: checkout.reference,
         publicKey: checkout.publicKey,
         signature: { integrity: checkout.signature },
+        redirectUrl: window.location.origin + "/dashboard?payment=success",
+        taxInCents: { vat: 0, consumption: 0 },
         customerData: {
           email: user?.email || "",
           fullName: user?.name || "",
-          tokenize: true,
         },
-        taxInCents: [],
-        shipping: false,
-        redirectUrl: window.location.origin + "/dashboard?payment=success",
       });
 
       widget.open(async (result) => {
