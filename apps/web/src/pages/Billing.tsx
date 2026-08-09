@@ -207,7 +207,14 @@ const Billing = () => {
 
     try {
       const checkout = await createCheckout(selectedPlan);
+      console.log("[Billing] Checkout response:", checkout);
+
+      if (!checkout.publicKey) {
+        throw new Error("WOMPI_PUBLIC_KEY no está configurada en el servidor.");
+      }
+
       await loadWompiScript();
+      console.log("[Billing] Wompi script loaded, WidgetCheckout:", typeof window.WidgetCheckout);
 
       const widget = new window.WidgetCheckout({
         currency: "COP",
@@ -235,6 +242,7 @@ const Billing = () => {
         }
       });
     } catch (err) {
+      console.error("[Billing] Checkout error:", err);
       setSubmitting(false);
       setError(err instanceof Error ? err.message : "Hubo un error al iniciar el pago.");
     }

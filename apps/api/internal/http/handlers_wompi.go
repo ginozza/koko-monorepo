@@ -63,6 +63,11 @@ func (h *Handler) BillingCheckout(w http.ResponseWriter, r *http.Request) {
 	integritySecret := os.Getenv("WOMPI_INTEGRITY_SECRET")
 	pubKey := os.Getenv("WOMPI_PUBLIC_KEY")
 
+	if integritySecret == "" || pubKey == "" {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Wompi no está configurado en el servidor. Faltan WOMPI_INTEGRITY_SECRET o WOMPI_PUBLIC_KEY."})
+		return
+	}
+
 	rawString := fmt.Sprintf("%s%d%s%s", reference, amountCOP, currency, integritySecret)
 	hash := sha256.Sum256([]byte(rawString))
 	signature := hex.EncodeToString(hash[:])
