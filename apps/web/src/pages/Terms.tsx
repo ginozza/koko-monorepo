@@ -81,9 +81,9 @@ const Terms = () => {
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>8. Conductas Prohibidas y Reglas de Comunidad.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">8. Conductas Prohibidas y Reglas de Comunidad.</h2>
             <p>El usuario se abstendrá de:</p>
-            <ul className=”list-disc pl-6 space-y-2”>
+            <ul className="list-disc pl-6 space-y-2">
               <li>Copiar, redistribuir, revender o reproducir contenidos de la plataforma sin autorización.</li>
               <li>Compartir credenciales de acceso o cuentas entre múltiples personas.</li>
               <li>Intentar vulnerar la seguridad de la plataforma, realizar ingeniería inversa, scraping o acceso automatizado no autorizado.</li>
@@ -98,9 +98,9 @@ const Terms = () => {
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>9. Mentorías en Vivo.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">9. Mentorías en Vivo.</h2>
             <p>Las mentorías son sesiones en vivo impartidas por monitores autorizados a través de plataformas externas (Google Meet, Zoom, Teams u otras). Las siguientes reglas aplican:</p>
-            <ul className=”list-disc pl-6 space-y-2”>
+            <ul className="list-disc pl-6 space-y-2">
               <li><strong>Agendamiento:</strong> usuarios con Plan Pro o Plus pueden agendar mentorías sin costo adicional, sujeto a disponibilidad. Usuarios con Plan Base deben pagar el precio por asiento definido por el monitor.</li>
               <li><strong>Cancelación por el usuario:</strong> el usuario puede cancelar su reserva sin penalización. Se recomienda hacerlo con al menos 24 horas de anticipación para liberar el cupo.</li>
               <li><strong>Cancelación por el monitor:</strong> si un monitor cancela una sesión, los usuarios agendados serán notificados. Si la sesión era de pago, se gestionará el reembolso correspondiente.</li>
@@ -112,74 +112,74 @@ const Terms = () => {
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>10. Laboratorios y Sandboxes.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">10. Laboratorios y Sandboxes.</h2>
             <p>Los entornos de ejecución de código están sujetos a cuotas según el plan contratado, límites de recursos (memoria, CPU, tiempo de ejecución), restricciones técnicas y controles de seguridad. Koko podrá limitar, suspender o terminar el acceso a dichos recursos en caso de abuso, uso excesivo o violación de las reglas de conducta.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>11. Propiedad Intelectual.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">11. Propiedad Intelectual.</h2>
             <p>Todos los derechos sobre la plataforma, contenidos, software, materiales educativos, diseño, marcas y logotipos pertenecen a Koko o sus licenciantes. Queda prohibido reproducir, distribuir, modificar, revender o explotar dichos activos sin autorización previa y por escrito.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>12. Disponibilidad y Mantenimiento.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">12. Disponibilidad y Mantenimiento.</h2>
             <p>Koko realizará esfuerzos comercialmente razonables para mantener el servicio disponible, sin garantizar continuidad absoluta. El servicio podrá ser interrumpido por mantenimiento programado, actualizaciones, fallos técnicos o causas de fuerza mayor.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>13. Descargo de Garantías.</h2>
-            <p>El servicio se provee “tal cual” y “según disponibilidad”, sin garantías de ningún tipo, expresas o implícitas. En la medida permitida por la legislación aplicable, Koko excluye toda garantía implícita, incluyendo comerciabilidad, adecuación para un propósito particular y no infracción.</p>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">13. Descargo de Garantías.</h2>
+            <p>El servicio se provee "tal cual" y "según disponibilidad", sin garantías de ningún tipo, expresas o implícitas. En la medida permitida por la legislación aplicable, Koko excluye toda garantía implícita, incluyendo comerciabilidad, adecuación para un propósito particular y no infracción.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>14. Limitación de Responsabilidad.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">14. Limitación de Responsabilidad.</h2>
             <p>En la medida permitida por la legislación aplicable, Koko no será responsable por daños indirectos, incidentales, especiales, consecuentes o punitivos, ni por lucro cesante, pérdida de datos, pérdida de uso, o interrupción del servicio derivados del uso o la imposibilidad de uso de la plataforma.</p>
             <p>La responsabilidad total de Koko frente a cualquier reclamación relacionada con el servicio no excederá el monto total pagado por el usuario a Koko en los doce (12) meses inmediatamente anteriores al hecho que dio lugar a la reclamación. Las limitaciones de esta cláusula no aplicarán en los casos en que la ley prohíba expresamente limitar o excluir la responsabilidad.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>15. Terminación.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">15. Terminación.</h2>
             <p>Koko podrá suspender o terminar el acceso de un usuario por violación de estos Términos, sin perjuicio de las demás acciones legales que puedan corresponder. El usuario podrá terminar su cuenta en cualquier momento desde la configuración de su perfil. Las disposiciones sobre pagos, propiedad intelectual, limitación de responsabilidad, ley aplicable y confidencialidad sobrevivirán a la terminación.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>16. Notificaciones.</h2>
-            <p>Todas las notificaciones de Koko al usuario se realizarán al correo electrónico registrado en la cuenta. El usuario acepta este medio como válido para cualquier comunicación relacionada con el servicio, incluyendo modificaciones a los Términos, cambios de precio, avisos de seguridad e información sobre su cuenta. Las notificaciones del usuario a Koko deberán dirigirse a <a href=”mailto:soporte@kokoacademy.xyz” className=”text-terracotta underline underline-offset-2 hover:text-terracotta-hover”>soporte@kokoacademy.xyz</a>.</p>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">16. Notificaciones.</h2>
+            <p>Todas las notificaciones de Koko al usuario se realizarán al correo electrónico registrado en la cuenta. El usuario acepta este medio como válido para cualquier comunicación relacionada con el servicio, incluyendo modificaciones a los Términos, cambios de precio, avisos de seguridad e información sobre su cuenta. Las notificaciones del usuario a Koko deberán dirigirse a <a href="mailto:soporte@kokoacademy.xyz" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">soporte@kokoacademy.xyz</a>.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>17. Cesión.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">17. Cesión.</h2>
             <p>El usuario no podrá ceder ni transferir sus derechos u obligaciones bajo estos Términos sin el consentimiento previo y por escrito de Koko. Koko podrá ceder estos Términos o cualquier derecho u obligación en ellos contenido sin necesidad de consentimiento del usuario, en el marco de una reorganización corporativa, fusión, adquisición o venta de activos.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>18. Fuerza Mayor.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">18. Fuerza Mayor.</h2>
             <p>Koko no será responsable por el incumplimiento de sus obligaciones cuando este se deba a causas de fuerza mayor o caso fortuito, incluyendo pero sin limitarse a: desastres naturales, actos de gobierno, guerras, terrorismo, disturbios civiles, incendios, inundaciones, fallos en infraestructura de Internet, cortes de energía eléctrica, ataques cibernéticos de gran escala, o cualquier otra circunstancia fuera del control razonable de Koko.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>19. Modificaciones a los Términos.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">19. Modificaciones a los Términos.</h2>
             <p>Koko podrá modificar estos Términos en cualquier momento. Las modificaciones sustanciales serán notificadas a los usuarios por correo electrónico con al menos quince (15) días calendario de anticipación. Las modificaciones no sustanciales entrarán en vigor al ser publicadas en esta página. La continuación en el uso de la plataforma después de la entrada en vigor de los cambios constituye aceptación de los mismos.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>20. Divisibilidad.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">20. Divisibilidad.</h2>
             <p>Si cualquier disposición de estos Términos fuera declarada nula, inválida o ineficaz por autoridad judicial competente, dicha disposición se tendrá por no escrita y las restantes conservarán plena validez y eficacia. La disposición inválida será reemplazada por una disposición válida que se aproxime en la mayor medida posible a la intención económica y jurídica de la disposición original.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>21. No Renuncia.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">21. No Renuncia.</h2>
             <p>La falta de ejercicio por parte de Koko de cualquier derecho o disposición de estos Términos no constituirá una renuncia a dicho derecho o disposición. Cualquier renuncia deberá ser expresa y por escrito.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>22. Ley Aplicable y Jurisdicción.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">22. Ley Aplicable y Jurisdicción.</h2>
             <p>Estos Términos se rigen por las leyes de la República de Colombia. Cualquier controversia derivada de estos Términos, su interpretación, ejecución o terminación será sometida a la jurisdicción de los jueces de la República de Colombia. Para todos los efectos contractuales, se fija como domicilio la ciudad de Santa Marta, Magdalena, Colombia.</p>
           </section>
 
           <section>
-            <h2 className=”text-2xl font-serif font-semibold text-foreground mb-4”>23. Contacto.</h2>
-            <p>Para cualquier consulta, soporte o notificación relacionada con estos Términos, el usuario puede contactar a Koko a través de: <a href=”mailto:soporte@kokoacademy.xyz” className=”text-terracotta underline underline-offset-2 hover:text-terracotta-hover”>soporte@kokoacademy.xyz</a>.</p>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">23. Contacto.</h2>
+            <p>Para cualquier consulta, soporte o notificación relacionada con estos Términos, el usuario puede contactar a Koko a través de: <a href="mailto:soporte@kokoacademy.xyz" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">soporte@kokoacademy.xyz</a>.</p>
           </section>
         </div>
       </main>
