@@ -40,8 +40,8 @@ const plans: Plan[] = [
   {
     id: "base",
     name: "Base",
-    price: "29k",
-    numericPrice: 29000,
+    price: "29.9k",
+    numericPrice: 29900,
     description: "Aprende a tu ritmo con contenido técnico de calidad.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
@@ -57,8 +57,8 @@ const plans: Plan[] = [
   {
     id: "pro",
     name: "Pro",
-    price: "69k",
-    numericPrice: 69000,
+    price: "69.9k",
+    numericPrice: 69900,
     description: "Todo lo de Base más monitorías académicas incluidas.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
@@ -74,8 +74,8 @@ const plans: Plan[] = [
   {
     id: "plus",
     name: "Plus",
-    price: "99k",
-    numericPrice: 99000,
+    price: "99.9k",
+    numericPrice: 99900,
     description: "Todo lo de Pro más cursos en video con mayor detalle.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [

@@ -372,6 +372,11 @@ func (s *PlatformService) Login(email, password string) (string, domain.User, er
 		return "", domain.User{}, errors.New("account disabled")
 	}
 
+	if user.DeleteRequestedAt != nil {
+		user.DeleteRequestedAt = nil
+		s.repo.SaveUser(user)
+	}
+
 	user = s.ensureUsername(user)
 
 	signed, err := s.issueToken(user)
@@ -510,6 +515,11 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 			s.repo.SaveUser(user)
 		}
 		s.audit(user.ID, "oauth_login_google", "user", user.ID)
+	}
+
+	if user.DeleteRequestedAt != nil {
+		user.DeleteRequestedAt = nil
+		s.repo.SaveUser(user)
 	}
 
 	user = s.ensureUsername(user)
@@ -652,10 +662,8 @@ func (s *PlatformService) ScheduleMentoring(userID, sessionID string) error {
 	}
 
 	// Pro and Plus get free access. Base must pay the per-seat price set by the monitor.
-	// Payment enforcement will be implemented when payment gateway is integrated.
 	if user.Plan == domain.PlanBase && session.PricePerSeat > 0 {
-		// For now, allow booking; payment will be collected later via payment gateway.
-		// The frontend will show the price and warn the user.
+		return errors.New("esta sesión requiere pago. Usa el botón de pago para reservar.")
 	}
 
 	return s.repo.BookSession(userID, sessionID)
@@ -950,14 +958,18 @@ func (s *PlatformService) ListGuidedCourses(plan domain.Plan, offset, limit int)
 		if path, ok := s.repo.GetLearningPath(course.LearningPathID); ok {
 			pathDomain = path.Domain
 		}
+		moduleIDs := course.ModuleIDs
+		if moduleIDs == nil {
+			moduleIDs = []string{}
+		}
 		result = append(result, map[string]interface{}{
 			"id":             course.ID,
 			"learningPathId": course.LearningPathID,
 			"title":          course.Title,
 			"description":    course.Description,
 			"requiresPlan":   requiresPlan,
-			"moduleIds":      course.ModuleIDs,
-			"moduleCount":    len(course.ModuleIDs),
+			"moduleIds":      moduleIDs,
+			"moduleCount":    len(moduleIDs),
 			"domain":         pathDomain,
 			"available":      available,
 		})
@@ -1643,6 +1655,19 @@ func (s *PlatformService) UpsertSession(actor domain.User, item domain.Mentoring
 	}
 	s.repo.UpsertSession(item)
 	return item, nil
+}
+
+func (s *PlatformService) RequestAccountDeletion(userID string) error {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
+		return errors.New("user not found")
+	}
+
+	now := time.Now()
+	user.DeleteRequestedAt = &now
+	s.repo.SaveUser(user)
+	s.audit(userID, "request_account_deletion", "user", userID)
+	return nil
 }
 
 func (s *PlatformService) DeleteSession(actor domain.User, sessionID string) error {
@@ -5764,3 +5789,227 @@ func (s *PlatformService) AutoIssueBadgeOnCourseCompletion(userID, courseID stri
 	return nil
 }
 
+func (s *PlatformService) SaveTransaction(tx domain.Transaction) error {
+	return s.repo.(*repository.PostgresRepository).SaveTransaction(tx)
+}
+
+func (s *PlatformService) ListTransactions() []domain.Transaction {
+	return s.repo.(*repository.PostgresRepository).ListTransactions()
+}
+
+// CreateSessionCheckout initializes a Wompi payment for a mentoring session.
+func (s *PlatformService) CreateSessionCheckout(userID, sessionID string) (*domain.CheckoutResponse, error) {
+	repo := s.repo.(*repository.PostgresRepository)
+
+	user, ok := repo.GetUser(userID)
+	if !ok {
+		return nil, errors.New("usuario no encontrado")
+	}
+
+	if user.Plan != domain.PlanBase {
+		return nil, errors.New("solo los usuarios con plan Base necesitan pagar por sesión")
+	}
+
+	session, ok := repo.GetSession(sessionID)
+	if !ok {
+		return nil, errors.New("sesión no encontrada")
+	}
+
+	if session.Status != domain.SessionStatusUpcoming {
+		return nil, errors.New("esta sesión ya no está disponible")
+	}
+
+	if session.ScheduledAt.Before(time.Now()) {
+		return nil, errors.New("esta sesión ya pasó")
+	}
+
+	if session.PricePerSeat <= 0 {
+		return nil, errors.New("esta sesión no requiere pago")
+	}
+
+	// Check not already booked
+	for _, b := range repo.ListUserBookings(userID) {
+		if b.ID == sessionID {
+			return nil, errors.New("ya estás agendado para esta sesión")
+		}
+	}
+
+	reference := uuid.New().String()
+	tx := domain.Transaction{
+		ID:          uuid.New().String(),
+		UserID:      userID,
+		Reference:   reference,
+		AmountCOP:   session.PricePerSeat,
+		Plan:        "mentoring",
+		Status:      "pending",
+		SessionID:   &sessionID,
+		PaymentType: "mentoring",
+	}
+
+	if err := repo.SaveTransaction(tx); err != nil {
+		return nil, err
+	}
+
+	integritySecret := os.Getenv("WOMPI_INTEGRITY_SECRET")
+	pubKey := os.Getenv("WOMPI_PUBLIC_KEY")
+
+	rawString := fmt.Sprintf("%s%dCOP%s", reference, session.PricePerSeat, integritySecret)
+	hash := sha256.Sum256([]byte(rawString))
+	signature := hex.EncodeToString(hash[:])
+
+	return &domain.CheckoutResponse{
+		Reference: reference,
+		AmountCOP: session.PricePerSeat,
+		Signature: signature,
+		PublicKey: pubKey,
+	}, nil
+}
+
+func (s *PlatformService) ConfirmTransaction(reference string, wompiID string, status string, paymentSourceID *int) error {
+	repo := s.repo.(*repository.PostgresRepository)
+
+	tx, ok := repo.GetTransactionByReference(reference)
+	if !ok {
+		return errors.New("transaction not found")
+	}
+
+	tx.WompiTransactionID = &wompiID
+	tx.Status = status
+	if err := repo.SaveTransaction(tx); err != nil {
+		return err
+	}
+
+	if status != "APPROVED" {
+		return nil
+	}
+
+	// Handle mentoring session payments: book the session directly.
+	if tx.PaymentType == "mentoring" && tx.SessionID != nil {
+		sessionID := *tx.SessionID
+		_, sessionOk := repo.GetSession(sessionID)
+		if !sessionOk {
+			fmt.Printf("WARNING: mentoring payment for unknown session %s\n", sessionID)
+			return nil
+		}
+		if err := repo.BookSession(tx.UserID, sessionID); err != nil {
+			fmt.Printf("WARNING: failed to book session %s for user %s: %v\n", sessionID, tx.UserID, err)
+		}
+		return nil
+	}
+
+	// Handle plan subscription payments.
+	u, ok := repo.GetUser(tx.UserID)
+	if !ok {
+		return errors.New("user not found")
+	}
+
+	// Extend or set plan expiration: always 30 days from now per successful charge.
+	expires := time.Now().AddDate(0, 1, 0)
+	u.PlanExpiresAt = &expires
+
+	// Only upgrade the plan on the initial subscription charge.
+	// On renewal, the user already has the plan — just extend the expiration.
+	existingSub := repo.GetUserSubscription(u.ID)
+	if existingSub.Plan == "" || existingSub.WompiSubscriptionID == nil {
+		u.Plan = tx.Plan
+	}
+	repo.SaveUser(u)
+
+	// Build subscription record.
+	psIDStr := ""
+	if paymentSourceID != nil {
+		psIDStr = strconv.Itoa(*paymentSourceID)
+	}
+
+	sub := domain.UserSubscription{
+		UserID:             u.ID,
+		Plan:               u.Plan,
+		SubscriptionStatus: "active",
+	}
+
+	// If we have a payment source and no existing Wompi subscription, register it with Wompi.
+	if paymentSourceID != nil && existingSub.WompiSubscriptionID == nil {
+		wompiSubID, err := s.createWompiSubscription(u.Email, *paymentSourceID, tx)
+		if err != nil {
+			// Log but don't fail: the initial payment already succeeded.
+			// The subscription can be created manually or via retry.
+			fmt.Printf("WARNING: failed to create Wompi subscription for user %s: %v\n", u.ID, err)
+		} else {
+			sub.WompiSubscriptionID = &wompiSubID
+		}
+	} else {
+		// Preserve existing subscription data on renewal.
+		sub.WompiSubscriptionID = existingSub.WompiSubscriptionID
+	}
+
+	if psIDStr != "" {
+		sub.PaymentSourceID = &psIDStr
+	} else if existingSub.PaymentSourceID != nil {
+		sub.PaymentSourceID = existingSub.PaymentSourceID
+	}
+
+	repo.SaveUserSubscriptionWompiData(sub)
+
+	return nil
+}
+
+// createWompiSubscription registers a recurring subscription with Wompi's API.
+// Returns the Wompi subscription ID.
+func (s *PlatformService) createWompiSubscription(customerEmail string, paymentSourceID int, tx domain.Transaction) (string, error) {
+	privateKey := os.Getenv("WOMPI_PRIVATE_KEY")
+	if privateKey == "" {
+		return "", errors.New("WOMPI_PRIVATE_KEY not set")
+	}
+
+	planName := string(tx.Plan)
+	planDesc := fmt.Sprintf("Plan %s - Mensual", planName)
+
+	body := map[string]interface{}{
+		"customer_email":    customerEmail,
+		"payment_source_id": paymentSourceID,
+		"reference":         tx.Reference,
+		"plan": map[string]interface{}{
+			"name":           planName,
+			"description":    planDesc,
+			"amount_in_cents": tx.AmountCOP,
+			"currency":       "COP",
+			"interval":       "month",
+			"interval_count": 1,
+		},
+	}
+
+	payload, err := json.Marshal(body)
+	if err != nil {
+		return "", err
+	}
+
+	req, err := http.NewRequest("POST", "https://api.wompi.co/v1/subscriptions", bytes.NewReader(payload))
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+privateKey)
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	respBody, _ := io.ReadAll(resp.Body)
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("wompi subscriptions API returned %d: %s", resp.StatusCode, string(respBody))
+	}
+
+	var result struct {
+		Data struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(respBody, &result); err != nil {
+		return "", fmt.Errorf("failed to parse subscription response: %w", err)
+	}
+
+	return result.Data.ID, nil
+}

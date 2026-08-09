@@ -149,6 +149,7 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 		SessionURL      string `json:"sessionUrl"`
 		ScheduledAt     string `json:"scheduledAt"` // RFC3339
 		DurationMinutes int    `json:"durationMinutes"`
+		PricePerSeat    int    `json:"pricePerSeat"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
@@ -193,6 +194,7 @@ func (h *Handler) CreateSession(w http.ResponseWriter, r *http.Request) {
 		SessionURL:      sessionURL,
 		ScheduledAt:     scheduledAt,
 		DurationMinutes: durationMinutes,
+		PricePerSeat:    req.PricePerSeat,
 		CreatedAt:       time.Now(),
 		UpdatedAt:       time.Now(),
 	}
@@ -241,6 +243,7 @@ func (h *Handler) UpdateSession(w http.ResponseWriter, r *http.Request) {
 		RecordingURL    *string `json:"recordingUrl"`
 		ScheduledAt     *string `json:"scheduledAt"`
 		DurationMinutes *int    `json:"durationMinutes"`
+		PricePerSeat    *int    `json:"pricePerSeat"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
@@ -295,6 +298,9 @@ func (h *Handler) UpdateSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.DurationMinutes != nil && *req.DurationMinutes > 0 {
 		s.DurationMinutes = *req.DurationMinutes
+	}
+	if req.PricePerSeat != nil {
+		s.PricePerSeat = *req.PricePerSeat
 	}
 
 	s.UpdatedAt = time.Now()

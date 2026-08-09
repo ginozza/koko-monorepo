@@ -33,6 +33,7 @@ func (h *Handler) Router() http.Handler {
 		r.With(h.RequireAuth).Get("/me", h.Me)
 		r.With(h.RequireAuth).Patch("/profile", h.UpdateProfile)
 		r.With(h.RequireAuth).Patch("/membership", h.UpdateMembership)
+		r.With(h.RequireAuth).Post("/delete-account", h.RequestAccountDeletion)
 	})
 
 	r.Get("/learning-paths", h.ListLearningPaths)
@@ -107,6 +108,7 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Get("/sessions/my-bookings", h.ListMyBookings)
 	r.With(h.RequireAuth).Get("/sessions/{id}", h.GetSession)
 	r.With(h.RequireAuth, h.RequirePlan).Post("/sessions/{id}/book", h.ScheduleMentoring)
+		r.With(h.RequireAuth).Post("/sessions/{id}/checkout", h.SessionCheckout)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/sessions", h.CreateSession)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Patch("/sessions/{id}", h.UpdateSession)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Delete("/sessions/{id}", h.DeleteSession)
@@ -152,6 +154,7 @@ func (h *Handler) Router() http.Handler {
 		r.Delete("/monitors/{id}", h.AdminDeleteMonitor)
 		r.Get("/monitors/metrics", h.AdminMonitorMetrics)
 		r.Get("/payments", h.AdminListPayments)
+			r.Get("/transactions", h.AdminListTransactions)
 		r.Get("/metrics", h.AdminMetrics)
 		r.Post("/moderation/posts/{id}/hide", h.AdminModerateHidePost)
 		r.Get("/audit-logs", h.AdminAuditLogs)
@@ -179,6 +182,10 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Get("/payments/{id}/activity-summary", h.GetPaymentActivitySummary)
 	r.With(h.RequireAuth).Post("/payments/{id}/refund-check", h.CheckRefund)
 	r.Post("/payments/webhook", h.PaymentWebhook)
+
+	// Wompi routes
+	r.With(h.RequireAuth).Post("/billing/checkout", h.BillingCheckout)
+	r.Post("/webhooks/wompi", h.WompiWebhook)
 
 		// Bunny CDN status (no keys exposed to client)
 		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/bunny/status", h.BunnyStatus)

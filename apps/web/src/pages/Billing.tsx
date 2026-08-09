@@ -3,8 +3,8 @@ import KokoLogo from "@/components/ui/KokoLogo";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { setBillingRequired, setSelectedBillingPlan, getSelectedBillingPlan, clearBillingState } from "@/lib/billing";
-import { Check, Clock, Zap } from "lucide-react";
+import { setBillingRequired, setSelectedBillingPlan, getSelectedBillingPlan, clearBillingState, createCheckout } from "@/lib/billing";
+import { Check, Clock, Zap, Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { ErrorModal } from "@/components/ui/error-modal";
 import { csrfHeaders } from "@/lib/csrf";
@@ -39,7 +39,7 @@ const plans: PlanInfo[] = [
   {
     key: "base",
     name: "Base",
-    price: 29000,
+    price: 29900,
     description: "Aprendizaje autodidacta con todas las rutas.",
     features: [
       "Acceso a todos los cursos y rutas",
@@ -54,8 +54,8 @@ const plans: PlanInfo[] = [
   {
     key: "pro",
     name: "Pro",
-    price: 69000,
-    previousPrice: 89000,
+    price: 69900,
+    previousPrice: 89900,
     description: "Aprendizaje guiado con mentorías grupales.",
     features: [
       "Todo lo de Base",
@@ -71,8 +71,8 @@ const plans: PlanInfo[] = [
   {
     key: "plus",
     name: "Plus",
-    price: 99000,
-    previousPrice: 149000,
+    price: 99900,
+    previousPrice: 149900,
     description: "La experiencia más completa, con atención prioritaria.",
     features: [
       "Todo lo de Pro",
@@ -87,7 +87,63 @@ const plans: PlanInfo[] = [
   },
 ];
 
+declare global {
+  interface Window {
+    WidgetCheckout: new (config: WompiWidgetConfig) => WompiWidgetInstance;
+  }
+}
+
+interface WompiWidgetConfig {
+  currency: string;
+  amountInCents: number;
+  reference: string;
+  publicKey: string;
+  signature: { integrity: string };
+  customerData: { tokenize: boolean };
+  taxInCents: { vatInCents: number; consumptionInCents: number };
+  shipping: boolean;
+  redirectUrl: string;
+}
+
+interface WompiWidgetInstance {
+  open: (callback: (result: WompiResult) => void) => void;
+}
+
+interface WompiResult {
+  transaction: {
+    id: string;
+    status: string;
+    reference: string;
+  };
+  error?: {
+    type: string;
+    messages: string[];
+  };
+}
+
 const formatPrice = (price: number) => price.toLocaleString("es-CO");
+
+let wompiScriptPromise: Promise<void> | null = null;
+
+const loadWompiScript = (): Promise<void> => {
+  if (wompiScriptPromise) return wompiScriptPromise;
+  if (document.querySelector('script[src="https://checkout.wompi.co/widget.js"]')) {
+    wompiScriptPromise = Promise.resolve();
+    return wompiScriptPromise;
+  }
+  wompiScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://checkout.wompi.co/widget.js";
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      wompiScriptPromise = null;
+      reject(new Error("No se pudo cargar el widget de pago."));
+    };
+    document.head.appendChild(script);
+  });
+  return wompiScriptPromise;
+};
 
 const Billing = () => {
   const [searchParams] = useSearchParams();
@@ -138,35 +194,78 @@ const Billing = () => {
     ? Math.round(selected.previousPrice * 0.85)
     : selected.previousPrice;
 
-  const continueWithPlan = async () => {
+  const openWompiWidget = async () => {
     setSubmitting(true);
     setError("");
+
     try {
-      const response = await fetch("/api/auth/membership", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json", ...csrfHeaders() },
-        credentials: "include",
-        body: JSON.stringify({ plan: selectedPlan }),
+      const checkout = await createCheckout(selectedPlan);
+      await loadWompiScript();
+
+      const widget = new window.WidgetCheckout({
+        currency: "COP",
+        amountInCents: checkout.amountCop,
+        reference: checkout.reference,
+        publicKey: checkout.publicKey,
+        signature: { integrity: checkout.signature },
+        customerData: { tokenize: true },
+        taxInCents: { vatInCents: 0, consumptionInCents: 0 },
+        shipping: false,
+        redirectUrl: window.location.origin + "/dashboard?payment=success",
       });
 
-      if (response.status === 401) {
-        clearBillingState();
-        navigate("/login", { replace: true });
-        return;
-      }
-
-      if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
-        throw new Error(data.error || "No fue posible actualizar el plan.");
-      }
-
-      await refreshUser();
-      clearBillingState();
-      navigate("/dashboard", { replace: true });
+      widget.open(async (result) => {
+        if (result.transaction?.status === "APPROVED") {
+          await refreshUser();
+          clearBillingState();
+          navigate("/dashboard?payment=success", { replace: true });
+        } else if (result.error) {
+          setSubmitting(false);
+          setError(result.error.messages?.join(", ") || "El pago fue rechazado. Intenta de nuevo.");
+        } else {
+          setSubmitting(false);
+          setError("El pago no pudo ser procesado. Intenta de nuevo.");
+        }
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Hubo un error al procesar tu plan. Por favor intenta de nuevo.");
-    } finally {
       setSubmitting(false);
+      setError(err instanceof Error ? err.message : "Hubo un error al iniciar el pago.");
+    }
+  };
+
+  const continueWithPlan = async () => {
+    if (selected.key === "free_trial") {
+      setSubmitting(true);
+      setError("");
+      try {
+        const response = await fetch("/api/auth/membership", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", ...csrfHeaders() },
+          credentials: "include",
+          body: JSON.stringify({ plan: selectedPlan }),
+        });
+
+        if (response.status === 401) {
+          clearBillingState();
+          navigate("/login", { replace: true });
+          return;
+        }
+
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || "No fue posible actualizar el plan.");
+        }
+
+        await refreshUser();
+        clearBillingState();
+        navigate("/dashboard", { replace: true });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Hubo un error al procesar tu plan. Por favor intenta de nuevo.");
+      } finally {
+        setSubmitting(false);
+      }
+    } else {
+      await openWompiWidget();
     }
   };
 
@@ -376,11 +475,16 @@ const Billing = () => {
                   className="w-full"
                   size="lg"
                 >
-                  {submitting
-                    ? "Procesando..."
-                    : selected.key === "free_trial"
-                      ? "Comenzar prueba gratis"
-                      : `Suscríbete a ${selected.name}`}
+                  {submitting ? (
+                    <span className="flex items-center gap-2">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      {selected.key === "free_trial" ? "Procesando..." : "Abriendo pasarela de pago..."}
+                    </span>
+                  ) : selected.key === "free_trial" ? (
+                    "Comenzar prueba gratis"
+                  ) : (
+                    `Suscríbete a ${selected.name}`
+                  )}
                 </Button>
 
                 <div className="mt-4 text-center">

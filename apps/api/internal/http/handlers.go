@@ -464,6 +464,23 @@ func (h *Handler) GetPublicProfileByIDPublic(w http.ResponseWriter, r *http.Requ
 	writeJSONCached(w, http.StatusOK, profile, 300)
 }
 
+func (h *Handler) RequestAccountDeletion(w http.ResponseWriter, r *http.Request) {
+	user, ok := currentUser(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
+		return
+	}
+
+	if err := h.service.RequestAccountDeletion(user.ID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "error procesando la solicitud"})
+		return
+	}
+
+	// Sign out user locally
+	clearAuthCookie(w, shouldUseSecureCookies())
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
 func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 	user, ok := currentUser(r)
 	if !ok {
@@ -1654,6 +1671,10 @@ func (h *Handler) AdminMonitorMetrics(w http.ResponseWriter, _ *http.Request) {
 
 func (h *Handler) AdminListPayments(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.service.ListPaymentEvents())
+}
+
+func (h *Handler) AdminListTransactions(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, h.service.ListTransactions())
 }
 
 func (h *Handler) AdminMetrics(w http.ResponseWriter, _ *http.Request) {

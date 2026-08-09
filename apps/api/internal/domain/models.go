@@ -81,6 +81,7 @@ type User struct {
 	CreatedAt             time.Time      `json:"createdAt"`
 	PlanExpiresAt         *time.Time     `json:"-"`
 	TrialSandboxCompleted bool           `json:"-"`
+	DeleteRequestedAt     *time.Time     `json:"deleteRequestedAt,omitempty"`
 	ExecutionCredits      int            `json:"executionCredits"`
 	ExecutionCreditsAt    time.Time      `json:"executionCreditsAt"`
 }
@@ -861,4 +862,39 @@ func MilestoneByID(id MilestoneID) (Milestone, bool) {
 		}
 	}
 	return Milestone{}, false
+}
+
+// CheckoutResponse holds the data needed by the Wompi Widget to render the payment form.
+type CheckoutResponse struct {
+	Reference string `json:"reference"`
+	AmountCOP int    `json:"amountCop"`
+	Signature string `json:"signature"`
+	PublicKey string `json:"publicKey"`
+}
+
+// Transaction represents a payment transaction initialized with Wompi.
+type Transaction struct {
+	ID                 string    `json:"id"`
+	UserID             string    `json:"userId"`
+	Reference          string    `json:"reference"`
+	WompiTransactionID *string   `json:"wompiTransactionId,omitempty"`
+	AmountCOP          int       `json:"amountCop"`
+	Plan               Plan      `json:"plan"`
+	Status             string    `json:"status"` // pending, approved, declined, error
+	SessionID          *string   `json:"sessionId,omitempty"`
+	PaymentType        string    `json:"paymentType"` // "plan" or "mentoring"
+	CreatedAt          time.Time `json:"createdAt"`
+	UpdatedAt          time.Time `json:"updatedAt"`
+}
+
+// UserSubscription represents the recurring subscription configuration for a user.
+type UserSubscription struct {
+	UserID                string     `json:"userId"`
+	Plan                  Plan       `json:"plan"`
+	PlanExpiresAt         *time.Time `json:"planExpiresAt,omitempty"`
+	TrialSandboxCompleted bool       `json:"trialSandboxCompleted"`
+	WompiSubscriptionID   *string    `json:"wompiSubscriptionId,omitempty"`
+	PaymentSourceID       *string    `json:"paymentSourceId,omitempty"`
+	SubscriptionStatus    string     `json:"subscriptionStatus"` // active, past_due, canceled
+	UpdatedAt             time.Time  `json:"updatedAt"`
 }

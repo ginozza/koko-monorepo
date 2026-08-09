@@ -1,3 +1,5 @@
+import { csrfHeaders } from "@/lib/csrf";
+
 const BILLING_REQUIRED_KEY = "bn_billing_required";
 const BILLING_PLAN_KEY = "bn_billing_plan";
 
@@ -36,4 +38,25 @@ export const getSelectedBillingPlan = () => readStorage(BILLING_PLAN_KEY) || "pr
 export const clearBillingState = () => {
   writeStorage(BILLING_REQUIRED_KEY, null);
   writeStorage(BILLING_PLAN_KEY, null);
+};
+
+export type CheckoutResponse = {
+  reference: string;
+  amountCop: number;
+  signature: string;
+  publicKey: string;
+};
+
+export const createCheckout = async (plan: string): Promise<CheckoutResponse> => {
+  const res = await fetch("/api/billing/checkout", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...csrfHeaders() },
+    credentials: "include",
+    body: JSON.stringify({ plan }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || "No fue posible iniciar el pago.");
+  }
+  return res.json();
 };

@@ -172,6 +172,30 @@ export function useAdminPayments() {
   });
 }
 
+// ── Wompi Transactions ──
+
+export interface WompiTransaction {
+  id: string;
+  userId: string;
+  reference: string;
+  wompiTransactionId?: string;
+  amountCop: number;
+  plan: string;
+  status: string;
+  sessionId?: string;
+  paymentType: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function useAdminWompiTransactions() {
+  return useQuery<WompiTransaction[]>({
+    queryKey: ["admin", "wompi-transactions"],
+    queryFn: () => fetchJSON(`${API}/transactions`),
+    staleTime: 60_000,
+  });
+}
+
 // ── Audit Logs ──
 
 export interface AuditLog {

@@ -185,29 +185,47 @@ describe("Billing", () => {
     });
   });
 
-  it("submits plan update on CTA click", async () => {
-    mockAuthUser({ id: "u1", email: "test@koko.dev", role: "user", plan: "base" });
+  it("calls checkout endpoint on paid plan CTA click", async () => {
+    // Inject Wompi script tag so loadWompiScript resolves without network call.
+    const script = document.createElement("script");
+    script.src = "https://checkout.wompi.co/widget.js";
+    document.head.appendChild(script);
+
+    let checkoutCalled = false;
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.includes("/billing/checkout")) {
+        checkoutCalled = true;
+        return mockApiResponse({
+          reference: "ref_test",
+          amountCop: 9000000,
+          signature: "sig_test",
+          publicKey: "pk_test",
+        });
+      }
+      if (url.includes("/auth/me")) {
+        return mockApiResponse({ id: "u1", email: "test@koko.dev", role: "user", plan: "free_trial" });
+      }
+      return mockApiResponse({}, false, 404);
+    });
+
     renderBilling();
 
     await waitFor(() => {
       expect(screen.getByText("Suscríbete a Pro")).toBeDefined();
     });
 
-    const cta = screen.getByText("Suscríbete a Pro");
-    fireEvent.click(cta);
+    fireEvent.click(screen.getByText("Suscríbete a Pro"));
 
     await waitFor(() => {
-      const calls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls;
-      const membershipCall = calls?.find((c: string[]) => String(c[0]).includes("/auth/membership"));
-      expect(membershipCall).toBeTruthy();
+      expect(checkoutCalled).toBe(true);
     });
   });
 
-  it("shows error modal on failed submission", async () => {
+  it("shows error modal on failed checkout", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
       const url = String(input);
-      // Check /auth/membership before /auth/me since the URL paths overlap
-      if (url.includes("/auth/membership")) {
+      if (url.includes("/billing/checkout")) {
         return mockApiResponse({ error: "Payment failed" }, false, 500);
       }
       if (url.includes("/auth/me")) {

@@ -3,7 +3,7 @@ import { format } from "date-fns";
 import { es } from "date-fns/locale";
 import {
   ExternalLink, Video, Clock, CalendarDays, Monitor,
-  Plus, Edit, Trash2, Play, X, Loader2, Vote, CheckCircle2,
+  Plus, Edit, Trash2, Play, X, Loader2, Vote, CheckCircle2, CreditCard,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,42 @@ import { Label } from "@/components/ui/label";
 import { useAuth, User } from "@/contexts/AuthContext";
 import { csrfHeaders } from "@/lib/csrf";
 import { useSessionPoll } from "@/hooks/use-session-poll";
+
+// Wompi Widget globals (loaded dynamically)
+declare global {
+  interface Window {
+    WidgetCheckout: new (config: {
+      currency: string;
+      amountInCents: number;
+      reference: string;
+      publicKey: string;
+      signature: { integrity: string };
+      taxInCents: { vatInCents: number; consumptionInCents: number };
+      shipping: boolean;
+      redirectUrl: string;
+    }) => {
+      open: (cb: (result: { transaction?: { id: string; status: string }; error?: { messages: string[] } }) => void) => void;
+    };
+  }
+}
+
+let wompiScriptPromise: Promise<void> | null = null;
+const loadWompiScript = (): Promise<void> => {
+  if (wompiScriptPromise) return wompiScriptPromise;
+  if (document.querySelector('script[src="https://checkout.wompi.co/widget.js"]')) {
+    wompiScriptPromise = Promise.resolve();
+    return wompiScriptPromise;
+  }
+  wompiScriptPromise = new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "https://checkout.wompi.co/widget.js";
+    s.async = true;
+    s.onload = () => resolve();
+    s.onerror = () => { wompiScriptPromise = null; reject(new Error("No se pudo cargar el widget de pago.")); };
+    document.head.appendChild(s);
+  });
+  return wompiScriptPromise;
+};
 
 const API_URL = "/api";
 
@@ -56,11 +92,12 @@ type SessionFormState = {
   sessionUrl: string;
   scheduledAt: string;
   durationMinutes: string;
+  pricePerSeat: string;
 };
 
 const emptyForm = (): SessionFormState => ({
   title: "", description: "", courseIds: "", platform: "meet",
-  sessionUrl: "", scheduledAt: "", durationMinutes: "60",
+  sessionUrl: "", scheduledAt: "", durationMinutes: "60", pricePerSeat: "0",
 });
 
 const sessionToForm = (s: MentoringSession): SessionFormState => ({
@@ -68,6 +105,7 @@ const sessionToForm = (s: MentoringSession): SessionFormState => ({
   platform: s.platform, sessionUrl: s.sessionUrl,
   scheduledAt: s.scheduledAt.slice(0, 16),
   durationMinutes: String(s.durationMinutes),
+  pricePerSeat: String(s.pricePerSeat || 0),
 });
 
 const SessionFormModal = ({
@@ -100,6 +138,7 @@ const SessionFormModal = ({
         sessionUrl: form.sessionUrl.trim(),
         scheduledAt: new Date(form.scheduledAt).toISOString(),
         durationMinutes: parseInt(form.durationMinutes, 10) || 60,
+        pricePerSeat: parseInt(form.pricePerSeat, 10) || 0,
       };
       const url = isEdit ? `${API_URL}/sessions/${session.id}` : `${API_URL}/sessions`;
       const res = await fetch(url, {
@@ -187,6 +226,16 @@ const SessionFormModal = ({
               <Input id="sf-dur" type="number" min={15} max={480}
                 value={form.durationMinutes} onChange={set("durationMinutes")} required />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="sf-price">Precio por asiento (COP) — solo aplica para Plan Base</Label>
+            <Input id="sf-price" type="number" min={0} max={500000} step={100}
+              value={form.pricePerSeat} onChange={set("pricePerSeat")}
+              placeholder="0 = gratis para todos" />
+            <p className="text-[11px] text-muted-foreground">
+              Los usuarios Pro y Plus reservan gratis. Solo los usuarios con Plan Base pagan este precio.
+            </p>
           </div>
 
           {error && <p className="text-sm text-destructive">{error}</p>}
@@ -320,6 +369,50 @@ const LiveMentoring = () => {
     }
   };
 
+  const handlePayAndBook = async (sessionID: string) => {
+    setBookingState((s) => ({ ...s, [sessionID]: "booking" }));
+    try {
+      const checkoutRes = await fetch(`${API_URL}/sessions/${sessionID}/checkout`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
+      });
+      if (!checkoutRes.ok) {
+        const err = await checkoutRes.json().catch(() => ({}));
+        throw new Error((err as { error?: string }).error || "Error al iniciar el pago");
+      }
+      const checkout = await checkoutRes.json() as { reference: string; amountCop: number; signature: string; publicKey: string };
+
+      await loadWompiScript();
+      const widget = new window.WidgetCheckout({
+        currency: "COP",
+        amountInCents: checkout.amountCop,
+        reference: checkout.reference,
+        publicKey: checkout.publicKey,
+        signature: { integrity: checkout.signature },
+        taxInCents: { vatInCents: 0, consumptionInCents: 0 },
+        shipping: false,
+        redirectUrl: window.location.origin + "/live-mentoring?paid=" + sessionID,
+      });
+
+      widget.open((result) => {
+        if (result.transaction?.status === "APPROVED") {
+          setBookingState((s) => ({ ...s, [sessionID]: "booked" }));
+          // Reload sessions to reflect booking
+          fetch(`${API_URL}/sessions`, { credentials: "include" })
+            .then(r => r.ok && r.json())
+            .then(data => data && setSessions(data))
+            .catch(() => {});
+        } else {
+          setBookingState((s) => ({ ...s, [sessionID]: "error" }));
+        }
+      });
+    } catch (e) {
+      setBookingState((s) => ({ ...s, [sessionID]: "error" }));
+      console.error("Session checkout error:", e);
+    }
+  };
+
   useEffect(() => {
     const loadSessions = async () => {
       try {
@@ -422,7 +515,7 @@ const LiveMentoring = () => {
           ) : (
             <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
               {upcoming.map(s => (
-                <SessionCard key={s.id} session={s} user={user} isProOrHigher={isProOrHigher} isBase={isBase} isFreeTrial={isFreeTrial} bookingState={bookingState} onBook={handleBook}
+                <SessionCard key={s.id} session={s} user={user} isProOrHigher={isProOrHigher} isBase={isBase} isFreeTrial={isFreeTrial} bookingState={bookingState} onBook={handleBook} onPayAndBook={handlePayAndBook}
                   onEdit={() => setModalSession(s)} onDelete={() => handleDelete(s.id)} />
               ))}
             </div>
@@ -484,7 +577,7 @@ const getPlatformLabel = (p: SessionPlatform) => {
 
 const SessionCard = ({
   session, user, isPast = false, isProOrHigher = false, isBase = false, isFreeTrial = false,
-  bookingState = {}, onBook, onEdit, onDelete,
+  bookingState = {}, onBook, onPayAndBook, onEdit, onDelete,
 }: {
   session: MentoringSession;
   user: User | null;
@@ -494,6 +587,7 @@ const SessionCard = ({
   isFreeTrial?: boolean;
   bookingState?: Record<string, "idle" | "booking" | "booked" | "error">;
   onBook?: (id: string) => void;
+  onPayAndBook?: (id: string) => void;
   onEdit: () => void;
   onDelete: () => void;
 }) => {
@@ -555,11 +649,27 @@ const SessionCard = ({
         ) : isBase ? (
           (() => {
             const state = bookingState?.[session.id];
-            const price = session.pricePerSeat && session.pricePerSeat > 0
-              ? `$${session.pricePerSeat.toLocaleString("es-CO")} COP`
+            const hasPrice = session.pricePerSeat && session.pricePerSeat > 0;
+            const price = hasPrice
+              ? `$${session.pricePerSeat!.toLocaleString("es-CO")} COP`
               : "Gratis";
             if (state === "booked") {
               return <Button disabled className="w-full bg-emerald-600 hover:bg-emerald-600 text-white">Agendado</Button>;
+            }
+            if (hasPrice) {
+              return (
+                <Button
+                  onClick={() => onPayAndBook?.(session.id)}
+                  disabled={state === "booking"}
+                  className="w-full"
+                >
+                  {state === "booking" ? (
+                    <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Abriendo pago...</>
+                  ) : (
+                    <><CreditCard className="h-4 w-4 mr-2" />Pagar y Agendar — {price}</>
+                  )}
+                </Button>
+              );
             }
             return (
               <Button
