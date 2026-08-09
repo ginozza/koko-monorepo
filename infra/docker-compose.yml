@@ -102,13 +102,11 @@ services:
       LIVE_RECORDING_S3_SECRET_KEY: ${LIVE_RECORDING_S3_SECRET_KEY:-}
       LIVE_RECORDING_S3_REGION: ${LIVE_RECORDING_S3_REGION:-us-east-1}
       LIVE_RECORDING_S3_FORCE_PATH_STYLE: ${LIVE_RECORDING_S3_FORCE_PATH_STYLE:-false}
-      BUNNY_VIDEO_BASE_URL: ${BUNNY_VIDEO_BASE_URL:-}
-      BUNNY_STORAGE_ENDPOINT: ${BUNNY_STORAGE_ENDPOINT:-}
-      BUNNY_STORAGE_ZONE: ${BUNNY_STORAGE_ZONE:-}
-      BUNNY_STORAGE_ACCESS_KEY: ${BUNNY_STORAGE_ACCESS_KEY:-}
-      BUNNY_STORAGE_SECRET_KEY: ${BUNNY_STORAGE_SECRET_KEY:-}
-      BUNNY_STORAGE_REGION: ${BUNNY_STORAGE_REGION:-}
-      BUNNY_STORAGE_FORCE_PATH_STYLE: ${BUNNY_STORAGE_FORCE_PATH_STYLE:-false}
+      # Wompi payment gateway
+      WOMPI_PUBLIC_KEY: ${WOMPI_PUBLIC_KEY:-}
+      WOMPI_INTEGRITY_SECRET: ${WOMPI_INTEGRITY_SECRET:-}
+      WOMPI_EVENTS_SECRET: ${WOMPI_EVENTS_SECRET:-}
+      WOMPI_PRIVATE_KEY: ${WOMPI_PRIVATE_KEY:-}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
       SEED_INSTRUCTOR_EMAIL: ${SEED_INSTRUCTOR_EMAIL:-}
@@ -146,6 +144,10 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    deploy:
+      resources:
+        limits:
+          memory: 512M
 
   web:
     build:
@@ -159,6 +161,10 @@ services:
       - "3000:3000"
     depends_on:
       - api
+    deploy:
+      resources:
+        limits:
+          memory: 256M
 
 volumes:
   postgres_data:
