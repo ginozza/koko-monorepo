@@ -31,10 +31,6 @@ const faqItems = [
     a: "Es un entorno aislado donde tu código se ejecuta de verdad. Escribes tu solución, el sistema la ejecuta contra casos de prueba predefinidos y te da feedback inmediato: qué pasó, qué falló, qué esperaba el test. No es un simulador ni un editor de texto con resaltado de sintaxis.",
   },
   {
-    q: "¿Quiénes son los monitores?",
-    a: "Son ex monitores académicos universitarios con trayectoria comprobada en las materias que enseñan. Pasan por un proceso de validación antes de poder crear contenido, moderar la comunidad o dar mentorías.",
-  },
-  {
     q: "¿Cómo funciona la gamificación?",
     a: "Ganas XP por completar actividades, mantener rachas de estudio, participar en la comunidad y resolver ejercicios. El XP determina tu nivel y posición en el ranking. Además, puedes desbloquear ítems cosméticos (íconos, marcos, insignias) en la tienda usando XP.",
   },
