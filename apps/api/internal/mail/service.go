@@ -4,6 +4,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"log"
+	"net"
 	"net/smtp"
 	"strings"
 )
@@ -75,23 +76,28 @@ func buildMessage(from, to, subject, htmlBody string) string {
 	return strings.Join(headers, "\r\n")
 }
 
-// sendTLS dials the SMTP server, upgrades to STARTTLS, and sends the message.
+// sendTLS connects via plain TCP, upgrades to STARTTLS, and sends the message.
 func sendTLS(addr string, auth smtp.Auth, from, to, msg string) error {
-	tlsConf := &tls.Config{
-		ServerName: addr[:strings.IndexByte(addr, ':')],
-	}
+	host := addr[:strings.IndexByte(addr, ':')]
 
-	conn, err := tls.Dial("tcp", addr, tlsConf)
+	conn, err := net.Dial("tcp", addr)
 	if err != nil {
-		return fmt.Errorf("tls dial: %w", err)
+		return fmt.Errorf("smtp dial: %w", err)
 	}
 
-	client, err := smtp.NewClient(conn, addr[:strings.IndexByte(addr, ':')])
+	client, err := smtp.NewClient(conn, host)
 	if err != nil {
 		conn.Close()
 		return fmt.Errorf("smtp client: %w", err)
 	}
 	defer client.Close()
+
+	tlsConf := &tls.Config{
+		ServerName: host,
+	}
+	if err = client.StartTLS(tlsConf); err != nil {
+		return fmt.Errorf("smtp starttls: %w", err)
+	}
 
 	if err = client.Auth(auth); err != nil {
 		return fmt.Errorf("smtp auth: %w", err)
