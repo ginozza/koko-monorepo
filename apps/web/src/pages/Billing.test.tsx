@@ -215,6 +215,10 @@ describe("Billing", () => {
       expect(screen.getByText("Suscríbete a Pro")).toBeDefined();
     });
 
+    // Accept checkout consent
+    const consentCheckbox = document.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    if (consentCheckbox) fireEvent.click(consentCheckbox);
+
     fireEvent.click(screen.getByText("Suscríbete a Pro"));
 
     await waitFor(() => {
@@ -239,6 +243,10 @@ describe("Billing", () => {
     await waitFor(() => {
       expect(screen.getByText("Suscríbete a Pro")).toBeDefined();
     });
+
+    // Accept checkout consent
+    const consentCheckbox = document.querySelector('input[type="checkbox"]') as HTMLInputElement;
+    if (consentCheckbox) fireEvent.click(consentCheckbox);
 
     fireEvent.click(screen.getByText("Suscríbete a Pro"));
 

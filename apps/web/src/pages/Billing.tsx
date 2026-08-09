@@ -162,6 +162,7 @@ const Billing = () => {
   const [isAnnual, setIsAnnual] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [acceptedCheckout, setAcceptedCheckout] = useState(false);
 
   useEffect(() => {
     setBillingRequired(true);
@@ -200,6 +201,11 @@ const Billing = () => {
     : selected.previousPrice;
 
   const openWompiWidget = async () => {
+    if (!acceptedCheckout) {
+      setError("Debes aceptar los términos del servicio para continuar con el pago.");
+      return;
+    }
+
     setSubmitting(true);
     setError("");
 
@@ -502,6 +508,33 @@ const Billing = () => {
                   <div className="mb-6 flex items-center gap-2 rounded-lg bg-primary/5 border border-primary/20 p-3 text-xs text-muted-foreground">
                     <Zap className="h-4 w-4 text-primary flex-shrink-0" />
                     <span>Acceso inmediato al primer módulo de cada ruta con 1 ejecución sandbox.</span>
+                  </div>
+                )}
+
+                {/* Checkout consent */}
+                {selected.key !== "free_trial" && (
+                  <div className="mb-4 rounded-lg bg-background/60 border border-border/40 p-3">
+                    <label className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={acceptedCheckout}
+                        onChange={(e) => setAcceptedCheckout(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-border accent-primary"
+                      />
+                      <span className="text-[11px] text-muted-foreground leading-relaxed">
+                        Autorizo el inicio inmediato del servicio digital contratado, acepto la{" "}
+                        <strong>renovación automática</strong> de mi suscripción y reconozco que he
+                        leído los{" "}
+                        <Link to="/terms" target="_blank" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">
+                          Términos y Condiciones
+                        </Link>{" "}
+                        y la{" "}
+                        <Link to="/privacy" target="_blank" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">
+                          Política de Tratamiento de Datos
+                        </Link>{" "}
+                        de Koko, incluyendo la sección de derecho de retracto y reembolsos.
+                      </span>
+                    </label>
                   </div>
                 )}
 

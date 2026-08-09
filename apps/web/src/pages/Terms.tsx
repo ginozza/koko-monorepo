@@ -40,31 +40,36 @@ const Terms = () => {
 
           <section>
             <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">5. Suscripciones y Pagos.</h2>
-            <p>Al contratar un plan pago, el usuario acepta los cargos aplicables y su periodicidad.</p>
-            <p>Las suscripciones podrán renovarse automáticamente salvo cancelación previa.</p>
-            <p>Los precios pueden modificarse prospectivamente mediante notificación razonable.</p>
+            <p>Al contratar un plan pago, el usuario acepta los cargos aplicables y su periodicidad. Los precios se muestran en pesos colombianos (COP) e incluyen los impuestos aplicables cuando corresponda.</p>
+            <p>Las suscripciones se renuevan automáticamente al final de cada período (mensual o anual), salvo que el usuario cancele la renovación automática antes del siguiente cobro. La cancelación de la renovación se puede realizar desde la sección de Membresía en el perfil del usuario.</p>
+            <p>Al iniciar el pago, el usuario declara expresamente que solicita el inicio inmediato de la prestación del servicio digital contratado y reconoce que, una vez iniciada la prestación con su consentimiento expreso, el derecho legal de retracto podrá no ser aplicable conforme a la legislación colombiana.</p>
+            <p>Los precios pueden modificarse prospectivamente mediante notificación con al menos quince (15) días calendario de anticipación al correo electrónico registrado por el usuario.</p>
           </section>
 
           <section>
-            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">6. Reembolsos y Cancelaciones.</h2>
+            <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">6. Derecho de Retracto, Reembolsos y Cancelaciones.</h2>
 
-            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.1 Derecho de Arrepentimiento.</h3>
-            <p>El usuario tiene hasta cuarenta y ocho (48) horas desde la confirmación del pago para solicitar el reembolso total de su suscripción, siempre que no haya hecho uso de los recursos de ejecución de código (sandbox) ni haya agendado mentorías. Koko reembolsará el 100% del valor pagado, asumiendo el costo de la comisión de la pasarela de pago.</p>
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.1 Derecho Legal de Retracto.</h3>
+            <p>De conformidad con el artículo 47 de la Ley 1480 de 2011 (Estatuto del Consumidor), el usuario tiene derecho a ejercer el retracto dentro de los cinco (5) días hábiles siguientes a la confirmación del pago, siempre que no haya iniciado el uso del servicio digital contratado. El derecho de retracto no requiere justificación ni asume penalidad alguna para el consumidor.</p>
+            <p>No obstante, de acuerdo con las excepciones legales aplicables, el derecho de retracto no procederá cuando el usuario haya solicitado y consentido expresamente el inicio inmediato de la prestación del servicio digital, como ocurre al aceptar los términos durante el proceso de pago de Koko.</p>
 
-            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.2 Reembolso Parcial.</h3>
-            <p>Entre las 48 horas y los siete (7) días calendario desde el pago, el usuario podrá solicitar reembolso parcial. Se deducirá la comisión de la pasarela de pago y un proporcional correspondiente al uso efectivo de la plataforma (ejecuciones de código, mentorías agendadas, cursos iniciados).</p>
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.2 Política Comercial de Reembolso de Koko.</h3>
+            <p>Adicionalmente a los derechos legales del consumidor, Koko ofrece de manera voluntaria la siguiente política comercial de reembolsos:</p>
+            <p>Durante los primeros siete (7) días calendario desde la confirmación del pago, el usuario podrá solicitar el reembolso total de su suscripción, siempre que no haya hecho uso sustancial de los recursos de la plataforma. Se considera uso sustancial: haber ejecutado más de tres (3) ejercicios en el sandbox, haber agendado una o más mentorías, o haber completado más de un módulo de cualquier curso. Koko reembolsará el 100% del valor pagado, asumiendo el costo de la comisión de la pasarela de pago.</p>
+            <p>Entre los siete (7) y treinta (30) días calendario desde el pago, el usuario podrá solicitar crédito en plataforma para renovación o cambio de plan, sin reembolso monetario.</p>
 
-            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.3 Crédito en Plataforma.</h3>
-            <p>Transcurridos siete (7) días, o cuando el uso de la plataforma sea sustancial, Koko podrá ofrecer exclusivamente crédito para renovación o cambio de plan, sin reembolso monetario.</p>
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.3 Exclusiones.</h3>
+            <p>No se otorgarán reembolsos ni crédito después de treinta (30) días del pago. Tampoco se otorgarán cuando se haya hecho uso intensivo de los recursos (ejecuciones ilimitadas, múltiples mentorías agendadas, o descarga masiva de contenido).</p>
 
-            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.4 No Reembolsable.</h3>
-            <p>No se otorgarán reembolsos después de treinta (30) días del pago, ni cuando se haya hecho uso intensivo de los recursos (ejecuciones ilimitadas, mentorías agendadas, o contenido descargado).</p>
+            <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.4 Cancelación de Renovación.</h3>
+            <p>El usuario puede cancelar la renovación automática de su suscripción en cualquier momento desde la sección de Membresía de su perfil. La cancelación de la renovación no afecta el acceso al servicio durante el período ya pagado. No hay penalizaciones ni cargos por cancelación de renovación.</p>
 
             <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.5 Prevención de Abuso.</h3>
             <p>Koko se reserva el derecho de denegar solicitudes de reembolso cuando detecte patrones de abuso. Se considerará abuso la solicitud de más de dos (2) reembolsos en un período de noventa (90) días.</p>
 
             <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">6.6 Procesamiento.</h3>
-            <p>Las solicitudes de reembolso se procesarán en un plazo máximo de diez (10) días hábiles. El reembolso se realizará a través del mismo medio de pago utilizado en la compra, cuando la pasarela lo permita.</p>
+            <p>Las solicitudes de reembolso se procesarán en un plazo máximo de quince (15) días calendario. El reembolso se realizará a través del mismo medio de pago utilizado en la compra, cuando la pasarela lo permita.</p>
+            <p>Las solicitudes deben enviarse a <a href="mailto:soporte@kokoacademy.xyz" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">soporte@kokoacademy.xyz</a> incluyendo el correo asociado a la cuenta y la referencia de la transacción.</p>
           </section>
 
           <section>
