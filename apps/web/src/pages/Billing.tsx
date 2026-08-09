@@ -19,6 +19,7 @@ type PlanInfo = {
   description: string;
   features: string[];
   highlight: boolean;
+  comingSoon?: boolean;
 };
 
 const plans: PlanInfo[] = [
@@ -84,6 +85,7 @@ const plans: PlanInfo[] = [
       "Sesiones de mentoría garantizadas (mín. 2/mes)",
     ],
     highlight: false,
+    comingSoon: true,
   },
 ];
 
@@ -182,7 +184,7 @@ const Billing = () => {
   }, [user, loading, navigate]);
 
   useEffect(() => {
-    const validPlans: PlanKey[] = ["free_trial", "base", "pro", "plus"];
+    const validPlans: PlanKey[] = ["free_trial", "base", "pro"];
     if (validPlans.includes(incomingPlan as PlanKey)) {
       setSelectedPlan(incomingPlan as PlanKey);
       setSelectedBillingPlan(incomingPlan);
@@ -352,18 +354,27 @@ const Billing = () => {
                     key={plan.key}
                     type="button"
                     onClick={() => {
+                      if (plan.comingSoon) return;
                       setSelectedPlan(plan.key);
                       setSelectedBillingPlan(plan.key);
                     }}
+                    disabled={plan.comingSoon}
                     className={`relative rounded-xl border p-5 text-left transition-all ${
-                      active
-                        ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20 shadow-md"
-                        : "border-border/50 bg-card/40 hover:border-primary/20 hover:bg-card/60"
+                      plan.comingSoon
+                        ? "opacity-50 cursor-not-allowed border-border/30 bg-card/20"
+                        : active
+                          ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20 shadow-md"
+                          : "border-border/50 bg-card/40 hover:border-primary/20 hover:bg-card/60"
                     } ${plan.highlight ? "md:col-span-1" : ""}`}
                   >
                     {plan.highlight && (
                       <div className="absolute -top-3 right-4 rounded-full bg-primary px-3 py-0.5 text-[10px] font-semibold text-primary-foreground uppercase tracking-wider">
                         Recomendado
+                      </div>
+                    )}
+                    {plan.comingSoon && (
+                      <div className="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-muted-foreground/70 px-3 py-0.5 text-[10px] font-semibold text-white uppercase tracking-wider">
+                        Próximamente
                       </div>
                     )}
                     <h3 className="mb-1 text-base font-bold text-foreground">{plan.name}</h3>
@@ -476,11 +487,13 @@ const Billing = () => {
                 {/* CTA */}
                 <Button
                   onClick={continueWithPlan}
-                  disabled={submitting}
+                  disabled={submitting || selected.comingSoon}
                   className="w-full"
                   size="lg"
                 >
-                  {submitting ? (
+                  {selected.comingSoon ? (
+                    "Próximamente"
+                  ) : submitting ? (
                     <span className="flex items-center gap-2">
                       <Loader2 className="h-4 w-4 animate-spin" />
                       {selected.key === "free_trial" ? "Procesando..." : "Abriendo pasarela de pago..."}
