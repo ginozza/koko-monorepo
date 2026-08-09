@@ -154,7 +154,7 @@ const Billing = () => {
   const incomingPlan = searchParams.get("plan") || "";
   const [selectedPlan, setSelectedPlan] = useState<PlanKey>(() => {
     const stored = getSelectedBillingPlan();
-    if (stored === "free_trial" || stored === "base" || stored === "pro" || stored === "plus") {
+    if (stored === "free_trial" || stored === "base" || stored === "pro") {
       return stored;
     }
     return "pro";
@@ -187,10 +187,9 @@ const Billing = () => {
     if (validPlans.includes(incomingPlan as PlanKey)) {
       setSelectedPlan(incomingPlan as PlanKey);
       setSelectedBillingPlan(incomingPlan);
-      return;
     }
-    setSelectedBillingPlan(selectedPlan);
-  }, [incomingPlan, selectedPlan]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingPlan]);
 
   const selected = useMemo(() => plans.find((p) => p.key === selectedPlan) || plans[2], [selectedPlan]);
   const sidebarPrice = isAnnual && selected.price !== 0
@@ -235,12 +234,25 @@ const Billing = () => {
           await refreshUser();
           clearBillingState();
           navigate("/dashboard?payment=success", { replace: true });
-        } else if (result.error) {
-          setSubmitting(false);
+          return;
+        }
+
+        setSubmitting(false);
+
+        // User closed the widget without completing payment
+        if (!result.transaction && !result.error) {
+          return;
+        }
+
+        if (result.error) {
           setError(result.error.messages?.join(", ") || "El pago fue rechazado. Intenta de nuevo.");
-        } else {
-          setSubmitting(false);
-          setError("El pago no pudo ser procesado. Intenta de nuevo.");
+        } else if (result.transaction) {
+          const status = result.transaction.status;
+          if (status === "VOIDED" || status === "DECLINED") {
+            // Silent — user cancelled or card was declined, let them try again
+          } else {
+            setError("El pago no pudo ser procesado. Intenta de nuevo.");
+          }
         }
       });
     } catch (err) {
