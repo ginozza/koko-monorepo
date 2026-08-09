@@ -213,6 +213,9 @@ const Billing = () => {
 
       await loadWompiScript();
 
+      // Scroll to top so the Widget modal is visible centered in the viewport
+      window.scrollTo(0, 0);
+
       const widget = new window.WidgetCheckout({
         currency: "COP",
         amountInCents: checkout.amountCop,
