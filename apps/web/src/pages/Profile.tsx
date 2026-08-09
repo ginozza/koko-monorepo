@@ -46,6 +46,13 @@ type SessionUser = {
   equippedFrame?: string;
   equippedBadges?: string[];
   equippedIcon?: string;
+  planExpiresAt?: string;
+};
+
+const calculateDaysRemaining = (expiresAt?: string) => {
+  if (!expiresAt) return null;
+  const days = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  return days > 0 ? days : 0;
 };
 
 type ProgressMe = {
@@ -137,6 +144,10 @@ const Profile = () => {
   const [bioDraft, setBioDraft] = useState("");
   const [linksDraft, setLinksDraft] = useState<string[]>([""]);
   const [avatarPresetDraft, setAvatarPresetDraft] = useState(0);
+
+  const [deleteUsernameInput, setDeleteUsernameInput] = useState("");
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   const { badges } = useBadges(user?.username);
 
@@ -472,12 +483,36 @@ const Profile = () => {
       toast.success("Membresía actualizada", {
         description: "Tu plan ahora es Base.",
       });
-    } catch {
-      toast.error("No se pudo actualizar", {
-        description: "No fue posible conectar con el servidor.",
+    } catch (error) {
+      console.error(error);
+      toast.error("Error de conexión", {
+        description: "No se pudo actualizar la membresía.",
       });
     } finally {
       setUpdatingMembership(false);
+    }
+  };
+
+  const handleDeleteAccount = async () => {
+    if (deleteUsernameInput !== user?.username) {
+      setDeleteError("El nombre de usuario no coincide");
+      return;
+    }
+    setDeleteError("");
+    setIsDeletingAccount(true);
+    try {
+      const res = await fetch("/api/auth/delete-account", {
+        method: "POST",
+        headers: csrfHeaders(),
+      });
+      if (!res.ok) throw new Error("Error al eliminar la cuenta");
+      toast.success("Cuenta en proceso de eliminación", {
+        description: "Tu sesión ha sido cerrada.",
+      });
+      window.location.href = "/login";
+    } catch (e) {
+      toast.error("Error", { description: "Hubo un problema al procesar la solicitud." });
+      setIsDeletingAccount(false);
     }
   };
 
@@ -570,6 +605,11 @@ const Profile = () => {
                 </div>
               </div>
             ) : null}
+            <div className="mt-4 border-t border-border/30 pt-4">
+              <Button type="button" variant="ghost" size="sm" className="w-full justify-start text-destructive hover:text-destructive/80" onClick={() => void onLogout()}>
+                Cerrar sesión
+              </Button>
+            </div>
           </div>
         </section>
 
@@ -658,6 +698,19 @@ const Profile = () => {
                   </div>
                 </div>
 
+                <div className="mt-4 rounded-xl border border-border/30 bg-background/50 p-3">
+                  <p className="mb-2 text-sm font-semibold text-foreground">Badges activas</p>
+                  <p className="mb-2 text-xs text-muted-foreground">Las badges se equipan automáticamente al desbloquearse.</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {equippedBadges.length > 0
+                      ? equippedBadges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
+                      : <span className="text-xs text-muted-foreground">Sin badges desbloqueadas aún.</span>}
+                  </div>
+                  <Button asChild size="sm" variant="secondary" className="mt-3">
+                    <Link to="/shop">Abrir tienda</Link>
+                  </Button>
+                </div>
+
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="space-y-2">
                     <Label htmlFor="name">Nombre visible</Label>
@@ -739,66 +792,127 @@ const Profile = () => {
 
             {!isStaffProfile ? (
               <>
-                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-5">
-                  <h2 className="mb-1 text-xl font-bold text-foreground">Membresía</h2>
-                  <p className="text-sm text-muted-foreground">
-                    {user?.plan === "plus"
-                      ? "Estás en el plan máximo. Disfruta de revisiones prioritarias y rutas personalizadas."
-                      : user?.plan === "pro"
-                      ? "Tienes acceso a laboratorios, monitorías grupales y grabaciones."
-                      : user?.plan === "free_trial"
-                      ? "Estás en la prueba gratuita. Suscríbete para acceder a todo el contenido."
-                      : "Actualmente estás en Plan Base. Puedes mejorar cuando quieras."}
-                  </p>
-
-                  <div className="mt-4 rounded-xl bg-background/55 p-3 text-sm">
-                    <p className="text-muted-foreground">Plan actual</p>
-                    <p className="text-base font-semibold text-foreground">
-                      {user?.plan === "plus" ? "Plan Plus" : user?.plan === "pro" ? "Plan Pro" : user?.plan === "free_trial" ? "Prueba Gratis" : "Plan Base"}
+                <div className="flex flex-col gap-5 lg:col-span-5">
+                  <article className="rounded-2xl border border-border/30 bg-background/35 p-5">
+                    <h2 className="mb-1 text-xl font-bold text-foreground">Membresía</h2>
+                    <p className="text-sm text-muted-foreground">
+                      {user?.plan === "plus"
+                        ? "Estás en el plan máximo. Disfruta de revisiones prioritarias y rutas personalizadas."
+                        : user?.plan === "pro"
+                        ? "Tienes acceso a laboratorios, monitorías grupales y grabaciones."
+                        : user?.plan === "free_trial"
+                        ? "Estás en la prueba gratuita. Suscríbete para acceder a todo el contenido."
+                        : "Actualmente estás en Plan Base. Puedes mejorar cuando quieras."}
                     </p>
-                  </div>
 
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <Button type="button" onClick={onUpgradeMembership} disabled={user?.plan === "plus"}>
-                      {user?.plan === "plus" ? "Plan Plus activo" : user?.plan === "pro" ? "Mejorar a Plus" : user?.plan === "free_trial" ? "Elegir plan" : "Mejorar membresía"}
-                    </Button>
-
-                    <AlertDialog>
-                      <AlertDialogTrigger asChild>
-                        <Button type="button" variant="destructive" disabled={updatingMembership || user?.plan === "base"}>
-                          {updatingMembership ? "Actualizando..." : "Cancelar membresía"}
-                        </Button>
-                      </AlertDialogTrigger>
-                      <AlertDialogContent>
-                        <AlertDialogHeader>
-                          <AlertDialogTitle>¿Cancelar membresía guiada?</AlertDialogTitle>
-                          <AlertDialogDescription>
-                            Se cambiará tu plan a Base. Podrás volver a mejorar tu membresía cuando quieras.
-                          </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                          <AlertDialogCancel>Volver</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => void onCancelMembership()}>
-                            Confirmar cancelación
-                          </AlertDialogAction>
-                        </AlertDialogFooter>
-                      </AlertDialogContent>
-                    </AlertDialog>
-                  </div>
-
-                  <div className="mt-6 rounded-xl border border-border/30 bg-background/50 p-3">
-                    <p className="mb-2 text-sm font-semibold text-foreground">Badges activas</p>
-                    <p className="mb-2 text-xs text-muted-foreground">Las badges se equipan automáticamente al desbloquearse.</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {equippedBadges.length > 0
-                        ? equippedBadges.map((badgeID) => <CosmeticToken key={badgeID} kind="badge" itemID={badgeID} size="sm" />)
-                        : <span className="text-xs text-muted-foreground">Sin badges desbloqueadas aún.</span>}
+                    <div className="mt-4 flex items-center justify-between rounded-xl bg-background/55 px-4 py-3">
+                      <div>
+                        <p className="text-xs uppercase tracking-wide text-muted-foreground">Plan actual</p>
+                        <p className="text-base font-semibold text-foreground">
+                          {user?.plan === "plus" ? "Plan Plus" : user?.plan === "pro" ? "Plan Pro" : user?.plan === "free_trial" ? "Prueba Gratis" : "Plan Base"}
+                        </p>
+                      </div>
+                      {user?.planExpiresAt ? (
+                        <div className="text-right">
+                          <p className="text-xs uppercase tracking-wide text-muted-foreground">Tiempo restante</p>
+                          <p className={`text-base font-bold ${(calculateDaysRemaining(user.planExpiresAt) ?? 0) <= 7 ? "text-destructive" : "text-primary"}`}>
+                            {calculateDaysRemaining(user.planExpiresAt)} días
+                          </p>
+                        </div>
+                      ) : null}
                     </div>
-                    <Button asChild size="sm" variant="secondary" className="mt-3">
-                      <Link to="/shop">Abrir tienda</Link>
-                    </Button>
-                  </div>
-                </article>
+
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button type="button" onClick={onUpgradeMembership} disabled={user?.plan === "plus"}>
+                        {user?.plan === "plus" ? "Plan Plus activo" : user?.plan === "pro" ? "Mejorar a Plus" : user?.plan === "free_trial" ? "Elegir plan" : "Mejorar membresía"}
+                      </Button>
+
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button type="button" variant="outline" disabled={updatingMembership || user?.plan === "base"}>
+                            {updatingMembership ? "Actualizando..." : "Cancelar membresía"}
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>¿Cancelar membresía guiada?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              Se cambiará tu plan a Base. Podrás volver a mejorar tu membresía cuando quieras.
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Volver</AlertDialogCancel>
+                            <AlertDialogAction onClick={() => void onCancelMembership()}>
+                              Confirmar cancelación
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
+                    </div>
+                  </article>
+                  <article className="rounded-2xl border border-border/30 bg-background/35 p-5">
+                    <h2 className="mb-1 text-xl font-bold text-foreground flex items-center gap-2">
+                      <GraduationCap className="h-5 w-5 text-accent" />
+                      Certificaciones
+                    </h2>
+                    <p className="mb-4 text-sm text-muted-foreground">Insignias verificables obtenidas al completar cursos.</p>
+                    {badges.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">Aún no tienes certificaciones. Completa cursos para obtenerlas.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {badges.map((badge) => (
+                          <div key={badge.id} className="flex items-start gap-3 rounded-xl bg-background/50 p-3">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-foreground">
+                                {badge.courseTitle || badge.badgeClass?.name || badge.badgeClassId}
+                              </p>
+                              <p className="text-xs text-muted-foreground line-clamp-1">{badge.courseDescription || badge.badgeClass?.description}</p>
+                              <p className="text-xs text-accent mt-1">
+                                Obtenida: {new Date(badge.issuedOn).toLocaleDateString("es-CO")}
+                              </p>
+                            </div>
+                            <Link
+                              to={`/badges/${badge.id}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="shrink-0 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                              title="Ver certificación"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Link>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+
+                  <article className="rounded-2xl border border-border/30 bg-background/35 p-5">
+                    <h2 className="mb-1 text-xl font-bold text-foreground">Cursos inscritos actuales</h2>
+                    <p className="mb-4 text-sm text-muted-foreground">Rutas activas con avance reciente.</p>
+                    {enrolledCourses.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">No tienes cursos activos en este momento.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {enrolledCourses.map((item) => (
+                          <article key={item.courseId} className="rounded-xl bg-background/50 p-3">
+                            <p className="text-sm font-medium text-foreground">{item.title}</p>
+                            <p className="text-xs text-muted-foreground">Último avance: {new Date(item.updatedAt).toLocaleString("es-CO")}</p>
+                          </article>
+                        ))}
+                      </div>
+                    )}
+                  </article>
+
+                  <article className="rounded-2xl border border-border/30 bg-background/35 p-5">
+                    <h2 className="mb-1 text-xl font-bold text-foreground">Perfil de aprendizaje</h2>
+                    <p className="mb-4 text-sm text-muted-foreground">
+                      Seis ejes: Teoría, Código, Persistencia, Profundidad, Velocidad y Consistencia.
+                    </p>
+                    <div className="flex justify-center">
+                      <SkillHexagon points={skillPoints} />
+                    </div>
+                  </article>
+                </div>
 
                 <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4 lg:col-span-12">
                   <article className="rounded-2xl bg-background/40 p-4">
@@ -822,74 +936,61 @@ const Profile = () => {
                   </article>
                 </section>
 
-                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
-                  <h2 className="mb-1 text-xl font-bold text-foreground">Perfil de aprendizaje</h2>
+                {/* ── Zona de Peligro: solo eliminar cuenta ── */}
+                <article className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5 lg:col-span-12">
+                  <h2 className="mb-1 text-xl font-bold text-destructive">Zona de Peligro</h2>
                   <p className="mb-4 text-sm text-muted-foreground">
-                    Seis ejes: Teoría, Código, Persistencia, Profundidad, Velocidad y Consistencia.
+                    Al solicitar la eliminación, tu cuenta entrará en un período de gracia de 30 días. Si no vuelves a iniciar sesión en ese tiempo, se eliminará de forma permanente e irrecuperable.
                   </p>
-                  <SkillHexagon points={skillPoints} />
-                </article>
-
-                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
-                  <h2 className="mb-1 text-xl font-bold text-foreground flex items-center gap-2">
-                    <GraduationCap className="h-5 w-5 text-accent" />
-                    Certificaciones
-                  </h2>
-                  <p className="mb-4 text-sm text-muted-foreground">Insignias verificables obtenidas al completar cursos.</p>
-                  {badges.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Aún no tienes certificaciones. Completa cursos para obtenerlas.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {badges.map((badge) => (
-                        <div key={badge.id} className="flex items-start gap-3 rounded-xl bg-background/50 p-3">
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-foreground">
-                              {badge.courseTitle || badge.badgeClass?.name || badge.badgeClassId}
-                            </p>
-                            <p className="text-xs text-muted-foreground line-clamp-1">{badge.courseDescription || badge.badgeClass?.description}</p>
-                            <p className="text-xs text-accent mt-1">
-                              Obtenida: {new Date(badge.issuedOn).toLocaleDateString("es-CO")}
-                            </p>
-                          </div>
-                          <Link
-                            to={`/badges/${badge.id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="shrink-0 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                            title="Ver certificación"
-                          >
-                            <Eye className="h-4 w-4" />
-                          </Link>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </article>
-
-                <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-6">
-                  <h2 className="mb-1 text-xl font-bold text-foreground">Cursos inscritos actuales</h2>
-                  <p className="mb-4 text-sm text-muted-foreground">Rutas activas con avance reciente.</p>
-                  {enrolledCourses.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">No tienes cursos activos en este momento.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {enrolledCourses.map((item) => (
-                        <article key={item.courseId} className="rounded-xl bg-background/50 p-3">
-                          <p className="text-sm font-medium text-foreground">{item.title}</p>
-                          <p className="text-xs text-muted-foreground">Último avance: {new Date(item.updatedAt).toLocaleString("es-CO")}</p>
-                        </article>
-                      ))}
-                    </div>
-                  )}
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button type="button" variant="destructive">
+                        Solicitar eliminación de cuenta
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>¿Estás seguro de eliminar tu cuenta?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Tu cuenta será eliminada en 30 días si no vuelves a iniciar sesión. Toda tu información, progreso y compras se perderán permanentemente.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <div className="my-4">
+                        <Label htmlFor="confirm-username" className="text-sm text-foreground mb-2 block">
+                          Escribe <span className="font-bold select-none">{user?.username}</span> para confirmar
+                        </Label>
+                        <Input
+                          id="confirm-username"
+                          value={deleteUsernameInput}
+                          onChange={(e) => {
+                            setDeleteUsernameInput(e.target.value);
+                            setDeleteError("");
+                          }}
+                          placeholder={user?.username}
+                          className="mb-2"
+                        />
+                        {deleteError && (
+                          <p className="text-sm font-medium text-destructive">{deleteError}</p>
+                        )}
+                      </div>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel onClick={() => {
+                          setDeleteUsernameInput("");
+                          setDeleteError("");
+                        }}>Volver</AlertDialogCancel>
+                        <Button
+                          variant="destructive"
+                          disabled={deleteUsernameInput !== user?.username || isDeletingAccount}
+                          onClick={() => void handleDeleteAccount()}
+                        >
+                          {isDeletingAccount ? "Procesando..." : "Eliminar permanentemente"}
+                        </Button>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
                 </article>
               </>
             ) : null}
-
-            <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
-              <Button type="button" variant="destructive" onClick={() => void onLogout()}>
-                Cerrar sesión
-              </Button>
-            </article>
           </section>
         )}
       </main>
