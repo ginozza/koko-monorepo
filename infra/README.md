@@ -98,3 +98,73 @@ docker compose -f infra/docker-compose.yml restart web
 
 ### El Executor no conecta a Docker
 Asegúrate de que el socket de Docker está expuesto. En Linux/WSL2 suele estar en `/var/run/docker.sock`. Si usas Docker Desktop, verifica que la opción "Expose daemon on tcp://localhost:2375 without TLS" **no** es necesaria, ya que montamos el socket directamente.
+
+## Despliegue en Producción (AWS EC2)
+
+### Conectarse al servidor
+
+```bash
+# La llave SSH está en ~/.ssh/koko-prod.pem
+# El usuario es ubuntu (NO ec2-user)
+ssh -i ~/.ssh/koko-prod.pem ubuntu@REDACTED_IP
+```
+
+> **Nota para Windows:** Si falla con "Permission denied (publickey)", arregla los permisos de la llave:
+> ```powershell
+> icacls $env:USERPROFILE\.ssh\koko-prod.pem /inheritance:r /grant:r "$env:USERNAME:R"
+> ```
+
+### Actualizar el servidor (después de un git push)
+
+```bash
+# 1. Conectarse
+ssh -i ~/.ssh/koko-prod.pem ubuntu@REDACTED_IP
+
+# 2. Actualizar código
+cd ~/koko-monorepo
+git pull origin master
+
+# 3. Reconstruir y levantar
+docker compose -f infra/docker-compose.yml --env-file .env down
+docker compose -f infra/docker-compose.yml --env-file .env up --build -d
+
+# 4. Verificar que todo esté corriendo
+docker compose -f infra/docker-compose.yml ps
+docker compose -f infra/docker-compose.yml logs -f api
+```
+
+### Variables de entorno requeridas en el servidor
+
+Asegúrate de que `~/koko-monorepo/.env` en el servidor tenga:
+
+```ini
+# Obligatorias
+JWT_SECRET=<valor-largo-aleatorio>
+DATABASE_URL=postgres://koko:koko@postgres:5432/koko?sslmode=disable
+GOOGLE_CLIENT_ID=tu-client-id
+ALLOWED_ORIGIN=https://kokoacademy.xyz
+COOKIE_SECURE=true
+
+# Wompi (sandbox para pruebas, quitar "test_" en producción)
+WOMPI_PUBLIC_KEY=pub_test_xxxxxxxx
+WOMPI_INTEGRITY_SECRET=test_integrity_xxxxxxxx
+WOMPI_EVENTS_SECRET=test_events_xxxxxxxx
+WOMPI_PRIVATE_KEY=prv_test_xxxxxxxx
+
+# SMTP (correos)
+SMTP_HOST=tu-smtp
+SMTP_PORT=587
+SMTP_USER=tu-email
+SMTP_PASS=tu-password
+SMTP_FROM=Koko <noreply@kokoacademy.xyz>
+```
+
+### Servicios y puertos
+
+| Servicio | Puerto interno | Expuesto | Descripción |
+| :--- | :--- | :--- | :--- |
+| **Web** | 3000 | 3000 | Nginx + React SPA |
+| **API** | 8080 | - | Go REST API (solo red interna) |
+| **Executor** | 8081 | - | Sandbox de código |
+| **Postgres** | 5432 | - | Base de datos |
+| **Redis** | 6379 | - | Cola y caché |
