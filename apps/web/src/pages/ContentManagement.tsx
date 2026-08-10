@@ -759,7 +759,7 @@ const ContentManagement = () => {
         createdAt: new Date().toISOString(),
         whatYouWillLearn: [],
         skills: [],
-        level: "intermediate",
+        level: "Intermedio",
         classes: [emptyClass()],
       };
 
@@ -785,6 +785,7 @@ const ContentManagement = () => {
     if (!deleteConfirm) return;
     const courseID = deleteConfirm;
     setDeleteConfirm(null);
+    const previous = courses;
     const next = courses.filter((item) => item.id !== courseID);
     setCourses(next);
     try {
@@ -792,7 +793,7 @@ const ContentManagement = () => {
       setCourseSuccess("Curso eliminado.");
     } catch {
       setCourseError("No se pudo eliminar el curso. Revisa tu conexion.");
-      setCourses((prev) => [...prev]); // force re-render to restore UI
+      setCourses(previous);
     }
   };
 
@@ -885,7 +886,7 @@ const ContentManagement = () => {
           skills: normalized.skills || [],
           estimatedDurationHours: normalized.estimatedHours || 0,
           completionXP: normalized.completionXP,
-          level: normalized.level || "intermediate",
+          level: normalized.level || "Intermedio",
         }),
       });
       setCourseSuccess(`Cambios guardados en "${normalized.title}".`);
@@ -900,18 +901,21 @@ const ContentManagement = () => {
 
   const handleSubmitForApproval = async () => {
     if (!editingCourse) return;
-    
+
+    // Capture course before saveEditedCourse() sets editingCourse to null
+    const course = editingCourse;
+
     // First save as draft to ensure latest version is in catalog
     await saveEditedCourse();
-    
+
     setSavingEdit(true);
     try {
       const payload = {
         target: "catalog_course",
         operation: "update",
-        entityId: editingCourse.id,
-        title: `Aprobar curso: ${editingCourse.title}`,
-        summary: `El monitor @${user?.username} solicita la aprobación del curso "${editingCourse.title}" para su publicación en el catálogo.`,
+        entityId: course.id,
+        title: `Aprobar curso: ${course.title}`,
+        summary: `El monitor @${user?.username} solicita la aprobación del curso "${course.title}" para su publicación en el catálogo.`,
       };
       
       const proposalToken = getCSRFToken();
@@ -1067,7 +1071,7 @@ const ContentManagement = () => {
         status: "draft",
         createdBy: c.createdBy || user?.username || "unknown",
         createdAt: c.createdAt || new Date().toISOString(),
-        level: c.level || "intermediate",
+        level: c.level || "Intermedio",
       }));
 
       const nextCourses = [...courses];
