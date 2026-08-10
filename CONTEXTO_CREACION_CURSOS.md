@@ -147,7 +147,15 @@ Cuando se comparte material de una clase real (PDF del programa, apuntes, parcia
 ### `reading` — Lectura teórica
 **Cuándo**: introducir un concepto nuevo, explicar teoría, mostrar ejemplos.
 **Contenido**: `readingContent` en markdown. Usa ejemplos de código con sintaxis resaltada, diagramas en texto, listas, referencias.
-**Extensión**: 3-6 párrafos sustanciales. No menos de 2 párrafos.
+**Extensión y profundidad**: Las lecturas de Koko **reemplazan una clase universitaria completa**. Deben tener buen volumen informativo — suficiente para que un estudiante entienda el tema sin necesidad de material externo. Apuntá a:
+
+- **400-800 palabras por lectura** como regla general. No menos de 250.
+- Cubrir el tema con profundidad académica: definiciones formales, ejemplos concretos, casos de uso, conexiones con temas anteriores
+- Incluir ejemplos de código o diagramas cuando el tema lo permita
+- Estructurar el contenido con subtítulos (`##`, `###`) para facilitar la lectura
+- No es un tweet ni un resumen — es el equivalente a 15-20 minutos de clase presencial
+
+**Sin embargo, no debe ser fatigante**: alternar párrafos densos con fragmentos de código, tablas, listas y diagramas que den respiro visual. Una lectura de 600 palabras bien estructurada con ejemplos es mejor que 1000 palabras de texto monolítico.
 
 ### `mcq` — Opción múltiple
 **Cuándo**: verificar comprensión puntual de un concepto. Puede tener una o varias respuestas correctas.
