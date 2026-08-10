@@ -6,6 +6,79 @@ El formato de importación es JSON. La guía completa de campos está en [`guia_
 
 ---
 
+## Principios de calidad — ¡BUSCAR INFORMACIÓN, NO USAR SOLO ENTRENAMIENTO!
+
+**Regla #1: No te quedes con lo que sabes de tu entrenamiento.** El contenido debe ser preciso, actualizado y profundo. Para cada tema del curso:
+
+1. **Busca información actualizada en la web** antes de redactar. Usa fuentes académicas, documentación oficial, libros de referencia, papers.
+2. **Verifica datos técnicos**: versiones de lenguajes, cambios en APIs, mejores prácticas actuales. Lo que era cierto en 2023 puede no serlo hoy.
+3. **Cita referencias** cuando sea relevante (en el `readingContent` puedes incluir enlaces y citas).
+4. **Profundiza**: no hagas resúmenes superficiales. Si el tema es álgebra lineal, explicá eigenvalues con ejemplos numéricos. Si es compiladores, mostrá el pipeline completo con fragmentos de código real.
+5. **No inventes**: si no estás seguro de un dato técnico, búscalo. Es mejor una lectura más corta pero precisa que una larga con errores.
+
+### Variedad de tono y estilo
+
+No todas las clases deben ser iguales. Varía el estilo según el tema y el propósito pedagógico:
+
+- **Estilo académico puro**: para fundamentos teóricos (matemáticas, algoritmos, arquitectura). Texto denso, definiciones formales, demostraciones, referencias a papers. Usar tablas markdown para comparativas, listas para taxonomías.
+- **Estilo ilustrativo**: para temas aplicados (frameworks, herramientas, patrones de diseño). Diagramas, ejemplos de código comentados línea por línea, analogías visuales, casos de estudio reales.
+- **Estilo conversacional guiado**: para introducciones y conclusiones de clase. Preguntas retóricas, escenarios hipotéticos ("¿qué pasaría si...?"), conexiones con temas anteriores.
+
+Una misma clase puede combinar estilos: empezar con una pregunta disparadora, desarrollar la teoría formal, y cerrar con un ejemplo aplicado.
+
+### Diagramas, gráficos e imágenes
+
+Koko soporta imágenes en el contenido mediante **hotlinking de URLs externas** usando sintaxis markdown estándar:
+
+```markdown
+![Descripción de la imagen](https://ejemplo.com/imagen.png)
+```
+
+**IMPORTANTE**: No hay sistema de upload de imágenes. Las URLs deben ser accesibles públicamente (HTTPS). El LLM debe:
+
+1. **Buscar diagramas existentes** en Wikimedia Commons, documentación oficial, papers con licencias abiertas (CC BY, MIT, dominio público)
+2. **Generar diagramas como código** cuando sea posible y convertirlos a referencias (Mermaid via servicios externos, ASCII art inline)
+3. **Para gráficos y visualizaciones**: describirlos con texto estructurado (tablas, listas, fragmentos de código comentado) cuando no se encuentre una imagen adecuada
+4. **Usar ASCII art** para diagramas simples directamente en el `readingContent` (árboles, pilas, flujos, arquitecturas simples)
+
+#### Dónde SÍ funcionan las imágenes
+
+| Actividad | Campo | Soporte |
+|---|---|---|
+| `reading` | `readingContent` | `![alt](url)` en markdown |
+| `code` / `lab` | `prompt` (statement) | `![alt](url)` en markdown |
+| `forum` | `prompt` (statement) | `![alt](url)` en markdown |
+
+**Ejemplo en reading:**
+```markdown
+## Arquitectura de un compilador
+
+El proceso de compilación se divide en fases bien definidas:
+
+![Fases de compilación](https://upload.wikimedia.org/wikipedia/commons/compiler-phases.png)
+
+### 1. Análisis léxico
+
+El analizador léxico (lexer) convierte una secuencia de caracteres...
+```
+
+#### Dónde NO funcionan las imágenes
+
+| Actividad | Qué se muestra | Alternativa |
+|---|---|---|
+| `mcq` | Enunciado, opciones, explicaciones | Usar descripciones verbales precisas. Si la pregunta depende de una imagen, moverla a un `reading` previo y referenciarla: "Según el diagrama de la lectura anterior..." |
+| `true_false` | Enunciado y explicación | Misma estrategia: lectura previa con la imagen, pregunta que referencia el concepto |
+| `fill_blank` | Enunciado | Texto plano con `___` |
+| `short_answer` | Enunciado | Texto plano |
+| `output_prediction` | Enunciado + código | El código se renderiza con highlight.js |
+| `matching` | Pares izquierda/derecha | Usar terminología precisa y unívoca |
+| `exam` (mcq) | Preguntas y opciones | Igual que MCQ — lectura previa con imágenes |
+| `project` | Enunciado | Texto plano |
+
+**Regla práctica**: si una pregunta necesita una imagen para entenderse, poné la imagen en un `reading` justo antes de la pregunta, y en el enunciado de la pregunta referenciá el concepto de la lectura. Esto mantiene el contenido accesible y no rompe el flujo.
+
+---
+
 ## Flujo para mejorar un curso existente con ChatGPT
 
 Este es el flujo más común. Permite tomar un curso ya creado en Koko, mejorarlo con IA, y re-importarlo:
