@@ -98,7 +98,7 @@ func performRequest(router http.Handler, method, path, auth string, body []byte)
 func TestRegisterStartsWithZeroXP(t *testing.T) {
 	fx := newTestFixture()
 	email := "nuevo" + time.Now().UTC().Format("20060102150405.000000000") + "@koko.dev"
-	payload := []byte(`{"email":"` + email + `","password":"StrongPass#123","username":"nuevoalumno"}`)
+	payload := []byte(`{"email":"` + email + `","password":"StrongPass#123","username":"nuevoalumno","birthDate":"2000-01-01","acceptedTerms":true,"acceptedPrivacy":true}`)
 
 	resp := performRequest(fx.router, http.MethodPost, "/auth/register", "", payload)
 	if resp.Code != http.StatusCreated {
