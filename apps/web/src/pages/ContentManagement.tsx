@@ -1054,7 +1054,7 @@ const ContentManagement = () => {
     if (file.size > 4 * 1024 * 1024) { setImportErrors(["El archivo supera los 4MB."]); return; }
     setImporting(true);
     try {
-      const text = (await file.text()).replace(/^﻿/, "");
+      const text = (await file.text()).replace(new RegExp("^\\uFEFF"), "");
       let parsed: unknown;
       try { parsed = JSON.parse(text); }
       catch (e) { setImportErrors([`JSON invalido: ${e instanceof Error ? e.message : "error de sintaxis"}`]); return; }
@@ -1118,7 +1118,7 @@ const ContentManagement = () => {
     if (file.size > 4 * 1024 * 1024) { setImportErrors(["El archivo supera los 4MB."]); return; }
     setImporting(true);
     try {
-      const text = (await file.text()).replace(/^﻿/, "");
+      const text = (await file.text()).replace(new RegExp("^\\uFEFF"), "");
       let parsed: unknown;
       try { parsed = JSON.parse(text); }
       catch (e) { setImportErrors([`JSON invalido: ${e instanceof Error ? e.message : "error de sintaxis"}`]); return; }

@@ -543,7 +543,7 @@ func TestLoginInvalidCredentials(t *testing.T) {
 func TestRegisterSuccess(t *testing.T) {
 	svc := setupService()
 	repo := svc.repo.(*repository.MockRepository)
-	token, user, created, err := svc.Register("testuser", "new@koko.dev", "StrongPass1!2@")
+	token, user, created, err := svc.Register("testuser", "new@koko.dev", "StrongPass1!2@", "2000-01-01")
 	if err != nil {
 		t.Fatalf("Register error: %v", err)
 	}
@@ -575,7 +575,7 @@ func TestRegisterDuplicateEmail(t *testing.T) {
 	svc := setupService()
 	repo := svc.repo.(*repository.MockRepository)
 	repo.Users["existing"] = domain.User{ID: "existing", Email: "dup@koko.dev"}
-	_, _, _, err := svc.Register("newuser", "dup@koko.dev", "StrongPass1!2@")
+	_, _, _, err := svc.Register("newuser", "dup@koko.dev", "StrongPass1!2@", "2000-01-01")
 	if err == nil {
 		t.Error("expected error for duplicate email")
 	}
@@ -583,7 +583,7 @@ func TestRegisterDuplicateEmail(t *testing.T) {
 
 func TestRegisterInvalidUsername(t *testing.T) {
 	svc := setupService()
-	_, _, _, err := svc.Register("invalid username", "valid@koko.dev", "StrongPass1!2@")
+	_, _, _, err := svc.Register("invalid username", "valid@koko.dev", "StrongPass1!2@", "2000-01-01")
 	if err == nil {
 		t.Error("expected error for invalid username")
 	}
