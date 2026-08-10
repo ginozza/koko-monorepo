@@ -1,6 +1,6 @@
 # Contexto para Creación de Cursos — Koko
 
-Este documento es el estándar oficial para crear y mejorar cursos en Koko. Debe compartirse como contexto con cualquier LLM (ChatGPT, Claude, etc.) para que genere cursos consistentes, académicamente rigurosos y listos para importar.
+Este documento es el estándar oficial para crear cursos en Koko. Debe compartirse como contexto con cualquier LLM (ChatGPT, Claude, etc.) para que genere cursos consistentes, académicamente rigurosos y listos para importar.
 
 El formato de importación es JSON. La guía completa de campos está en [`guia_formato_json_koko.md`](./guia_formato_json_koko.md). Este documento se enfoca en el **diseño instruccional**: cómo estructurar, nombrar y dosificar el contenido.
 
@@ -66,49 +66,31 @@ El analizador léxico (lexer) convierte una secuencia de caracteres...
 
 | Actividad | Qué se muestra | Alternativa |
 |---|---|---|
-| `mcq` | Enunciado, opciones, explicaciones | Usar descripciones verbales precisas. Si la pregunta depende de una imagen, moverla a un `reading` previo y referenciarla: "Según el diagrama de la lectura anterior..." |
-| `true_false` | Enunciado y explicación | Misma estrategia: lectura previa con la imagen, pregunta que referencia el concepto |
+| `mcq` | Enunciado, opciones, explicaciones | Usar descripciones verbales precisas. Si la pregunta depende de una imagen, moverla a un `reading` previo y referenciarla |
+| `true_false` | Enunciado y explicación | Lectura previa con la imagen, pregunta que referencia el concepto |
 | `fill_blank` | Enunciado | Texto plano con `___` |
 | `short_answer` | Enunciado | Texto plano |
 | `output_prediction` | Enunciado + código | El código se renderiza con highlight.js |
 | `matching` | Pares izquierda/derecha | Usar terminología precisa y unívoca |
-| `exam` (mcq) | Preguntas y opciones | Igual que MCQ — lectura previa con imágenes |
 | `project` | Enunciado | Texto plano |
 
-**Regla práctica**: si una pregunta necesita una imagen para entenderse, poné la imagen en un `reading` justo antes de la pregunta, y en el enunciado de la pregunta referenciá el concepto de la lectura. Esto mantiene el contenido accesible y no rompe el flujo.
+**Regla práctica**: si una pregunta necesita una imagen para entenderse, poné la imagen en un `reading` justo antes de la pregunta, y en el enunciado de la pregunta referenciá el concepto de la lectura.
 
 ---
 
-## Flujo para mejorar un curso existente con ChatGPT
+## Modos de uso
 
-Este es el flujo más común. Permite tomar un curso ya creado en Koko, mejorarlo con IA, y re-importarlo:
+**Modo A — Desde cero (sin material fuente):** Solo se comparte este documento. El LLM debe generar el curso basándose en su conocimiento del tema, siguiendo las reglas de estructura, tipos de actividad y convenciones aquí definidas.
 
-1. **Descargar el curso**: En Administración de Contenido, botón **Descargar** en la tarjeta del curso. Se descarga un `.json`.
+**Modo B — Desde material fuente:** Se comparte este documento junto con PDFs, parciales, apuntes o guías de cátedra de una clase universitaria real. El LLM debe adaptar ese material al formato Koko, siguiendo las reglas de la sección "Adaptación desde material fuente".
 
-2. **Compartir con ChatGPT/Claude**: Subí el JSON junto con este documento (`CONTEXTO_CREACION_CURSOS.md`). Decile algo como:
-   > "Mejora este curso de Koko siguiendo el estándar del documento. Agregá más ejercicios de código, mejorá las explicaciones de los MCQ, revisá que los short_answer no sean de justificación, y asegurate de que cada clase termine con un code. Devolveme solo el JSON mejorado."
-
-3. **Recibir el JSON mejorado**: El LLM te devuelve un JSON con la misma estructura pero mejorado. Verificá que mantenga el mismo `id` de curso.
-
-4. **Re-importar**: Hay dos formas:
-   - **Reemplazar** (recomendado): Abrí el curso en el editor (botón **Editar**), y usá el botón **Reemplazar** en la barra superior. Seleccioná el JSON mejorado. Esto actualiza el curso manteniendo su ID, status, y autoría.
-   - **Importar como actualización**: Usá el botón **Importar** en la pestaña principal. Si el JSON tiene el mismo `id` que un curso existente, lo **reemplaza** automáticamente. Si tiene un `id` nuevo, lo agrega como curso nuevo.
-
-5. **Revisar**: Abrí el curso en el editor y revisá los cambios antes de publicar.
-
-### Tres modos de uso
-
-**Modo A — Desde cero (sin material fuente):** Solo se comparte este documento. El LLM debe generar el curso basándose en su conocimiento del tema, siguiendo las reglas de estructura, tipos de actividad y convenciones aquí definidas. Ideal para cursos sobre temas bien establecidos donde no hay una cátedra específica que replicar.
-
-**Modo B — Desde material fuente:** Se comparte este documento junto con PDFs, parciales, apuntes o guías de cátedra de una clase universitaria real. El LLM debe adaptar ese material al formato Koko, siguiendo las reglas de la sección 6 (Adaptación desde material fuente).
-
-En ambos modos, el resultado debe ser un JSON válido según [`guia_formato_json_koko.md`](./guia_formato_json_koko.md) y pasar la checklist de la sección 7.
+En ambos modos, el resultado debe ser un JSON válido según [`guia_formato_json_koko.md`](./guia_formato_json_koko.md) y pasar la checklist de validación.
 
 ---
 
-## 0. Modo de uso — Compartir con material fuente
+## Modo B: Compartir con material fuente
 
-Este archivo se entrega al LLM **junto con** el material de la clase real (PDF del programa de la materia, apuntes, parciales, guías de cátedra). El LLM debe:
+Cuando se comparte material de una clase real (PDF del programa, apuntes, parciales):
 
 1. **Seguir el orden natural de los temas** del material fuente — no imponer un orden artificial
 2. **Extraer ejercicios de parciales reales** y adaptarlos al formato Koko
@@ -127,16 +109,16 @@ Este archivo se entrega al LLM **junto con** el material de la clase real (PDF d
 
 ### Por curso
 - **4 a 8 clases** por curso
-- Cada clase cubre **un tema o unidad temática** del material fuente
-- La **última clase es SIEMPRE un examen** (`type: "exam"`) que cubre todo el curso
-- El examen debe incluir preguntas de todos los tipos vistos en el curso
+- Cada clase cubre **un tema o unidad temática**
+- La **última clase es la clase de evaluación final**. Es una clase normal, con actividades variadas (mcq, true_false, fill_blank, short_answer, output_prediction, matching) que cubren todo el curso. El último ejercicio es típicamente un `code` integrador, **si el curso lo amerita**. Cursos puramente teóricos (ej. arquitectura de computadores, teoría de la computación) pueden no tener ejercicio de código final
+- No existe un tipo de actividad `exam`. La evaluación final se construye con actividades normales
 
 ### Por clase
 - **3 lecturas** en promedio, intercaladas con ejercicios
 - Cada lectura introduce un concepto nuevo
 - Después de cada lectura, al menos un ejercicio de verificación (mcq, true_false, fill_blank)
-- **Cada clase termina con un ejercicio de código** (type: `code`) que integra lo aprendido
-- Estructura típica de una clase:
+- **Las clases temáticas terminan con un ejercicio de código** (type: `code`) que integra lo aprendido
+- Estructura típica de una clase temática:
   ```
   Lectura 1 (teoría)
   → MCQ o true_false (verificación rápida)
@@ -145,6 +127,16 @@ Este archivo se entrega al LLM **junto con** el material de la clase real (PDF d
   → Lectura 3 (aplicación)
   → Output prediction (razonamiento)
   → Código (ejercicio integrador final)
+  ```
+- Estructura típica de la clase final (evaluación):
+  ```
+  Ejercicio 1 (mcq) — concepto clave del curso
+  → Ejercicio 2 (true_false) — afirmación verificable
+  → Ejercicio 3 (matching) — relacionar conceptos
+  → Ejercicio 4 (fill_blank) — terminología precisa
+  → Ejercicio 5 (short_answer) — respuesta concreta
+  → Ejercicio 6 (output_prediction) — razonamiento sobre código
+  → Ejercicio 7 (code) — integrador final (si el curso lo amerita)
   ```
 - **Labs solo para Python** (`language: "python"`, `type: "lab"`). Si el curso es de C, usa `type: "code"` en su lugar
 
@@ -221,30 +213,26 @@ Este archivo se entrega al LLM **junto con** el material de la clase real (PDF d
 - Test cases más complejos que un code normal
 - Adecuado para: pandas, numpy, matplotlib, flask, etc.
 
-### `exam` — Examen
-**Cuándo**: ÚNICAMENTE como última clase del curso.
+### `video` — Video
+**Cuándo**: material audiovisual complementario (YouTube, Bunny, etc.).
 **Buenas prácticas**:
-- `examMode: "mcq"` para preguntas teóricas (usa `examQuestions`)
-- `examMode: "code"` para ejercicios prácticos (usa `testCases`)
-- Cubrir todos los temas del curso
-- 5-15 preguntas en modo mcq
-- Incluir al menos un ejercicio de código en el examen
+- Usar `videoUrl` para YouTube o `bunnyVideoId` para Bunny
+- Incluir una lectura previa o posterior que contextualice el video
 
 ---
 
 ## 3. Convenciones de nombres
 
 ### Clases
-- Formato: `"Clase N: Título Descriptivo"`
-- Ejemplos: `"Clase 1: Introducción a los Sistemas Operativos"`, `"Clase 3: Algoritmos de Planificación"`
-- La numeración es secuencial (1, 2, 3...)
-- La última clase siempre: `"Clase N: Examen: Título del Curso"`
+- Sin prefijo numerado. Usar títulos descriptivos: `"Fundamentos de Planificación"`, `"Algoritmos Avanzados"`, `"Algoritmos de Planificación"`
+- La numeración es implícita por el orden en el array `classes`
+- La última clase puede llamarse `"Evaluación: Título del Curso"` o simplemente seguir el formato normal
 
 ### Actividades
 - **Lecturas**: `"Tema: Subtítulo"` — ej. `"Procesos: estados y transiciones"`, `"Memoria virtual: paginación por demanda"`
-- **Ejercicios**: `"Ejercicio N"` — numeración secuencial dentro de la clase (1, 2, 3...)
-- **Código final de clase**: `"Ejercicio N: Título descriptivo"` — ej. `"Ejercicio 4: Implementar round-robin scheduler"`
-- **Examen**: preguntas del examen = `"Pregunta 1"`, `"Pregunta 2"`, etc.
+- **Ejercicios en clases temáticas**: `"Ejercicio N"` — numeración secuencial dentro de la clase (1, 2, 3...). El último puede tener subtítulo descriptivo: `"Ejercicio 4: Simulador FCFS"`
+- **Ejercicios en la clase final**: TODOS se llaman `"Ejercicio N"` sin subtítulos, independientemente del tipo. La variedad de tipos de ejercicio (mcq, true_false, fill_blank, etc.) ya provee la diversidad. El último ejercicio es `"Ejercicio N"` (tipo `code`) si el curso lo amerita
+- **Lecturas en la clase final**: no hay — la clase final es solo ejercicios de evaluación
 
 ### IDs
 - Cursos: `{dominio}-{slug}-{random}` — ej. `so-planificacion-cpu-a1b2c3`
@@ -255,7 +243,7 @@ Este archivo se entrega al LLM **junto con** el material de la clase real (PDF d
 
 ## 4. Ejemplo completo
 
-Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos:
+Curso de 3 clases (2 temáticas + 1 evaluación final) sobre Planificación de Procesos:
 
 ```json
 {
@@ -265,7 +253,7 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
   "domain": "so",
   "tier": "pro",
   "status": "draft",
-  "level": "intermediate",
+  "level": "Intermedio",
   "whatYouWillLearn": [
     "Identificar los criterios de evaluación de planificadores",
     "Comparar algoritmos FCFS, SJF, Round-Robin y prioridades",
@@ -276,14 +264,14 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
   "classes": [
     {
       "id": "class-1",
-      "title": "Clase 1: Fundamentos de Planificación",
+      "title": "Fundamentos de Planificación",
       "summary": "Conceptos básicos de planificación de CPU, métricas y algoritmo FCFS.",
       "activities": [
         {
           "id": "act-c1-reading-1",
           "title": "Conceptos: CPU burst, dispatcher y colas",
           "type": "reading",
-          "readingContent": "## Planificación de CPU\n\nLa planificación de CPU es la base de los sistemas operativos multiprogramados...\n\n### Ráfagas de CPU\n\nUn proceso alterna entre ráfagas de CPU (cálculo)...\n\n### El dispatcher\n\nEl dispatcher entrega el control de la CPU al proceso seleccionado..."
+          "readingContent": "## Planificación de CPU\n\nLa planificación de CPU es la base de los sistemas operativos multiprogramados...\n\n### Ráfagas de CPU\n\nUn proceso alterna entre ráfagas de CPU (cálculo)..."
         },
         {
           "id": "act-c1-mcq-1",
@@ -308,7 +296,7 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
           "id": "act-c1-reading-2",
           "title": "Algoritmos: FCFS y SJF",
           "type": "reading",
-          "readingContent": "## First-Come, First-Served (FCFS)\n\nEs el algoritmo más simple. Los procesos se ejecutan en el orden en que llegan...\n\n### Ejemplo numérico\n\n| Proceso | Llegada | Ráfaga |\n|--------|---------|--------|\n| P1 | 0 | 12 |\n| P2 | 1 | 4 |\n| P3 | 2 | 6 |"
+          "readingContent": "## First-Come, First-Served (FCFS)\n\nEs el algoritmo más simple..."
         },
         {
           "id": "act-c1-fill-1",
@@ -339,7 +327,7 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
           "type": "code",
           "language": "c",
           "prompt": "Implementa un programa en C que reciba una lista de procesos (nombre, llegada, ráfaga) y calcule los tiempos de espera y retorno usando el algoritmo FCFS.",
-          "starterCode": "#include <stdio.h>\n\ntypedef struct {\n  char name[20];\n  int arrival;\n  int burst;\n} Process;\n\n// Implementa fcfs_schedule aqui\n\nint main() {\n  // Leer entrada y calcular\n  return 0;\n}",
+          "starterCode": "#include <stdio.h>\n\ntypedef struct {\n  char name[20];\n  int arrival;\n  int burst;\n} Process;\n\nint main() {\n  return 0;\n}",
           "testCases": [
             { "id": "tc1", "input": "3\nP1 0 8\nP2 1 4\nP3 2 2", "expectedOutput": "P1: espera=0 retorno=8\nP2: espera=7 retorno=11\nP3: espera=10 retorno=12\nPromedio espera=5.67 retorno=10.33" },
             { "id": "tc2", "input": "2\nA 0 10\nB 3 5", "expectedOutput": "A: espera=0 retorno=10\nB: espera=7 retorno=12\nPromedio espera=3.50 retorno=11.00", "hidden": true }
@@ -349,7 +337,7 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
     },
     {
       "id": "class-2",
-      "title": "Clase 2: Algoritmos Avanzados de Planificación",
+      "title": "Algoritmos Avanzados de Planificación",
       "summary": "Round-Robin, prioridades, colas multinivel y evaluación comparativa.",
       "activities": [
         {
@@ -364,13 +352,13 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
           "type": "true_false",
           "prompt": "Un quantum de tiempo muy pequeño en Round-Robin puede degradar el rendimiento porque aumenta la sobrecarga de cambios de contexto.",
           "trueFalseAnswer": true,
-          "explicitExplanation": "Con quantum muy pequeño (ej. 1ms), el sistema pasa más tiempo cambiando de contexto que ejecutando procesos. Lo ideal es que el quantum sea mucho mayor que el tiempo de cambio de contexto (típicamente 10-100ms)."
+          "explicitExplanation": "Con quantum muy pequeño, el sistema pasa más tiempo cambiando de contexto que ejecutando procesos. Lo ideal es que el quantum sea mucho mayor que el tiempo de cambio de contexto (típicamente 10-100ms)."
         },
         {
           "id": "act-c2-reading-2",
           "title": "Planificación por prioridades y colas multinivel",
           "type": "reading",
-          "readingContent": "## Prioridades\n\nCada proceso tiene una prioridad asignada...\n\n### Colas multinivel\n\nSepara procesos en colas según su tipo (interactivos, batch, tiempo real)..."
+          "readingContent": "## Prioridades\n\nCada proceso tiene una prioridad asignada..."
         },
         {
           "id": "act-c2-match-1",
@@ -403,7 +391,7 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
           "title": "Ejercicio 4: Simulador Round-Robin",
           "type": "code",
           "language": "c",
-          "prompt": "Implementa un simulador de planificación Round-Robin con quantum configurable. El programa debe calcular tiempos de espera y retorno para cada proceso.",
+          "prompt": "Implementa un simulador de planificación Round-Robin con quantum configurable.",
           "starterCode": "#include <stdio.h>\n\n#define MAX_PROCESSES 10\n\ntypedef struct {\n  char name[20];\n  int arrival, burst, remaining;\n  int waiting, turnaround;\n} Process;\n\nvoid round_robin(Process p[], int n, int quantum) {\n  // Implementa aqui\n}\n\nint main() {\n  return 0;\n}",
           "testCases": [
             { "id": "tc1", "input": "3 4\nP1 0 12\nP2 1 4\nP3 2 6", "expectedOutput": "P1: espera=8 retorno=20\nP2: espera=6 retorno=10\nP3: espera=10 retorno=16" },
@@ -414,39 +402,78 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
     },
     {
       "id": "class-3",
-      "title": "Clase 3: Examen: Planificación de Procesos",
-      "summary": "Examen final del curso de planificación de procesos.",
+      "title": "Evaluación: Planificación de Procesos",
+      "summary": "Evaluación final del curso de planificación de procesos.",
       "activities": [
         {
-          "id": "act-c3-exam-1",
-          "title": "Examen Final",
-          "type": "exam",
-          "examMode": "mcq",
-          "prompt": "Responde todas las preguntas. Cubren todos los temas vistos en el curso.",
-          "examQuestions": [
-            {
-              "id": "q1",
-              "statement": "¿Cuál de los siguientes algoritmos garantiza el menor tiempo de espera promedio?",
-              "options": ["FCFS", "SJF", "Round-Robin", "Prioridades"],
-              "correctIndex": 1
-            },
-            {
-              "id": "q2",
-              "statement": "En Round-Robin con quantum = 3ms y cambio de contexto = 1ms, ¿cuál es el overhead relativo por quantum?",
-              "options": ["5%", "25%", "33%", "50%"],
-              "correctIndex": 1
-            },
-            {
-              "id": "q3",
-              "statement": "El efecto convoy en FCFS ocurre cuando:",
-              "options": [
-                "Procesos largos bloquean a procesos cortos",
-                "Procesos cortos bloquean a procesos largos",
-                "El quantum es demasiado grande",
-                "Hay demasiados cambios de contexto"
-              ],
-              "correctIndex": 0
-            }
+          "id": "act-c3-mcq-1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "¿Cuál de los siguientes algoritmos garantiza el menor tiempo de espera promedio?",
+          "options": ["FCFS", "SJF", "Round-Robin", "Prioridades"],
+          "correctIndexes": [1],
+          "optionExplanations": [
+            "FCFS no garantiza el menor tiempo de espera — el efecto convoy puede degradarlo.",
+            "Correcto. SJF (Shortest Job First) minimiza el tiempo de espera promedio.",
+            "Round-Robin prioriza la equidad, no el tiempo de espera mínimo.",
+            "Prioridades no garantiza tiempo de espera mínimo."
+          ]
+        },
+        {
+          "id": "act-c3-tf-1",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "En Round-Robin, si el quantum es igual al tiempo de la ráfaga más larga, el algoritmo se comporta igual que FCFS.",
+          "trueFalseAnswer": true,
+          "explicitExplanation": "Si el quantum es mayor o igual que la ráfaga más larga, ningún proceso es interrumpido — todos se ejecutan hasta completar en orden de llegada, igual que FCFS."
+        },
+        {
+          "id": "act-c3-match-1",
+          "title": "Ejercicio 3",
+          "type": "matching",
+          "prompt": "Relaciona cada concepto con su definición:",
+          "matchingPairs": [
+            { "id": "p1", "left": "Throughput", "right": "Número de procesos completados por unidad de tiempo" },
+            { "id": "p2", "left": "Tiempo de retorno", "right": "Tiempo total desde que un proceso llega hasta que termina" },
+            { "id": "p3", "left": "Tiempo de espera", "right": "Tiempo que un proceso pasa en la cola de listos" },
+            { "id": "p4", "left": "Inanición", "right": "Un proceso nunca recibe CPU por tener baja prioridad" }
+          ]
+        },
+        {
+          "id": "act-c3-fill-1",
+          "title": "Ejercicio 4",
+          "type": "fill_blank",
+          "prompt": "El algoritmo ___ asigna un tiempo fijo de CPU a cada proceso antes de pasar al siguiente.",
+          "blankAnswer": "Round-Robin",
+          "explicitExplanation": "Round-Robin usa un quantum de tiempo fijo. Cuando el quantum expira, el proceso va al final de la cola y el siguiente proceso recibe la CPU."
+        },
+        {
+          "id": "act-c3-sa-1",
+          "title": "Ejercicio 5",
+          "type": "short_answer",
+          "prompt": "¿Qué técnica evita la inanición en planificación por prioridades?",
+          "shortAnswer": "aging",
+          "explicitExplanation": "El envejecimiento (aging) aumenta gradualmente la prioridad de los procesos que llevan mucho tiempo esperando, evitando que los de baja prioridad nunca reciban CPU."
+        },
+        {
+          "id": "act-c3-pred-1",
+          "title": "Ejercicio 6",
+          "type": "output_prediction",
+          "prompt": "Dados estos procesos con algoritmo SJF no expropiativo, ¿cuál es el tiempo de espera de P2?",
+          "predictionCode": "Procesos: P1(llegada=0, rafaga=8), P2(llegada=1, rafaga=4), P3(llegada=2, rafaga=2)\n\nCon SJF no expropiativo:\n- t=0: solo P1 está listo, se ejecuta P1 (8 unidades)\n- t=8: P2 y P3 están listos. Menor ráfaga: P3 (2), luego P2 (4)\n\nP2: llegó en t=1, esperó hasta t=10 → 9 unidades de espera",
+          "predictionOutput": "9",
+          "explicitExplanation": "P1 se ejecuta primero (llegó en t=0). P2 llegó en t=1 y tuvo que esperar a P1 (8 unidades) y luego a P3 (2 unidades porque su ráfaga es menor). Espera total de P2: 8 + 2 - 1 = 9."
+        },
+        {
+          "id": "act-c3-code-1",
+          "title": "Ejercicio 7",
+          "type": "code",
+          "language": "c",
+          "prompt": "Implementa un programa en C que reciba una lista de procesos y calcule los tiempos de espera para todos los algoritmos vistos (FCFS, SJF, RR).",
+          "starterCode": "#include <stdio.h>\n\ntypedef struct {\n  char name[20];\n  int arrival, burst;\n} Process;\n\nint main() {\n  return 0;\n}",
+          "testCases": [
+            { "id": "tc1", "input": "3\nP1 0 8\nP2 1 4\nP3 2 2", "expectedOutput": "FCFS: P1=0 P2=7 P3=10\nSJF: P1=0 P2=9 P3=7\nRR(q=4): P1=6 P2=6 P3=10" },
+            { "id": "tc2", "input": "2\nA 0 10\nB 3 5", "expectedOutput": "FCFS: A=0 B=7\nSJF: A=5 B=0\nRR(q=4): A=5 B=7", "hidden": true }
           ]
         }
       ]
@@ -460,11 +487,11 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
 ## 5. Anti-patrones — Lo que NUNCA hacer
 
 ### Estructurales
-- **Clase sin ejercicio final de código**: toda clase debe terminar con un `code` o `lab`
-- **Más de un examen por curso**: solo la última clase es examen
-- **Examen que no está al final**: el examen SIEMPRE es la última clase
-- **Clase sin lecturas**: mínimo 1 lectura por clase, idealmente 3
+- **Clase temática sin ejercicio final de código**: toda clase que no sea la evaluación final debe terminar con un `code` o `lab`, a menos que el curso sea puramente teórico
+- **Clase final con lecturas**: la clase de evaluación no lleva lecturas — solo ejercicios
+- **Clase sin lecturas (excepto la final)**: mínimo 1 lectura por clase temática, idealmente 3
 - **Curso de solo lecturas**: intercalar ejercicios entre lecturas
+- **Ejercicio final de código en curso teórico puro**: si el curso es de arquitectura de computadores, teoría de la computación, o similar donde no se programa, el último ejercicio puede ser de otro tipo
 
 ### De contenido
 - **Short answer de justificación**: "¿Por qué es mejor X que Y?" → no se puede validar
@@ -504,7 +531,7 @@ Curso de 3 clases (2 temáticas + 1 examen) sobre un tema de Sistemas Operativos
    - Invertir preguntas (correcta → incorrecta)
    - Combinar 2 ejercicios similares en 1 más completo
 6. **Agregar ejercicios de código** donde el material fuente no los tenga
-7. **Crear el examen final** juntando preguntas representativas de cada clase
+7. **Crear la clase de evaluación final** juntando ejercicios representativos de cada tema
 
 ### De parciales reales
 
@@ -513,7 +540,7 @@ Si el material incluye parciales o exámenes reales de la materia:
 1. **NO copiar textualmente** — modificar enunciados, valores, orden
 2. **Mantener el nivel de dificultad** — si el parcial era difícil, los ejercicios deben serlo
 3. **Distribuir las preguntas** entre las clases correspondientes por tema
-4. **Reservar algunas para el examen final** (Clase N)
+4. **Reservar una selección para la clase final** de evaluación
 5. **Convertir preguntas de ensayo en code/mcq** — no hay forma de evaluar ensayos en Koko
 6. **Para preguntas de desarrollo**: convertirlas en `code` con test cases que verifiquen la solución
 
@@ -532,12 +559,12 @@ Antes de entregar el JSON, verificar:
 
 - [ ] El JSON es válido (sin comas extra, comillas balanceadas)
 - [ ] Todos los IDs son únicos dentro de su scope
-- [ ] Todas las clases tienen al menos 1 lectura y 1 ejercicio de código al final
-- [ ] La última clase es tipo `exam`
+- [ ] Todas las clases temáticas tienen al menos 1 lectura y 1 ejercicio de código al final
+- [ ] La última clase no tiene lecturas, solo ejercicios variados
+- [ ] Los ejercicios de la última clase se llaman todos `"Ejercicio N"` sin subtítulos
 - [ ] No hay `short_answer` con preguntas de justificación o identificación
 - [ ] Los labs (`type: "lab"`) solo usan `language: "python"`
 - [ ] Todos los `correctIndexes` de MCQ son índices base-0 válidos (0 a N-1)
-- [ ] Todos los `examQuestions[].correctIndex` son índices base-0 válidos
 - [ ] Las `optionExplanations` están presentes en todos los MCQ
 - [ ] Los `explicitExplanation` están presentes en true_false, fill_blank, short_answer, output_prediction
 - [ ] Los `testCases` de code/lab tienen IDs únicos y al menos 1 está oculto
@@ -560,7 +587,5 @@ Antes de entregar el JSON, verificar:
 | `output_prediction` | `predictionCode`, `predictionOutput` | `explicitExplanation` |
 | `matching` | `matchingPairs` (>=2, cada uno con id, left, right) | — |
 | `code` / `lab` | `language`, `testCases` (>=1) | `starterCode` |
-| `exam` (mcq) | `examQuestions` (>=1) | — |
-| `exam` (code) | `language`, `testCases` (>=1) | `starterCode` |
 | `video` | `videoUrl` o `bunnyVideoId` | — |
 | `project` | — | `prompt` |
