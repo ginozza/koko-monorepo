@@ -10,6 +10,7 @@ import { clearBillingState, setBillingRequired } from "@/lib/billing";
 import { getCSRFToken } from "@/lib/csrf";
 import { translateApiError } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
 
 declare global {
   interface Window {
@@ -57,6 +58,33 @@ const Login = () => {
   const [googleReady, setGoogleReady] = useState(false);
   const [googleFailed, setGoogleFailed] = useState(false);
   const [error, setError] = useState("");
+  const [rateLimitSeconds, setRateLimitSeconds] = useState(0);
+  const rateLimitToastId = useRef<string | number | null>(null);
+
+  useEffect(() => {
+    if (rateLimitSeconds <= 0) return;
+    const interval = window.setInterval(() => {
+      setRateLimitSeconds((prev) => {
+        const next = prev - 1;
+        if (next <= 0) {
+          window.clearInterval(interval);
+          if (rateLimitToastId.current !== null) {
+            toast.dismiss(rateLimitToastId.current);
+            rateLimitToastId.current = null;
+          }
+          return 0;
+        }
+        if (rateLimitToastId.current !== null) {
+          toast.error(`Demasiados intentos. Espera ${next}s para volver a intentar.`, {
+            id: rateLimitToastId.current,
+            duration: Infinity,
+          });
+        }
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [rateLimitSeconds]);
 
   useEffect(() => {
     const checkSession = async () => {
@@ -203,10 +231,16 @@ const Login = () => {
 
       if (!response.ok) {
         if (response.status === 429) {
-          setError("Demasiados intentos. Espera un minuto y vuelve a intentar.");
+          const retryAfter = parseInt(response.headers.get("Retry-After") ?? "60", 10);
+          const seconds = isNaN(retryAfter) || retryAfter <= 0 ? 60 : retryAfter;
+          setRateLimitSeconds(seconds);
+          const id = toast.error(`Demasiados intentos. Espera ${seconds}s para volver a intentar.`, {
+            duration: Infinity,
+          });
+          rateLimitToastId.current = id;
         } else {
           const body = await response.json().catch(() => ({})) as { error?: string };
-          setError(translateApiError(body.error) || "Credenciales invalidas o sesion no autorizada.");
+          toast.error(translateApiError(body.error) || "Credenciales invalidas o sesion no autorizada.");
         }
         return;
       }
@@ -219,13 +253,13 @@ const Login = () => {
         await refreshUser();
       } catch (refreshErr) {
         console.error("[Login] refreshUser failed but login was OK:", refreshErr);
-        setError("No se pudo cargar tu perfil. Intenta de nuevo.");
+        toast.error("No se pudo cargar tu perfil. Intenta de nuevo.");
         return;
       }
 
       navigate(resolveDashboardPath(payload.user?.role), { replace: true });
     } catch {
-      setError("No fue posible contactar el servidor de autenticación.");
+      toast.error("No fue posible contactar el servidor de autenticación.");
     } finally {
       setLoading(false);
     }
@@ -302,7 +336,7 @@ const Login = () => {
 
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-            <Button type="submit" className="h-11 w-full" disabled={loading || googleLoading}>
+            <Button type="submit" className="h-11 w-full" disabled={loading || googleLoading || rateLimitSeconds > 0}>
               {loading ? (
                 <span className="inline-flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />

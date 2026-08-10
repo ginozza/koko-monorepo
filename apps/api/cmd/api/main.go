@@ -10,7 +10,6 @@ import (
 	"time"
 
 	httpdelivery "koko/api/internal/http"
-	"koko/api/internal/ai"
 	"koko/api/internal/mail"
 	"koko/api/internal/repository"
 	"koko/api/internal/usecase"
@@ -62,10 +61,6 @@ func main() {
 		log.Printf("Course sync completed: %d synced, %d failed", synced, failed)
 	}
 
-	nvidiaKey := os.Getenv("NVIDIA_API_KEY")
-	nvidiaModel := envOrDefault("NVIDIA_MODEL", "")
-	service.AIService = ai.NewAIService(nvidiaKey, nvidiaModel)
-
 	handler := httpdelivery.NewHandler(service, allowedOrigin)
 
 	// Production safety warnings
@@ -77,9 +72,7 @@ func main() {
 		Addr:        ":" + port,
 		Handler:     handler.Router(),
 		ReadTimeout: 10 * time.Second,
-		// WriteTimeout is intentionally 0 — SSE streaming endpoints write data over many minutes,
-		// and each handler manages its own timeout via transport-level settings.
-		WriteTimeout: 0,
+		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  120 * time.Second,
 	}
 

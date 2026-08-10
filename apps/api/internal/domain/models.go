@@ -26,7 +26,6 @@ const (
 type ContentType string
 
 const (
-	ContentExercise        ContentType = "exercise"
 	ContentExam            ContentType = "exam"
 	ContentProject         ContentType = "project"
 	ContentLab             ContentType = "lab"
@@ -201,6 +200,7 @@ type ContentItem struct {
 	ReadingContent          string         `json:"readingContent,omitempty"`
 	Options                 []string       `json:"options,omitempty"`
 	CorrectIndexes          []int          `json:"correctIndexes,omitempty"`
+	OptionExplanations      []string       `json:"optionExplanations,omitempty"`
 	CreatedAt               time.Time      `json:"createdAt"`
 	UpdatedAt               time.Time      `json:"updatedAt"`
 }
@@ -215,6 +215,9 @@ func (c *ContentItem) ExtraJSON() json.RawMessage {
 	}
 	if len(c.CorrectIndexes) > 0 {
 		extra["correctIndexes"] = c.CorrectIndexes
+	}
+	if len(c.OptionExplanations) > 0 {
+		extra["optionExplanations"] = c.OptionExplanations
 	}
 	// Include type-specific metadata extracted from ReadingContent prefix
 	if meta := parseTypeMeta(c.ReadingContent); meta != nil {
@@ -253,14 +256,16 @@ func (c *ContentItem) SetExtraFromJSON(raw []byte) {
 		return
 	}
 	var extra struct {
-		ReadingContent string   `json:"readingContent"`
-		Options        []string `json:"options"`
-		CorrectIndexes []int    `json:"correctIndexes"`
+		ReadingContent     string   `json:"readingContent"`
+		Options            []string `json:"options"`
+		CorrectIndexes     []int    `json:"correctIndexes"`
+		OptionExplanations []string `json:"optionExplanations"`
 	}
 	if json.Unmarshal(raw, &extra) == nil {
 		c.ReadingContent = extra.ReadingContent
 		c.Options = extra.Options
 		c.CorrectIndexes = extra.CorrectIndexes
+		c.OptionExplanations = extra.OptionExplanations
 	}
 }
 

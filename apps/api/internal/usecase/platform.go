@@ -30,7 +30,6 @@ import (
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
 
-	"koko/api/internal/ai"
 	"koko/api/internal/domain"
 	"koko/api/internal/mail"
 	"koko/api/internal/repository"
@@ -99,7 +98,7 @@ type PlatformService struct {
 	mailer         mail.Mailer
 	paymentConfig  PaymentConfig
 	founderName    string
-	AIService      *ai.AIService
+
 }
 
 type Claims struct {
@@ -4751,8 +4750,6 @@ func randomInt(max int) int {
 
 func xpForContentType(contentType domain.ContentType, cfg domain.XPConfig) int {
 	switch contentType {
-	case domain.ContentExercise:
-		return cfg.Exercise
 	case domain.ContentExam:
 		return cfg.Exam
 	case domain.ContentProject:
@@ -5067,6 +5064,16 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 				item.Options = opts
 			}
 
+			if rawExpl, ok := activity["optionExplanations"].([]interface{}); ok {
+				explanations := make([]string, 0, len(rawExpl))
+				for _, e := range rawExpl {
+					if s, ok := e.(string); ok {
+						explanations = append(explanations, s)
+					}
+				}
+				item.OptionExplanations = explanations
+			}
+
 			if rawIdx, ok := activity["correctIndexes"].([]interface{}); ok {
 				idxs := make([]int, 0, len(rawIdx))
 				for _, idx := range rawIdx {
@@ -5223,7 +5230,7 @@ func buildTypeMetadata(activity map[string]interface{}, actType string) string {
 			"explicacion": explicacion,
 		})
 		return string(b)
-	case "code", "lab", "exercise":
+	case "code", "lab":
 		expectedOutput, _ := activity["expectedOutput"].(string)
 		starterCode, _ := activity["starterCode"].(string)
 		libraries, _ := activity["libraries"].([]interface{})

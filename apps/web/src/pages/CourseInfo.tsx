@@ -67,7 +67,7 @@ type Lesson = {
 type ContentItem = {
   id: string;
   lessonId: string;
-  type: "exercise" | "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code";
+  type: "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code";
   title: string;
   statement: string;
   monitorIds: string[];
@@ -126,7 +126,6 @@ const contentKindLabel: Record<TimelineItem["kind"], string> = {
   theory: "Teoría",
   exam: "Examen",
   lab: "Laboratorio",
-  exercise: "Ejercicio",
   project: "Proyecto",
   reading: "Lectura",
   mcq: "Quiz",
@@ -308,7 +307,7 @@ const CourseInfo = () => {
     loadUpcomingSessions().catch(() => {});
   }, [courseID]);
 
-  const durationByKind: Record<string, number> = { video: 18, theory: 14, exercise: 25, lab: 55, exam: 35, project: 120, reading: 12, mcq: 8, true_false: 5, fill_blank: 7, short_answer: 8, output_prediction: 6, matching: 10, code: 25 };
+  const durationByKind: Record<string, number> = { video: 18, theory: 14, lab: 55, exam: 35, project: 120, reading: 12, mcq: 8, true_false: 5, fill_blank: 7, short_answer: 8, output_prediction: 6, matching: 10, code: 25 };
 
   const contentItemsByModule: Array<{
     moduleId: string;

@@ -8,7 +8,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight, Eye } from "lucide-react";
 import { csrfHeaders } from "@/lib/csrf";
 const ActivityRenderer = lazy(() => import("@/components/courses/ActivityRenderer"));
 
-type ActivityType = "exercise" | "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code";
+type ActivityType = "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code";
 
 interface ContentItem {
   id: string;
@@ -55,6 +55,7 @@ interface ActivityDraft {
   expectedOutput: string;
   options: string[];
   correctIndexes: number[];
+  optionExplanations: string[];
   testCases: Array<{ input: string; expectedOutput: string }>;
   videoUrl: string;
   estimatedMinutes?: number;
@@ -95,7 +96,7 @@ const kindLabel: Record<string, string> = {
   reading: "Lectura", mcq: "Pregunta", video: "Video", theory: "Teoría",
   true_false: "V/F", fill_blank: "Completar", short_answer: "Resp. corta",
   output_prediction: "Predicción", matching: "Emparejar", code: "Código",
-  lab: "Laboratorio", exercise: "Ejercicio", exam: "Examen", project: "Proyecto",
+  lab: "Laboratorio", exam: "Examen", project: "Proyecto",
 };
 
 const normalizeStatement = (v: unknown): string => {
@@ -116,7 +117,7 @@ const buildTypeMetaJSON = (a: ActivityDraft): string | null => {
       return JSON.stringify({ blankAnswer: a.blankAnswer || "", explicacion: a.explicitExplanation || "" });
     case "short_answer":
       return JSON.stringify({ shortAnswer: a.shortAnswer || "", explicacion: a.explicitExplanation || "" });
-    case "code": case "lab": case "exercise":
+    case "code": case "lab":
       return JSON.stringify({ expectedOutput: a.expectedOutput || "", starterCode: a.starterCode || "", libraries: a.libraries || [], explicacion: a.explicitExplanation || "" });
     default:
       return null;
@@ -154,6 +155,7 @@ const mapActivityToContent = (activity: ActivityDraft, lessonId: string): Conten
       : activity.correctOption != null
         ? [typeof activity.correctOption === "number" ? activity.correctOption : parseInt(String(activity.correctOption), 10) || 0]
         : undefined,
+    optionExplanations: activity.optionExplanations?.length ? activity.optionExplanations : undefined,
   };
 };
 

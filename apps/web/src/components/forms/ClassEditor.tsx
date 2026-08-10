@@ -40,7 +40,7 @@ type ActivityDraft = {
   id: string; title: string; type: string; prompt: string; estimatedMinutes?: number;
   readingContent: string; language: CodeLanguage; runtimeProfile: RuntimeProfile;
   requiresPosix: boolean; requiresLibraries: boolean; starterCode: string;
-  expectedOutput: string; options: string[]; correctIndex: number; correctIndexes: number[];
+  expectedOutput: string; options: string[]; correctIndex: number; correctIndexes: number[]; optionExplanations: string[]; explicitExplanation: string;
   trueFalseAnswer: boolean; blankAnswer: string; shortAnswer: string;
   predictionCode: string; predictionOutput: string;
   matchingPairs: { id: string; left: string; right: string }[];
@@ -68,7 +68,7 @@ const emptyActivity = (type: string): ActivityDraft => ({
   id: `activity-${nowID()}`, title: "Actividad nueva", type, prompt: "", estimatedMinutes: 10,
   readingContent: "", language: "python", runtimeProfile: "minimal", requiresPosix: false,
   requiresLibraries: false, starterCode: "", expectedOutput: "", options: ["", ""],
-  correctIndex: 0, correctIndexes: [0], trueFalseAnswer: true, blankAnswer: "",
+  correctIndex: 0, correctIndexes: [0], optionExplanations: [], explicitExplanation: "", trueFalseAnswer: true, blankAnswer: "",
   shortAnswer: "", predictionCode: "", predictionOutput: "",
   matchingPairs: [{ id: `pair-${nowID()}`, left: "", right: "" }, { id: `pair-${nowID()}`, left: "", right: "" }],
   testCases: [{ id: `case-${nowID()}`, input: "", expectedOutput: "", hidden: false }],
@@ -102,12 +102,12 @@ const activityTypeLabel: Record<string, string> = {
   reading: "Lectura", mcq: "Pregunta", true_false: "Verdadero/Falso",
   fill_blank: "Fill in", short_answer: "Respuesta corta", output_prediction: "Prediccion de salida",
   matching: "Emparejar", code: "Codigo", lab: "Laboratorio", video: "Video",
-  exercise: "Ejercicio", exam: "Examen", project: "Proyecto", forum: "Foro",
+  exam: "Examen", project: "Proyecto", forum: "Foro",
 };
 
 const allowedTypesByTier = (tier: string): string[] => {
-  if (tier === "pro") return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "forum", "exercise", "exam", "project"];
-  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "forum", "exercise"];
+  if (tier === "pro") return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "forum", "exam", "project"];
+  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "forum"];
 };
 
 const parseMarkdownPreviewBlocks = (markdown?: string) => {
@@ -635,16 +635,28 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                       </div>
                     )}
                     {editingActivity.type === "fill_blank" && (
-                      <div>
-                        <label className="block text-xs font-semibold text-muted-foreground">Respuesta correcta</label>
-                        <input className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.blankAnswer} onChange={(e) => updateActivity({ blankAnswer: e.target.value })} />
-                      </div>
+                      <>
+                        <div>
+                          <label className="block text-xs font-semibold text-muted-foreground">Respuesta correcta</label>
+                          <input className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.blankAnswer} onChange={(e) => updateActivity({ blankAnswer: e.target.value })} />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-muted-foreground">Explicacion <span className="font-normal text-muted-foreground/60">(opcional, se muestra al responder)</span></label>
+                          <textarea className="mt-1 min-h-16 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.explicitExplanation} onChange={(e) => updateActivity({ explicitExplanation: e.target.value })} placeholder="Explica por que..." />
+                        </div>
+                      </>
                     )}
                     {editingActivity.type === "short_answer" && (
-                      <div>
-                        <label className="block text-xs font-semibold text-muted-foreground">Respuesta esperada</label>
-                        <input className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.shortAnswer} onChange={(e) => updateActivity({ shortAnswer: e.target.value })} />
-                      </div>
+                      <>
+                        <div>
+                          <label className="block text-xs font-semibold text-muted-foreground">Respuesta esperada</label>
+                          <input className="mt-1 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.shortAnswer} onChange={(e) => updateActivity({ shortAnswer: e.target.value })} />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-muted-foreground">Explicacion <span className="font-normal text-muted-foreground/60">(opcional, se muestra al responder)</span></label>
+                          <textarea className="mt-1 min-h-16 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.explicitExplanation} onChange={(e) => updateActivity({ explicitExplanation: e.target.value })} placeholder="Explica por que..." />
+                        </div>
+                      </>
                     )}
                   </>
                 )}
@@ -660,23 +672,37 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                       <p className="text-xs font-semibold text-muted-foreground">Opciones (marca las correctas)</p>
                       {editingActivity.options.map((option, idx) => {
                         const sel = editingActivity.correctIndexes.includes(idx);
+                        const explanations = editingActivity.optionExplanations || [];
                         return (
-                          <div key={`opt-${idx}`} className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 transition ${sel ? "border-emerald-500 bg-emerald-500/20 text-emerald-400" : "border-border/35 bg-background/60 text-muted-foreground hover:border-primary/40"}`}
-                              onClick={() => {
-                                const next = sel
-                                  ? editingActivity.correctIndexes.filter((ci) => ci !== idx)
-                                  : [...editingActivity.correctIndexes, idx].sort((a, b) => a - b);
-                                updateActivity({ correctIndexes: next, correctIndex: next[0] ?? 0 });
+                          <div key={`opt-${idx}`} className="space-y-1.5">
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 transition ${sel ? "border-emerald-500 bg-emerald-500/20 text-emerald-400" : "border-border/35 bg-background/60 text-muted-foreground hover:border-primary/40"}`}
+                                onClick={() => {
+                                  const next = sel
+                                    ? editingActivity.correctIndexes.filter((ci) => ci !== idx)
+                                    : [...editingActivity.correctIndexes, idx].sort((a, b) => a - b);
+                                  updateActivity({ correctIndexes: next, correctIndex: next[0] ?? 0 });
+                                }}
+                                title={sel ? "Marcar como incorrecta" : "Marcar como correcta"}
+                              >
+                                <Check className={`h-4 w-4 ${sel ? "" : "opacity-0"}`} />
+                              </button>
+                              <input className="flex-1 rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={option} onChange={(e) => { const next = [...editingActivity.options]; next[idx] = e.target.value; updateActivity({ options: next }); }} placeholder={`Opcion ${idx + 1}`} />
+                              <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10 shrink-0" onClick={() => { const nextOpts = editingActivity.options.filter((_, oi) => oi !== idx); const nextIdx = editingActivity.correctIndexes.filter((ci) => ci !== idx).map((ci) => (ci > idx ? ci - 1 : ci)); const nextExpl = explanations.filter((_, oi) => oi !== idx); updateActivity({ options: nextOpts, correctIndexes: nextIdx, correctIndex: nextIdx[0] ?? 0, optionExplanations: nextExpl }); }}>Quitar</Button>
+                            </div>
+                            <textarea
+                              className="ml-11 w-[calc(100%-2.75rem)] rounded-lg border border-border/25 bg-background/50 px-3 py-1.5 text-xs text-muted-foreground placeholder:text-muted-foreground/50"
+                              value={explanations[idx] || ""}
+                              onChange={(e) => {
+                                const next = [...explanations];
+                                next[idx] = e.target.value;
+                                updateActivity({ optionExplanations: next });
                               }}
-                              title={sel ? "Marcar como incorrecta" : "Marcar como correcta"}
-                            >
-                              <Check className={`h-4 w-4 ${sel ? "" : "opacity-0"}`} />
-                            </button>
-                            <input className="flex-1 rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={option} onChange={(e) => { const next = [...editingActivity.options]; next[idx] = e.target.value; updateActivity({ options: next }); }} placeholder={`Opcion ${idx + 1}`} />
-                            <Button variant="outline" size="sm" className="text-destructive hover:bg-destructive/10 shrink-0" onClick={() => { const nextOpts = editingActivity.options.filter((_, oi) => oi !== idx); const nextIdx = editingActivity.correctIndexes.filter((ci) => ci !== idx).map((ci) => (ci > idx ? ci - 1 : ci)); updateActivity({ options: nextOpts, correctIndexes: nextIdx, correctIndex: nextIdx[0] ?? 0 }); }}>Quitar</Button>
+                              placeholder={`Explicacion para esta opcion (opcional)`}
+                              rows={2}
+                            />
                           </div>
                         );
                       })}
@@ -695,6 +721,10 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                     <div className="flex gap-2">
                       <Button variant={editingActivity.trueFalseAnswer ? "default" : "outline"} size="sm" onClick={() => updateActivity({ trueFalseAnswer: true })}>Verdadero</Button>
                       <Button variant={!editingActivity.trueFalseAnswer ? "default" : "outline"} size="sm" onClick={() => updateActivity({ trueFalseAnswer: false })}>Falso</Button>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-muted-foreground">Explicacion <span className="font-normal text-muted-foreground/60">(opcional, se muestra al responder)</span></label>
+                      <textarea className="mt-1 min-h-16 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.explicitExplanation} onChange={(e) => updateActivity({ explicitExplanation: e.target.value })} placeholder="Explica por que esta respuesta es correcta..." />
                     </div>
                   </>
                 )}
@@ -720,6 +750,10 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                     <div>
                       <label className="block text-xs font-semibold text-muted-foreground">Salida esperada</label>
                       <textarea className="mt-1 min-h-20 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm font-mono" value={editingActivity.predictionOutput} onChange={(e) => updateActivity({ predictionOutput: e.target.value })} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-muted-foreground">Explicacion <span className="font-normal text-muted-foreground/60">(opcional, se muestra al responder)</span></label>
+                      <textarea className="mt-1 min-h-16 w-full rounded-xl border border-border/35 bg-background/70 px-3 py-2 text-sm" value={editingActivity.explicitExplanation} onChange={(e) => updateActivity({ explicitExplanation: e.target.value })} placeholder="Explica por que esta es la respuesta correcta..." />
                     </div>
                   </>
                 )}
@@ -751,7 +785,7 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                 )}
 
                 {/* Code / Lab */}
-                {(editingActivity.type === "code" || editingActivity.type === "lab" || editingActivity.type === "exercise") && (
+                {(editingActivity.type === "code" || editingActivity.type === "lab") && (
                   <>
                     <div className="grid gap-3 md:grid-cols-2">
                       <div>

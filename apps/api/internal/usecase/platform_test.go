@@ -711,7 +711,7 @@ func TestSubmitContentEmptyCode(t *testing.T) {
 	svc := setupService()
 	repo := svc.repo.(*repository.MockRepository)
 	repo.Users["u1"] = domain.User{ID: "u1", Email: "u@koko.dev", Plan: domain.PlanBase, IsActive: true}
-	repo.UpsertContent(domain.ContentItem{ID: "c1", Type: domain.ContentExercise, Language: "python"})
+	repo.UpsertContent(domain.ContentItem{ID: "c1", Type: domain.ContentCode, Language: "python"})
 	_, err := svc.SubmitContent("u1", "c1", ExecuteRequest{Code: ""})
 	if err == nil {
 		t.Error("expected error for empty code")
@@ -722,7 +722,7 @@ func TestSubmitContentRateLimited(t *testing.T) {
 	svc := setupService()
 	repo := svc.repo.(*repository.MockRepository)
 	repo.Users["u1"] = domain.User{ID: "u1", Email: "u@koko.dev", Plan: domain.PlanBase, IsActive: true}
-	repo.UpsertContent(domain.ContentItem{ID: "c1", Type: domain.ContentExercise, Language: "python"})
+	repo.UpsertContent(domain.ContentItem{ID: "c1", Type: domain.ContentCode, Language: "python"})
 	// Fill rate limit by submitting many times
 	for i := 0; i < 61; i++ {
 		_, _ = svc.SubmitContent("u1", "c1", ExecuteRequest{Code: "print(1)"})
@@ -737,7 +737,7 @@ func TestSubmitContentFreeTrialCompleted(t *testing.T) {
 	svc := setupService()
 	repo := svc.repo.(*repository.MockRepository)
 	repo.Users["u1"] = domain.User{ID: "u1", Email: "u@koko.dev", Plan: domain.PlanFreeTrial, TrialSandboxCompleted: true, IsActive: true}
-	repo.UpsertContent(domain.ContentItem{ID: "c1", Type: domain.ContentExercise, Language: "python"})
+	repo.UpsertContent(domain.ContentItem{ID: "c1", Type: domain.ContentCode, Language: "python"})
 	_, err := svc.SubmitContent("u1", "c1", ExecuteRequest{Code: "print(1)"})
 	if err == nil {
 		t.Error("expected trial completed error")
@@ -751,7 +751,7 @@ func TestApplyProgressGrantsXP(t *testing.T) {
 	repo.Users["u1"] = domain.User{ID: "u1", Email: "u@koko.dev", Plan: domain.PlanBase, GlobalXP: 0, DomainXP: map[string]int{}, Streak: 0, IsActive: true}
 
 	// 25 * 2.0 * (80/100) = 40 XP
-	xp := svc.applyProgress("u1", domain.ContentItem{ID: "c1", Type: domain.ContentExercise, XPReward: 50}, 80)
+	xp := svc.applyProgress("u1", domain.ContentItem{ID: "c1", Type: domain.ContentCode, XPReward: 50}, 80)
 	if xp != 40 {
 		t.Errorf("expected 40 XP, got %d", xp)
 	}
@@ -766,7 +766,7 @@ func TestApplyProgressZeroScoreGrantsNoXP(t *testing.T) {
 	repo := svc.repo.(*repository.MockRepository)
 	repo.XPConfig = domain.XPConfig{Exercise: 25}
 	repo.Users["u1"] = domain.User{ID: "u1", Email: "u@koko.dev", Plan: domain.PlanBase, GlobalXP: 0, DomainXP: map[string]int{}, IsActive: true}
-	xp := svc.applyProgress("u1", domain.ContentItem{ID: "c1", Type: domain.ContentExercise, XPReward: 50}, 0)
+	xp := svc.applyProgress("u1", domain.ContentItem{ID: "c1", Type: domain.ContentCode, XPReward: 50}, 0)
 	if xp != 0 {
 		t.Errorf("expected 0 XP for zero score, got %d", xp)
 	}
@@ -777,7 +777,7 @@ func TestApplyProgressUpdatesStreak(t *testing.T) {
 	repo := svc.repo.(*repository.MockRepository)
 	repo.XPConfig = domain.XPConfig{Exercise: 25}
 	repo.Users["u1"] = domain.User{ID: "u1", Email: "u@koko.dev", Plan: domain.PlanBase, GlobalXP: 0, DomainXP: map[string]int{}, Streak: 0, IsActive: true}
-	svc.applyProgress("u1", domain.ContentItem{ID: "c1", Type: domain.ContentExercise, XPReward: 10}, 80)
+	svc.applyProgress("u1", domain.ContentItem{ID: "c1", Type: domain.ContentCode, XPReward: 10}, 80)
 	u, _ := repo.GetUser("u1")
 	if u.Streak < 1 {
 		t.Errorf("expected streak at least 1, got %d", u.Streak)
@@ -790,7 +790,7 @@ func TestApplyProgressAlreadyCompleted(t *testing.T) {
 	repo.XPConfig = domain.XPConfig{Exercise: 25}
 	repo.Users["u1"] = domain.User{ID: "u1", Email: "u@koko.dev", Plan: domain.PlanBase, GlobalXP: 100, DomainXP: map[string]int{}, IsActive: true}
 	repo.SaveProgress(domain.Progress{UserID: "u1", CompletedLessons: make(map[string]bool), CompletedContent: map[string]int{"c1": 100}})
-	xp := svc.applyProgress("u1", domain.ContentItem{ID: "c1", Type: domain.ContentExercise, XPReward: 50}, 100)
+	xp := svc.applyProgress("u1", domain.ContentItem{ID: "c1", Type: domain.ContentCode, XPReward: 50}, 100)
 	if xp != 0 {
 		t.Errorf("expected 0 XP for already completed content, got %d", xp)
 	}

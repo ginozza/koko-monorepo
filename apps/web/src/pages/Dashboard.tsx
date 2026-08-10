@@ -32,6 +32,13 @@ type SessionUser = {
   avatarPreset?: number;
   equippedIcon?: string;
   equippedFrame?: string;
+  planExpiresAt?: string;
+};
+
+const calculateDaysRemaining = (expiresAt?: string) => {
+  if (!expiresAt) return null;
+  const days = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+  return days > 0 ? days : 0;
 };
 
 type ProgressMe = {

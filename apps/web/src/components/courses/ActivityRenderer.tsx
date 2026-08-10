@@ -12,7 +12,7 @@ import { ProjectNotebook } from "./ProjectNotebook";
 import { KokoWatermark } from "./KokoWatermark";
 import { Play, Trash2, MessageSquare, ExternalLink } from "lucide-react";
 
-type ActivityType = "exercise" | "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code" | "forum";
+type ActivityType = "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code" | "forum";
 
 interface ContentActivity {
   id: string;
@@ -29,6 +29,7 @@ interface ContentActivity {
   readingContent?: string;
   options?: string[];
   correctIndexes?: number[];
+  optionExplanations?: string[];
 }
 
 type ActivityRendererProps = {
@@ -50,7 +51,7 @@ type ActivityRendererProps = {
   }>;
 };
 
-const codeTypes = new Set(["exercise", "exam", "project", "lab", "code"]);
+const codeTypes = new Set(["exam", "project", "lab", "code"]);
 
 // ═══════════════════════════════════════════════
 // LaTeX rendering with KaTeX
@@ -296,18 +297,31 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
 
   if (activity.type === "mcq") {
     const mcqCompleted = completed || mcqFeedback === "correct";
+    const explanations = activity.optionExplanations || [];
+    const showExplanations = mcqCompleted || mcqFeedback === "wrong";
     return (
       <div className="space-y-3">
         {activity.statement && <p className="text-sm font-medium text-foreground" dangerouslySetInnerHTML={{ __html: renderLatex(typeof activity.statement === "string" ? activity.statement : String(activity.statement)) }} />}
         {mcqFeedback === "wrong" && <p className="text-sm text-red-500 font-medium">Incorrecto. Intenta de nuevo.</p>}
         <p className="text-xs text-muted-foreground">Selecciona la opcion correcta:</p>
         <div className="space-y-2">
-          {(activity.options?.length ? activity.options : ["Opcion 1", "Opcion 2", "Opcion 3", "Opcion 4"]).map((opt, i) => (
-            <button key={i} type="button" onClick={() => { if (!mcqCompleted && mcqFeedback !== "wrong") setMcqChoice(i); }} disabled={mcqCompleted}
-              className={`w-full rounded-lg border px-4 py-3 text-left text-sm transition ${mcqCompleted && activity.correctIndexes?.includes(i) ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-600" : mcqFeedback === "wrong" && mcqChoice === i ? "border-red-500/60 bg-red-500/10 text-red-500" : mcqChoice === i ? "border-primary/60 bg-primary/10 text-foreground" : "border-border/40 bg-background/50 text-muted-foreground hover:border-border/70"}`}
-              dangerouslySetInnerHTML={{ __html: renderLatex(opt) }}
-            />
-          ))}
+          {(activity.options?.length ? activity.options : ["Opcion 1", "Opcion 2", "Opcion 3", "Opcion 4"]).map((opt, i) => {
+            const expl = explanations[i] || "";
+            const isCorrect = activity.correctIndexes?.includes(i);
+            const isSelectedWrong = mcqFeedback === "wrong" && mcqChoice === i;
+            const isRevealedCorrect = mcqCompleted && isCorrect;
+            return (
+              <div key={i} className="space-y-1">
+                <button type="button" onClick={() => { if (!mcqCompleted && mcqFeedback !== "wrong") setMcqChoice(i); }} disabled={mcqCompleted}
+                  className={`w-full rounded-lg border px-4 py-3 text-left text-sm transition ${isRevealedCorrect ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-600" : isSelectedWrong ? "border-red-500/60 bg-red-500/10 text-red-500" : mcqChoice === i ? "border-primary/60 bg-primary/10 text-foreground" : "border-border/40 bg-background/50 text-muted-foreground hover:border-border/70"}`}
+                  dangerouslySetInnerHTML={{ __html: renderLatex(opt) }}
+                />
+                {showExplanations && expl && (
+                  <p className={`ml-1 text-xs leading-relaxed rounded-lg px-3 py-1.5 ${isRevealedCorrect ? "text-emerald-600 bg-emerald-500/5" : isSelectedWrong ? "text-red-500 bg-red-500/5" : "text-muted-foreground bg-muted/30"}`} dangerouslySetInnerHTML={{ __html: renderLatex(expl) }} />
+                )}
+              </div>
+            );
+          })}
         </div>
         {!mcqCompleted && mcqFeedback !== "wrong" && <Button type="button" onClick={handleMCQSubmit} disabled={mcqChoice < 0} size="sm">Confirmar respuesta</Button>}
       </div>
@@ -322,9 +336,6 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
 
   // --- forum ---
   if (activity.type === "forum") { return <ForumActivity activity={activity} completed={completed} onComplete={(score) => onComplete(activity.id, score)} />; }
-
-  // --- exercise ---
-  if (activity.type === "exercise") { return <CodeExerciseUI activity={activity} codeDraft={codeDraft} setCodeDraft={setCodeDraft} editorLanguage={editorLanguage} evaluatingCode={evaluatingCode} output={output} runOutput={runOutput} editorContainerRef={editorContainerRef} editorHeight={editorHeight} completed={completed} onRunCode={handleRunCode} onCodeSubmit={handleCodeSubmit} onClear={() => { setRunOutput(""); setOutput([]); }} />; }
 
   // --- exam ---
   if (activity.type === "exam") {
@@ -352,7 +363,7 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
 };
 
 // ═══════════════════════════════════════════════
-// Shared code-exercise UI (used by exercise + code/lab)
+// Shared code UI (used by code/lab/project)
 // ═══════════════════════════════════════════════
 
 function CodeExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, evaluatingCode, output, runOutput, editorContainerRef, editorHeight, completed, onRunCode, onCodeSubmit, onClear }: {
@@ -470,7 +481,7 @@ function TrueFalseActivity({ activity, completed, onComplete }: { activity: Cont
   const tfAnswer = (meta?.trueFalseAnswer as boolean) ?? null;
   const [choice, setChoice] = useState<boolean | null>(null);
   const [feedback, setFeedback] = useState<"correct" | "wrong" | null>(null);
-  if (completed || feedback === "correct") return <div className="space-y-3 rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4"><p className="text-sm font-medium text-emerald-600">Actividad completada</p>{statementText && <p className="text-sm text-muted-foreground" dangerouslySetInnerHTML={{ __html: renderLatex(statementText) }} />}</div>;
+  if (completed || feedback === "correct") return <div className="space-y-3 rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4"><p className="text-sm font-medium text-emerald-600">Actividad completada</p>{statementText && <p className="text-sm text-muted-foreground" dangerouslySetInnerHTML={{ __html: renderLatex(statementText) }} />}{(meta?.explicacion as string) && <p className="text-xs text-emerald-600 bg-emerald-500/5 rounded-lg px-3 py-1.5" dangerouslySetInnerHTML={{ __html: renderLatex(meta.explicacion as string) }} />}</div>;
   return (
     <div className="space-y-4">
       {statementText && <p className="text-sm font-medium text-foreground" dangerouslySetInnerHTML={{ __html: renderLatex(statementText) }} />}
@@ -510,6 +521,7 @@ function OutputPredictionActivity({ activity, completed, onComplete }: { activit
   const expectedLines = correctOutput.replace(/\r/g, "").split("\n").length;
   const textareaRows = Math.min(12, Math.max(3, expectedLines + 1));
 
+  const expl = (meta?.explicacion as string) || "";
   if (completed || feedback === "correct") return (
     <div className="space-y-3 rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4">
       <p className="text-sm font-medium text-emerald-600">Respuesta correcta</p>
@@ -517,6 +529,7 @@ function OutputPredictionActivity({ activity, completed, onComplete }: { activit
       {code && <pre className="bg-muted/50 rounded-lg p-3 text-xs overflow-x-auto"><code className="hljs" dangerouslySetInnerHTML={{ __html: highlightCode(code) }} /></pre>}
       <p className="text-xs text-muted-foreground">Salida:</p>
       <pre className="bg-muted/50 rounded-lg px-3 py-2 text-xs font-mono whitespace-pre-wrap overflow-x-auto">{correctOutput}</pre>
+      {expl && <p className="text-xs text-emerald-600 bg-emerald-500/5 rounded-lg px-3 py-1.5" dangerouslySetInnerHTML={{ __html: renderLatex(expl) }} />}
     </div>
   );
   return (
@@ -663,10 +676,12 @@ function FillBlankActivity({ activity, completed, onComplete }: { activity: Cont
   };
 
   const displayParts = text.replace(/_{2,}\w*/g, "___").split("___");
+  const fbExpl = (meta?.explicacion as string) || "";
   if (completed) return (
     <div className="space-y-3 rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4">
       <p className="text-sm font-medium text-emerald-600">Actividad completada</p>
       <p className="text-sm text-muted-foreground leading-relaxed">{displayParts.map((part, i) => (<span key={i}>{part}{i < expectedAnswers.length && <span className="inline-block mx-1 text-sm text-emerald-600 font-semibold">{expectedAnswers[i]}</span>}</span>))}</p>
+      {fbExpl && <p className="text-xs text-emerald-600 bg-emerald-500/5 rounded-lg px-3 py-1.5" dangerouslySetInnerHTML={{ __html: renderLatex(fbExpl) }} />}
     </div>
   );
 
@@ -694,6 +709,7 @@ function ShortAnswerActivity({ activity, shortAnswer, setShortAnswer, submitted,
   submitted: boolean; setSubmitted: (v: boolean) => void; completed: boolean; onComplete: (score: number) => void;
 }) {
   const meta = parseActivityMeta(activity.readingContent);
+  const saExpl = (meta?.explicacion as string) || "";
   const expectedAnswer = (meta?.shortAnswer as string) || "";
   const isCompleted = completed || submitted;
   return (
@@ -705,6 +721,7 @@ function ShortAnswerActivity({ activity, shortAnswer, setShortAnswer, submitted,
           <p className="text-xs font-medium text-muted-foreground">Tu respuesta:</p>
           <p className="text-sm text-foreground whitespace-pre-wrap">{shortAnswer}</p>
           {expectedAnswer && <><p className="text-xs font-medium text-muted-foreground mt-3">Respuesta esperada:</p><p className="text-sm text-emerald-600 whitespace-pre-wrap">{expectedAnswer}</p></>}
+          {saExpl && <p className="text-xs text-emerald-600 bg-emerald-500/5 rounded-lg px-3 py-1.5 mt-2" dangerouslySetInnerHTML={{ __html: renderLatex(saExpl) }} />}
         </div>
       ) : (
         <>

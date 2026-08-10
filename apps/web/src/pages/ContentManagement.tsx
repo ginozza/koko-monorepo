@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { csrfHeaders } from "@/lib/csrf";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   BookMarked,
   Clock,
+  Download,
   Edit,
   Eye,
   GraduationCap,
@@ -15,6 +16,7 @@ import {
   Save,
   Send,
   Trash2,
+  Upload,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +28,7 @@ import { MonitorMultiSelect } from "@/components/forms/MonitorMultiSelect";
 import { ClassEditor } from "@/components/forms/ClassEditor";
 import { StyledSelect } from "@/components/ui/StyledSelect";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import { AIChatButton } from "@/components/ai/AIChatButton";
+import { validateCourseJSON } from "@/lib/courseJsonValidator";
 import {
   DndContext,
   closestCenter,
@@ -82,7 +84,6 @@ type ActivityType =
   | "code"
   | "lab"
   | "video"
-  | "exercise"
   | "exam"
   | "project";
 
@@ -134,6 +135,7 @@ type ActivityDraft = {
   examMode?: "mcq" | "code";
   examQuestions?: ExamQuestion[];
   libraries?: string[];
+  explicitExplanation: string;
 };
 
 type ClassDraft = {
@@ -182,6 +184,19 @@ const slugify = (value: string) => value
   .replace(/^-+|-+$/g, "")
   .slice(0, 32);
 const buildCourseID = (title: string, domain: string) => `${domain}-${slugify(title) || "curso"}-${randomSuffix()}`;
+
+const downloadCourse = (course: CourseDraft) => {
+  const json = JSON.stringify(course, null, 2);
+  const blob = new Blob([json], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${slugify(course.title) || "curso"}.json`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
 
 const monacoLangFromCodeLanguage = (language: CodeLanguage): "python" | "c" => (
   language === "c" ? "c" : "python"
@@ -319,7 +334,7 @@ const emptyActivity = (type: ActivityType): ActivityDraft => ({
     { id: `pair-${nowID()}`, left: "", right: "" },
     { id: `pair-${nowID()}`, left: "", right: "" },
   ],
-  testCases: type === "code" || type === "lab" || type === "exercise" || (type === "exam") ? [{ id: `case-${nowID()}`, input: "", expectedOutput: "", hidden: false }] : [],
+  testCases: type === "code" || type === "lab" || (type === "exam") ? [{ id: `case-${nowID()}`, input: "", expectedOutput: "", hidden: false }] : [],
   bunnyVideoId: "",
   videoUrl: "",
   examMode: type === "exam" ? "mcq" : undefined,
@@ -344,16 +359,15 @@ const activityTypeLabel: Record<ActivityType, string> = {
   code: "Codigo",
   lab: "Laboratorio",
   video: "Video",
-  exercise: "Ejercicio",
   exam: "Examen",
   project: "Proyecto",
 };
 
 const allowedTypesByTier = (tier: TierType): ActivityType[] => {
   if (tier === "pro") {
-    return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "exercise", "exam", "project"];
+    return ["reading", "video", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "exam", "project"];
   }
-  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab", "exercise"];
+  return ["reading", "mcq", "true_false", "fill_blank", "short_answer", "output_prediction", "matching", "code", "lab"];
 };
 
 
@@ -375,8 +389,7 @@ const recalculateCourseMetrics = (course: CourseDraft): CourseDraft => {
           case "video": xp += 15; break;
           case "code": xp += 30; break;
           case "lab": xp += 40; break;
-          case "exercise": xp += 30; break;
-          case "exam": xp += 50; break;
+            case "exam": xp += 50; break;
           case "project": xp += 80; break;
           default: xp += 10;
         }
@@ -431,6 +444,8 @@ const normalizeStoredCourses = (courses: CourseDraft[]): CourseDraft[] => course
         options: rawOptions.length >= 2 ? rawOptions : ["", ""],
         correctIndexes: correctIndexes.length > 0 ? correctIndexes : [0],
         correctIndex: correctIndexes[0] ?? 0,
+        optionExplanations: Array.isArray(activity.optionExplanations) ? activity.optionExplanations : [],
+        explicitExplanation: activity.explicitExplanation ?? "",
         testCases,
         matchingPairs,
         examQuestions,
@@ -606,6 +621,10 @@ const ContentManagement = () => {
   const [courseSuccess, setCourseSuccess] = useState("");
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [learningPaths, setLearningPaths] = useState<{ id: string; domain: string; title: string }[]>([]);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const replaceFileRef = useRef<HTMLInputElement | null>(null);
+  const [importErrors, setImportErrors] = useState<string[] | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const refreshCatalog = async () => {
     const loaded = await readRemoteCourses();
@@ -1026,6 +1045,114 @@ const ContentManagement = () => {
     ? parseMarkdownPreviewBlocks(editingActivity.readingContent)
     : [];
 
+  const handleImportFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (event.target) event.target.value = "";
+    setImportErrors(null); setCourseError(""); setCourseSuccess("");
+    if (!file) return;
+    if (!/\.json$/i.test(file.name)) { setImportErrors(["Solo se aceptan archivos .json."]); return; }
+    if (file.size > 4 * 1024 * 1024) { setImportErrors(["El archivo supera los 4MB."]); return; }
+    setImporting(true);
+    try {
+      const text = (await file.text()).replace(/^﻿/, "");
+      let parsed: unknown;
+      try { parsed = JSON.parse(text); }
+      catch (e) { setImportErrors([`JSON invalido: ${e instanceof Error ? e.message : "error de sintaxis"}`]); return; }
+      const result = validateCourseJSON(parsed);
+      if (!result.ok) { setImportErrors(result.errors); return; }
+
+      let imported = normalizeStoredCourses(result.courses as CourseDraft[]);
+      imported = imported.map((c) => ({
+        ...c,
+        status: "draft",
+        createdBy: c.createdBy || user?.username || "unknown",
+        createdAt: c.createdAt || new Date().toISOString(),
+        level: c.level || "intermediate",
+      }));
+
+      const nextCourses = [...courses];
+      const existingIds = new Map<string, number>(); // id → index in nextCourses
+      nextCourses.forEach((c, i) => existingIds.set(c.id, i));
+
+      let added = 0;
+      let replaced = 0;
+
+      for (const c of imported) {
+        if (existingIds.has(c.id)) {
+          // Replace existing course with same ID
+          const idx = existingIds.get(c.id)!;
+          nextCourses[idx] = { ...c, status: nextCourses[idx].status, createdBy: nextCourses[idx].createdBy, createdAt: nextCourses[idx].createdAt };
+          replaced++;
+        } else {
+          nextCourses.push(c);
+          existingIds.set(c.id, nextCourses.length - 1);
+          added++;
+        }
+      }
+
+      setCourses(nextCourses);
+      if (catalogReady) {
+        await persistCourses(nextCourses);
+        window.dispatchEvent(new Event("catalog-updated"));
+      }
+
+      const parts: string[] = [];
+      if (added > 0) parts.push(`${added} curso(s) agregado(s)`);
+      if (replaced > 0) parts.push(`${replaced} curso(s) reemplazado(s)`);
+      setCourseSuccess(parts.join(", ") + ".");
+      setTab("courses");
+    } catch {
+      setCourseError("No se pudo guardar el catalogo en el servidor. Revisa tu conexion.");
+      void refreshCatalog();
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const handleReplaceCourse = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (event.target) event.target.value = "";
+    setImportErrors(null); setCourseError(""); setCourseSuccess("");
+    if (!file) return;
+    if (!/\.json$/i.test(file.name)) { setImportErrors(["Solo se aceptan archivos .json."]); return; }
+    if (file.size > 4 * 1024 * 1024) { setImportErrors(["El archivo supera los 4MB."]); return; }
+    setImporting(true);
+    try {
+      const text = (await file.text()).replace(/^﻿/, "");
+      let parsed: unknown;
+      try { parsed = JSON.parse(text); }
+      catch (e) { setImportErrors([`JSON invalido: ${e instanceof Error ? e.message : "error de sintaxis"}`]); return; }
+      const result = validateCourseJSON(parsed);
+      if (!result.ok) { setImportErrors(result.errors); return; }
+
+      let [replacement] = normalizeStoredCourses(result.courses as CourseDraft[]);
+      if (!replacement) { setImportErrors(["El archivo no contiene un curso valido."]); return; }
+
+      // Preserve current course metadata
+      replacement = {
+        ...replacement,
+        id: editingCourse!.id,
+        status: editingCourse!.status,
+        createdBy: editingCourse!.createdBy,
+        createdAt: editingCourse!.createdAt,
+      };
+
+      const updated = courses.map((c) => c.id === editingCourse!.id ? replacement! : c);
+      setCourses(updated);
+      setEditingCourse(replacement!);
+      if (catalogReady) {
+        await persistCourses(updated);
+        window.dispatchEvent(new Event("catalog-updated"));
+      }
+      setCourseSuccess("Curso reemplazado correctamente.");
+    } catch {
+      setCourseError("No se pudo guardar el catalogo en el servidor.");
+      void refreshCatalog();
+    } finally {
+      setImporting(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="bn-page">
@@ -1042,7 +1169,16 @@ const ContentManagement = () => {
 
   return (
     <div className="bn-page">
-      <AIChatButton currentCourse={editingCourse as Record<string, unknown> | null} username={user?.username} />
+      <input ref={fileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={handleImportFile} />
+      <input ref={replaceFileRef} type="file" accept=".json,application/json" className="hidden" onChange={handleReplaceCourse} />
+      {importErrors ? (
+        <div className="mb-4 rounded-xl border border-destructive/40 bg-destructive/10 p-4">
+          <p className="text-sm font-semibold text-destructive mb-2">Errores de validacion ({importErrors.length}):</p>
+          <ul className="text-xs text-destructive/90 list-disc list-inside space-y-0.5 font-mono max-h-64 overflow-y-auto">
+            {importErrors.map((err, i) => <li key={i}>{err}</li>)}
+          </ul>
+        </div>
+      ) : null}
 
       <AlertDialog open={deleteConfirm !== null} onOpenChange={(open) => { if (!open) setDeleteConfirm(null); }}>
         <AlertDialogContent>
@@ -1096,6 +1232,13 @@ const ContentManagement = () => {
             }`}
           >
             Crear curso
+          </button>
+          <button
+            onClick={() => { setImportErrors(null); fileInputRef.current?.click(); }}
+            disabled={importing}
+            className="ml-auto px-4 py-3 text-sm font-semibold text-muted-foreground hover:text-foreground transition flex items-center gap-1.5"
+          >
+            <Upload className="h-4 w-4" /> {importing ? "Importando..." : "Importar"}
           </button>
           {editingCourse ? (
             <button
@@ -1163,6 +1306,14 @@ const ContentManagement = () => {
                           onClick={() => navigate(`/instructor/content/preview/${course.id}`)}
                         >
                           <Eye className="h-4 w-4" /> Vista previa
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="gap-1.5"
+                          onClick={() => downloadCourse(course)}
+                        >
+                          <Download className="h-4 w-4" /> Descargar
                         </Button>
                         <Button
                           variant="outline"
@@ -1308,6 +1459,16 @@ const ContentManagement = () => {
                     className="gap-2"
                   >
                     <Eye className="h-4 w-4" /> Vista previa
+                  </Button>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5"
+                    disabled={importing}
+                    onClick={() => { setImportErrors(null); replaceFileRef.current?.click(); }}
+                  >
+                    <Upload className="h-4 w-4" /> {importing ? "..." : "Reemplazar"}
                   </Button>
 
                   {user?.role === "instructor" && (

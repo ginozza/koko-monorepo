@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 export interface ContentItem {
   id: string;
   lessonId: string;
-  type: "exercise" | "exam" | "lab" | "project";
+  type: "exam" | "lab" | "project";
   title: string;
   statement: string;
   language: string;

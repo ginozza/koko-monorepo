@@ -1106,15 +1106,15 @@ func (r *PostgresRepository) GetLearningProfileRaw(userID string) domain.Learnin
 	var raw domain.LearningProfileRaw
 	since30 := time.Now().AddDate(0, 0, -30)
 
-	// Code types: code, lab, exercise, project
+	// Code types: code, lab, project
 	// Theory types: mcq, exam, true_false, fill_blank, short_answer, output_prediction, matching
 
 	// --- Code axis: pass rate + avg score ---
 	r.db.QueryRow(`
 		SELECT
-			COUNT(*) FILTER (WHERE meta->>'type' IN ('code','lab','exercise','project'))                             AS total,
-			COUNT(*) FILTER (WHERE meta->>'type' IN ('code','lab','exercise','project') AND meta->>'score' = '100') AS passed,
-			COALESCE(SUM((meta->>'score')::int) FILTER (WHERE meta->>'type' IN ('code','lab','exercise','project') AND meta->>'score' IS NOT NULL), 0) AS score_sum
+			COUNT(*) FILTER (WHERE meta->>'type' IN ('code','lab','project'))                             AS total,
+			COUNT(*) FILTER (WHERE meta->>'type' IN ('code','lab','project') AND meta->>'score' = '100') AS passed,
+			COALESCE(SUM((meta->>'score')::int) FILTER (WHERE meta->>'type' IN ('code','lab','project') AND meta->>'score' IS NOT NULL), 0) AS score_sum
 		FROM audit_logs
 		WHERE actor_id = $1 AND action = 'submit_content'`,
 		userID,
