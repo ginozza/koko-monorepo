@@ -1,6 +1,6 @@
 # Koko — Lista de pendientes
 
-> Actualizado: 2026-07-13
+> Actualizado: 2026-08-10
 
 ## Admin — Mejoras pendientes
 
@@ -31,6 +31,22 @@ Actualmente las ramas (Learning Paths) se crean desde Admin > Contenido LMS > Cr
 
 **Ideal:** Agregar un botón de eliminar con confirmación en el listado de ramas. Validar que no tenga cursos activos antes de borrar.
 
+### 4. Sistema de imágenes y almacenamiento de assets para cursos
+
+Actualmente las imágenes en el contenido de cursos solo funcionan por **hotlinking de URLs externas** con sintaxis markdown `![alt](https://...)`. No hay sistema de upload, almacenamiento, ni CDN para assets.
+
+**Lo que falta:**
+
+- **Endpoint de upload de imágenes** — `POST /api/instructor/upload` o similar para que instructores suban imágenes desde el editor de cursos
+- **Almacenamiento** — integrar con Bunny Storage (ya hay credenciales en `.env.example`), S3, o Cloudflare R2 para persistir los blobs
+- **CDN para servir imágenes** — servir las imágenes subidas desde un dominio público con cacheo
+- **Campo `imageUrl` en actividades** — actualmente ninguna actividad tiene campo de imagen. Las imágenes solo funcionan dentro de `readingContent` (markdown) en `reading`, `code`/`lab` y `forum`. Los tipos `mcq`, `true_false`, `fill_blank`, `short_answer`, `output_prediction`, `matching`, `exam`, `project` **no pueden mostrar imágenes** porque usan `renderLatex` o texto plano, no `renderMarkdown`
+- **Extender `renderLatex`** o migrar esos tipos a `renderMarkdown` para que soporten `![alt](url)` en enunciados, opciones, y explicaciones
+- **UI de subida en el editor** — botón para seleccionar/imagen desde ClassEditor, insertar automáticamente en el campo de contenido, mostrar preview
+- **Validación en import JSON** — soportar URLs de imagen en el validador y en la guía de formato
+
+**Prioridad:** Alta. Sin esto, los cursos dependen de URLs externas que pueden romperse, y la mitad de los tipos de actividad no pueden incluir imágenes en sus enunciados.
+
 ---
 
 ## Bugs
@@ -51,8 +67,12 @@ Actualmente las ramas (Learning Paths) se crean desde Admin > Contenido LMS > Cr
 
 ## Mejoras generales (backlog)
 
-- [ ] Sistema de recuperación de contraseña funcional (requiere configurar SMTP)
+- [x] Sistema de recuperación de contraseña funcional (requiere configurar SMTP) ✅
+- [x] Tests end-to-end (Playwright — 15 tests: auth flows, content management, course workspace) ✅
+- [x] Import/export de cursos en JSON con validador estricto ✅
+- [x] Estándar de creación de cursos para LLMs (`CONTEXTO_CREACION_CURSOS.md`) ✅
 - [ ] Unificar sistema de toasts (elegir entre shadcn toast y sonner)
 - [ ] Extraer componente `EmptyState` para todos los mensajes "sin datos"
 - [ ] Tests end-to-end para el flujo de creación y aprobación de cursos
 - [ ] Paginación en el catálogo de cursos
+- [ ] Corregir bugs de ContentManagement: `handleSubmitForApproval` (lee `editingCourse` después de que `saveEditedCourse` lo pone en null), `handleDeleteCourse` (no restaura el curso al fallar el PUT), y `level` mismatch español vs inglés
