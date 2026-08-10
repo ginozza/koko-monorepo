@@ -287,12 +287,16 @@ Campos adicionales: `readingContent` (string).
 |---|---|---|---|
 | `language` | Sí | `"python"` o `"c"` o `"cpp"` | Lenguaje (cpp se normaliza a C) |
 | `starterCode` | No | string | Código inicial |
-| `expectedOutput` | No | string | Salida esperada (caso simple sin testCases) |
-| `testCases` | Sí | TestCase[] | Mínimo 1 caso de prueba |
+| `expectedOutput` | No | string | Descripción general de la salida esperada. Es un string descriptivo para el estudiante, NO un array de casos de prueba |
+| `testCases` | Sí | TestCase[] | Mínimo 1 caso de prueba. Cada caso ejecuta el código con `input` y compara la salida real con `expectedOutput` |
 | `testCases[].id` | Sí | string | ID único del caso |
-| `testCases[].input` | Sí | string | Entrada al programa |
-| `testCases[].expectedOutput` | Sí | string | Salida esperada |
+| `testCases[].input` | Sí | string | Entrada que recibe el programa |
+| `testCases[].expectedOutput` | Sí | string | Salida exacta que el programa debe producir para esta entrada. NO es una descripción, es la salida textual exacta |
 | `testCases[].hidden` | No | boolean | Si es `true`, el estudiante no ve este caso |
+
+**IMPORTANTE: No confundir `expectedOutput` de la actividad con `testCases[].expectedOutput`.**
+- `actividad.expectedOutput` = descripción textual para el estudiante (opcional)
+- `testCases[n].expectedOutput` = salida exacta que el programa debe producir (requerido, es la validación automática)
 
 ---
 

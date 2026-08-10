@@ -110,23 +110,30 @@ Cuando se comparte material de una clase real (PDF del programa, apuntes, parcia
 ### Por curso
 - **4 a 8 clases** por curso
 - Cada clase cubre **un tema o unidad temática**
+- **`tier` siempre es `"base"`** — no usar `"pro"` a menos que se indique explícitamente
+- **`subtitle`**: un párrafo corto pero cautivador (2-3 oraciones). Puede usar distintos estilos:
+  - **Intrigante**: plantear una pregunta o misterio que el curso resuelve
+  - **Académico**: declarar la importancia formal del tema en la disciplina
+  - **Atractivo**: describir el valor práctico o profesional de lo que se va a aprender
+  - Ejemplo intrigante: *"Cada vez que ejecutás un programa, hay un sistema que decide quién va primero, quién espera y quién muere. ¿Cómo lo hace?"*
+  - Ejemplo académico: *"La planificación de procesos es el núcleo de todo sistema operativo moderno. Este curso cubre los algoritmos fundamentales, su análisis matemático y su implementación."*
 - La **última clase es la clase de evaluación final**. Es una clase normal, con actividades variadas (mcq, true_false, fill_blank, short_answer, output_prediction, matching) que cubren todo el curso. El último ejercicio es típicamente un `code` integrador, **si el curso lo amerita**. Cursos puramente teóricos (ej. arquitectura de computadores, teoría de la computación) pueden no tener ejercicio de código final
 - No existe un tipo de actividad `exam`. La evaluación final se construye con actividades normales
 
 ### Por clase
-- **3 lecturas** en promedio, intercaladas con ejercicios
+- **3 lecturas** intercaladas con al menos **3 ejercicios** (mínimo 1 ejercicio después de cada lectura)
 - Cada lectura introduce un concepto nuevo
-- Después de cada lectura, al menos un ejercicio de verificación (mcq, true_false, fill_blank)
-- **Las clases temáticas terminan con un ejercicio de código** (type: `code`) que integra lo aprendido
-- Estructura típica de una clase temática:
+- Los ejercicios deben variar en tipo (no poner 3 MCQ seguidos). Usar: mcq, true_false, fill_blank, short_answer, output_prediction, matching
+- **Las clases temáticas terminan con un ejercicio de código** (type: `code`) que integra lo aprendido. Este cuenta como uno de los 3 ejercicios mínimos
+- Estructura típica de una clase temática (6+ actividades: 3 lecturas + 3+ ejercicios):
   ```
   Lectura 1 (teoría)
-  → MCQ o true_false (verificación rápida)
+  → Ejercicio 1 — mcq o true_false (verificación rápida)
   → Lectura 2 (profundización)
-  → Fill blank o short_answer (precisión técnica)
+  → Ejercicio 2 — fill_blank o short_answer (precisión técnica)
   → Lectura 3 (aplicación)
-  → Output prediction (razonamiento)
-  → Código (ejercicio integrador final)
+  → Ejercicio 3 — output_prediction o matching (razonamiento)
+  → Ejercicio 4 — code (cierre integrador)
   ```
 - Estructura típica de la clase final (evaluación):
   ```
@@ -212,7 +219,25 @@ Cuando se comparte material de una clase real (PDF del programa, apuntes, parcia
 - Proporcionar `starterCode` con la estructura base
 - 2-4 `testCases` que cubran: caso normal, caso borde, caso de error
 - Al menos un test case debe ser `"hidden": true`
-- Incluir `expectedOutput` para feedback inmediato
+
+**IMPORTANTE — `testCases` vs `expectedOutput`:** NO son lo mismo. No los confundas.
+
+- **`testCases`** es un array de objetos `{ id, input, expectedOutput }`. Cada test case ejecuta el código del estudiante con `input` como entrada y compara la salida real con `expectedOutput`. Son pruebas automáticas que validan la solución.
+- **`expectedOutput`** (campo directo de la actividad) es un string opcional que describe la salida esperada general para mostrar en la UI como feedback inmediato. NO es un array de casos de prueba.
+
+Ejemplo correcto:
+```json
+{
+  "type": "code",
+  "expectedOutput": "El programa imprime los tiempos de espera y retorno de cada proceso.",
+  "testCases": [
+    { "id": "tc1", "input": "3\nP1 0 8\nP2 1 4", "expectedOutput": "P1: 0 8\nP2: 7 11" },
+    { "id": "tc2", "input": "2\nA 0 10\nB 3 5", "expectedOutput": "A: 0 10\nB: 7 12", "hidden": true }
+  ]
+}
+```
+
+El `expectedOutput` de cada test case es la salida exacta que el programa debe producir para esa entrada. El `expectedOutput` de la actividad es una descripción para el estudiante.
 
 ### `lab` — Laboratorio
 **Cuándo**: SOLO para Python. Ejercicios más extensos con librerías.
