@@ -121,7 +121,7 @@ Cuando se comparte material de una clase real (PDF del programa, apuntes, parcia
 - No existe un tipo de actividad `exam`. La evaluación final se construye con actividades normales
 
 ### Por clase
-- **3 lecturas** intercaladas con al menos **3 ejercicios** (mínimo 1 ejercicio después de cada lectura)
+- **3 lecturas** intercaladas con al menos **3 ejercicios** (es decir mínimo 3 ejercicios después de cada lectura)
 - Cada lectura introduce un concepto nuevo
 - Los ejercicios deben variar en tipo (no poner 3 MCQ seguidos). Usar: mcq, true_false, fill_blank, short_answer, output_prediction, matching
 - **Las clases temáticas terminan con un ejercicio de código** (type: `code`) que integra lo aprendido. Este cuenta como uno de los 3 ejercicios mínimos
