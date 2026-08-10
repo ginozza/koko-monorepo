@@ -304,9 +304,9 @@ func TestScheduleMentoringBase(t *testing.T) {
 	svc := setupService()
 	repo := svc.repo.(*repository.MockRepository)
 	repo.Users["u1"] = domain.User{ID: "u1", Role: "learner", Plan: domain.PlanBase}
-	repo.Sessions["s1"] = domain.MentoringSession{ID: "s1", MonitorID: "m1", Status: domain.SessionStatusUpcoming, ScheduledAt: time.Now().Add(24 * time.Hour), MaxAttendees: 5, PricePerSeat: 15000}
+	repo.Sessions["s1"] = domain.MentoringSession{ID: "s1", MonitorID: "m1", Status: domain.SessionStatusUpcoming, ScheduledAt: time.Now().Add(24 * time.Hour), MaxAttendees: 5}
 	if err := svc.ScheduleMentoring("u1", "s1"); err != nil {
-		t.Fatalf("Base should be able to book (paid): %v", err)
+		t.Fatalf("Base should be able to book free session: %v", err)
 	}
 }
 
