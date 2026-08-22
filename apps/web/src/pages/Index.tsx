@@ -3,18 +3,17 @@ import LandingHeader from "@/components/landing/LandingHeader";
 import HeroSection from "@/components/landing/HeroSection";
 import PathsSection from "@/components/landing/PathsSection";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
-import PlatformPreviewSection from "@/components/landing/PlatformPreviewSection";
 import CommunitySection from "@/components/landing/CommunitySection";
-import WhyDifferentSection from "@/components/landing/WhyDifferentSection";
 import FAQSection from "@/components/landing/FAQSection";
 import PricingSection from "@/components/landing/PricingSection";
 import LandingFooter from "@/components/landing/LandingFooter";
+import { StickyStack } from "@/components/ui/StickyStack";
 
 const Index = () => {
   return (
     <>
       <Helmet>
-        <title>koko — Aprende compiladores, IA y sistemas operativos</title>
+        <title>koko - Aprende compiladores, IA y sistemas operativos</title>
         <meta name="description" content="Plataforma académica universitaria. Teoría, práctica y ejecución real de código en compiladores, inteligencia artificial y sistemas operativos." />
         <link rel="canonical" href="https://kokoacademy.xyz" />
       </Helmet>
@@ -22,10 +21,15 @@ const Index = () => {
         <LandingHeader />
         <main>
           <HeroSection />
-          <PathsSection />
-          <PlatformPreviewSection />
-          <HowItWorksSection />
-          <WhyDifferentSection />
+          
+          {/* GSAP Sticky Stack para el funnel de convencimiento */}
+          <StickyStack 
+            cards={[
+              <PathsSection key="paths" />,
+              <HowItWorksSection key="how" />,
+            ]} 
+          />
+
           <CommunitySection />
           <PricingSection />
           <FAQSection />

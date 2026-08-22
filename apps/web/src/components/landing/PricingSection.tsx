@@ -24,6 +24,7 @@ type Plan = {
   id: string;
   name: string;
   price: string;
+  originalPrice?: string;
   numericPrice: number;
   description: string;
   sharedFeatures: PlanFeature[];
@@ -40,8 +41,9 @@ const plans: Plan[] = [
   {
     id: "base",
     name: "Base",
-    price: "29.9k",
-    numericPrice: 29900,
+    price: "12.9k",
+    originalPrice: "49.9k",
+    numericPrice: 12900,
     description: "Aprende a tu ritmo con contenido técnico de calidad.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
@@ -57,8 +59,9 @@ const plans: Plan[] = [
   {
     id: "pro",
     name: "Pro",
-    price: "69.9k",
-    numericPrice: 69900,
+    price: "29.9k",
+    originalPrice: "69.9k",
+    numericPrice: 29900,
     description: "Todo lo de Base más monitorías académicas incluidas.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
@@ -74,8 +77,9 @@ const plans: Plan[] = [
   {
     id: "plus",
     name: "Plus",
-    price: "99.9k",
-    numericPrice: 99900,
+    price: "49.9k",
+    originalPrice: "99.9k",
+    numericPrice: 49900,
     description: "Todo lo de Pro más cursos en video con mayor detalle.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
@@ -202,6 +206,11 @@ const PricingSection = ({ hideHeading = false }: { hideHeading?: boolean }) => {
 
               <div className="mb-6">
                 <span className="text-3xl font-extrabold text-foreground">
+                  {plan.originalPrice && (
+                    <span className="text-lg line-through text-muted-foreground mr-2 font-medium">
+                      ${plan.originalPrice}
+                    </span>
+                  )}
                   {getMonthlyPrice(plan)}
                 </span>
                 <span className="text-sm text-warm-gray">

@@ -28,7 +28,7 @@ const PlatformPreviewSection = () => {
           {/* Feature 1: Editor Integrado (Full Width Horizontal Card) */}
           <div className="group relative flex flex-col md:flex-row items-center gap-10 rounded-2xl border border-cream-border bg-background p-8 lg:p-12 shadow-sm transition-all hover:shadow-md overflow-hidden">
             <div className="flex-1 space-y-6 z-10">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-purple/10 text-purple">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-terracotta/10 text-terracotta">
                 <Code2 className="h-6 w-6" />
               </div>
               <h3 className="text-2xl font-bold text-foreground">
@@ -50,7 +50,7 @@ const PlatformPreviewSection = () => {
             {/* Feature 2 */}
             <div className="group relative flex flex-col gap-6 rounded-2xl border border-cream-border bg-background p-8 lg:p-10 shadow-sm transition-all hover:shadow-md overflow-hidden">
               <div className="space-y-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple/10 text-purple">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-terracotta/10 text-terracotta">
                   <Trophy className="h-5 w-5" />
                 </div>
                 <h3 className="text-xl font-bold text-foreground">Perfil adaptativo</h3>
@@ -68,7 +68,7 @@ const PlatformPreviewSection = () => {
             {/* Feature 3 */}
             <div className="group relative flex flex-col gap-6 rounded-2xl border border-cream-border bg-background p-8 lg:p-10 shadow-sm transition-all hover:shadow-md overflow-hidden">
               <div className="space-y-4">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-purple/10 text-purple">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-terracotta/10 text-terracotta">
                   <Users className="h-5 w-5" />
                 </div>
                 <h3 className="text-xl font-bold text-foreground">Monitorías en vivo</h3>
