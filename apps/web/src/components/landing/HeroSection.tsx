@@ -116,11 +116,11 @@ const HeroSection = () => {
           >
             <h1 className="mb-6 text-5xl font-serif font-bold leading-[1.05] tracking-tight text-foreground md:text-6xl lg:text-[72px]">
               Deja de ser un espectador.<br/>
-              <span className="text-terracotta italic">Escribe código.</span>
+              <span className="text-terracotta italic">Domina los fundamentos.</span>
             </h1>
             
             <p className="mb-8 text-xl text-warm-gray leading-relaxed max-w-[500px]">
-              Ciencias de la computación con rigor universitario. Domina Compiladores, SO e Inteligencia Artificial en servidores aislados reales.
+              Domina Compiladores, SO e Inteligencia Artificial.
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4">
