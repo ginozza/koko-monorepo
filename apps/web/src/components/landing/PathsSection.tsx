@@ -10,7 +10,7 @@ const paths = [
     color: "text-terracotta",
     bg: "bg-terracotta/10",
     gradient: "from-terracotta/5 to-transparent",
-    href: "/courses/operating-systems",
+    href: "/courses",
   },
   {
     title: "Compiladores",
@@ -21,7 +21,7 @@ const paths = [
     color: "text-emerald-600",
     bg: "bg-emerald-500/10",
     gradient: "from-emerald-500/5 to-transparent",
-    href: "/courses/compilers",
+    href: "/courses",
   },
   {
     title: "Inteligencia Artificial",
@@ -32,7 +32,7 @@ const paths = [
     color: "text-terracotta",
     bg: "bg-terracotta/10",
     gradient: "from-terracotta/5 to-transparent",
-    href: "/courses/artificial-intelligence",
+    href: "/courses",
   },
 ];
 

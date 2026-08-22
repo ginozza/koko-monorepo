@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import { csrfHeaders } from "@/lib/csrf";
 
 export type User = {
   id: string;
@@ -57,7 +58,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const logout = async () => {
     try {
-      await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+      await fetch("/api/auth/logout", { 
+        method: "POST", 
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...csrfHeaders() }
+      });
       setUser(null);
       window.location.href = "/login";
     } catch (e) {

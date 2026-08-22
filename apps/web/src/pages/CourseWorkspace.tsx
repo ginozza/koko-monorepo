@@ -10,7 +10,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import { csrfHeaders } from "@/lib/csrf";
 import { playSound } from "@/lib/sound";
 import { toast } from "sonner";
-import PlatformHeader from "@/components/layout/PlatformHeader";
 
 interface GuidedCourse {
   id: string;
@@ -402,7 +401,6 @@ const CourseWorkspace = () => {
   if (isProLocked) {
     return (
       <div className="bn-page">
-        <PlatformHeader user={user} />
         <main className="bn-container py-10">
           <Card className="border-border/60 bg-card/40">
             <CardHeader>
@@ -423,7 +421,6 @@ const CourseWorkspace = () => {
   if (!course) {
     return (
       <div className="bn-page">
-        <PlatformHeader user={user} />
         <main className="bn-container py-10">
           <Card className="border-border/60 bg-card/40">
             <CardContent className="pt-6 text-center text-sm text-muted-foreground">
@@ -438,7 +435,6 @@ const CourseWorkspace = () => {
   if (loading) {
     return (
       <div className="bn-page">
-        <PlatformHeader user={user} />
         <main className="bn-container py-10">
           <CourseWorkspaceSkeleton />
         </main>
@@ -450,7 +446,6 @@ const CourseWorkspace = () => {
     // Show celebration screen only immediately after finishing (earnedBadge is only set by finishCourse())
     return (
       <div className="bn-page">
-        <PlatformHeader user={user} />
         <main className="bn-container py-16">
           <div className="mx-auto max-w-lg text-center">
             <div className="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-full bg-emerald-500/20">
