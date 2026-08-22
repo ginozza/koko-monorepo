@@ -1893,11 +1893,19 @@ func (r *PostgresRepository) GetLearningPath(id string) (domain.LearningPath, bo
 	return p, true
 }
 
+func (r *PostgresRepository) ArchiveMissingCourses(validIDs []string) error {
+	if len(validIDs) == 0 {
+		return nil
+	}
+	_, err := r.db.Exec(`UPDATE guided_courses SET status = 'archived' WHERE id != ALL($1)`, pq.Array(validIDs))
+	return err
+}
+
 func (r *PostgresRepository) ListGuidedCourses(offset, limit int) ([]domain.GuidedCourse, int) {
 	var total int
-	r.db.QueryRow(`SELECT COUNT(*) FROM guided_courses`).Scan(&total)
+	r.db.QueryRow(`SELECT COUNT(*) FROM guided_courses WHERE status = 'published'`).Scan(&total)
 
-	rows, err := r.db.Query(`SELECT id, learning_path_id, title, description, video_url, requires_plan, COALESCE(module_ids, '{}'), COALESCE(monitor_ids, '{}') FROM guided_courses ORDER BY id ASC LIMIT $1 OFFSET $2`, limit, offset)
+	rows, err := r.db.Query(`SELECT id, learning_path_id, title, description, video_url, requires_plan, COALESCE(module_ids, '{}'), COALESCE(monitor_ids, '{}') FROM guided_courses WHERE status = 'published' ORDER BY id ASC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return []domain.GuidedCourse{}, 0
 	}
@@ -2025,7 +2033,7 @@ func (r *PostgresRepository) UpsertGuidedCourse(gc domain.GuidedCourse) {
 		INSERT INTO guided_courses (id, learning_path_id, title, description, video_url, requires_plan, module_ids, monitor_ids)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 		ON CONFLICT (id) DO UPDATE SET
-			learning_path_id = EXCLUDED.learning_path_id, title = EXCLUDED.title, description = EXCLUDED.description, video_url = EXCLUDED.video_url, requires_plan = EXCLUDED.requires_plan, module_ids = EXCLUDED.module_ids, monitor_ids = EXCLUDED.monitor_ids`,
+			learning_path_id = EXCLUDED.learning_path_id, title = EXCLUDED.title, description = EXCLUDED.description, video_url = EXCLUDED.video_url, requires_plan = EXCLUDED.requires_plan, module_ids = EXCLUDED.module_ids, monitor_ids = EXCLUDED.monitor_ids, status = 'published'`,
 		gc.ID, gc.LearningPathID, gc.Title, gc.Description, gc.VideoURL, gc.RequiresPlan, pq.Array(gc.ModuleIDs), pq.Array(gc.MonitorIDs),
 	)
 	if err != nil {

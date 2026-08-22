@@ -115,7 +115,7 @@ const HeroSection = () => {
             }}
           >
             <h1 className="mb-6 text-5xl font-serif font-bold leading-[1.05] tracking-tight text-foreground md:text-6xl lg:text-[72px]">
-              No veas videos.<br/>
+              Deja de ser un espectador.<br/>
               <span className="text-terracotta italic">Escribe código.</span>
             </h1>
             

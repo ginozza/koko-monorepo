@@ -38,6 +38,7 @@ type Repository interface {
 	UpsertLearningPath(lp domain.LearningPath)
 	DeleteLearningPath(id string) error
 
+	ArchiveMissingCourses(validIDs []string) error
 	ListGuidedCourses(offset, limit int) ([]domain.GuidedCourse, int)
 	GetGuidedCourse(id string) (domain.GuidedCourse, bool)
 	UpsertGuidedCourse(gc domain.GuidedCourse)

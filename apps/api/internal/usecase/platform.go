@@ -5431,6 +5431,7 @@ func (s *PlatformService) SyncAllPublishedCourses() (int, int, error) {
 
 	synced := 0
 	failed := 0
+	var validIDs []string
 	
 	for _, course := range courses {
 		courseID, _ := course["id"].(string)
@@ -5447,8 +5448,15 @@ func (s *PlatformService) SyncAllPublishedCourses() (int, int, error) {
 			continue
 		}
 		
+		validIDs = append(validIDs, courseID)
 		synced++
 		log.Printf("[SYNC] Successfully synced course: %s", courseID)
+	}
+	
+	if len(validIDs) > 0 {
+		if err := s.repo.ArchiveMissingCourses(validIDs); err != nil {
+			log.Printf("[SYNC] Warning: failed to archive missing courses: %v", err)
+		}
 	}
 
 	log.Printf("[SYNC] Completed: %d synced, %d failed out of %d total courses", synced, failed, len(courses))
