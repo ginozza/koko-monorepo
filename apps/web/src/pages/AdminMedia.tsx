@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { PageContainer } from "../components/layout/PageContainer";
 import { Upload, Code, Copy, Check, Loader2 } from "lucide-react";
 
 export function AdminMedia() {
@@ -65,7 +64,7 @@ export function AdminMedia() {
   };
 
   return (
-    <PageContainer>
+    <div className="flex-1 bg-background min-h-screen">
       <div className="container mx-auto px-4 py-8 max-w-4xl">
         <h1 className="text-3xl font-bold font-serif mb-8 text-foreground">Gestor de Medios y Gráficos</h1>
         
@@ -152,7 +151,7 @@ export function AdminMedia() {
           </div>
         )}
       </div>
-    </PageContainer>
+    </div>
   );
 }
 
