@@ -166,7 +166,7 @@ function renderMarkdown(md: string | string[] | unknown): string {
     }
     const paraLines: string[] = [trimmed]; i++;
     while (i < lines.length && lines[i].trim() && !/^(#{1,3}\s|>|```|\s*[-*]\s|---|\|)/.test(lines[i].trim())) { paraLines.push(lines[i].trim()); i++; }
-    html.push(`<p class="text-muted-foreground text-sm leading-relaxed my-1">${formatInline(paraLines.join(" "))}</p>`);
+    html.push(`<p class="text-muted-foreground text-sm leading-relaxed my-4">${formatInline(paraLines.join(" "))}</p>`);
   }
   
   let finalHtml = html.join("\n");
@@ -251,7 +251,7 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
       setTimeout(() => onComplete(activity.id, 100), 600);
     } else {
       setMcqFeedback("wrong"); setMcqAttempts((n) => n + 1);
-      setTimeout(() => { setMcqFeedback(null); setMcqChoice(-1); }, 1200);
+      setTimeout(() => { setMcqFeedback(null); setMcqChoice(-1); }, 4000);
     }
   };
 
@@ -316,7 +316,7 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
                   className={`w-full rounded-lg border px-4 py-3 text-left text-sm transition ${isRevealedCorrect ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-600" : isSelectedWrong ? "border-red-500/60 bg-red-500/10 text-red-500" : mcqChoice === i ? "border-primary/60 bg-primary/10 text-foreground" : "border-border/40 bg-background/50 text-muted-foreground hover:border-border/70"}`}
                   dangerouslySetInnerHTML={{ __html: renderLatex(opt) }}
                 />
-                {showExplanations && expl && (
+                {(mcqCompleted || isSelectedWrong) && expl && (
                   <p className={`ml-1 text-xs leading-relaxed rounded-lg px-3 py-1.5 ${isRevealedCorrect ? "text-emerald-600 bg-emerald-500/5" : isSelectedWrong ? "text-red-500 bg-red-500/5" : "text-muted-foreground bg-muted/30"}`} dangerouslySetInnerHTML={{ __html: renderLatex(expl) }} />
                 )}
               </div>

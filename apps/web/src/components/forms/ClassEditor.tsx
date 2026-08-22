@@ -619,7 +619,7 @@ export function ClassEditor({ course, classId, onUpdateCourse, onSave, onClose }
                                       </div>
                                     );
                                     if (block.type === "code") { const codeText = block.text || ""; const codeLang = block.lang; let codeHtml = ""; try { codeHtml = codeLang ? hljs.highlight(codeText, { language: codeLang }).value : hljs.highlightAuto(codeText).value; } catch { codeHtml = hljs.highlightAuto(codeText).value; } return <pre key={idx} className="overflow-x-auto rounded-lg border border-slate-700 bg-slate-900 p-3 font-mono text-xs"><code className="hljs" dangerouslySetInnerHTML={{ __html: codeHtml }} /></pre>; }
-                                    return <p key={idx} className="leading-relaxed text-slate-200">{renderInline(block.text || "", readingPreview.latex)}</p>;
+                                    return <p key={idx} className="my-4 leading-relaxed text-slate-200">{renderInline(block.text || "", readingPreview.latex)}</p>;
                                   })}
                                 </div>
                               ) : <p className="text-xs text-slate-400">Escribe contenido .md para ver la previsualizacion.</p>}

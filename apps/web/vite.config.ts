@@ -12,7 +12,7 @@ export default defineConfig(({ mode }) => {
   return {
     server: {
       host: "::",
-      port: 3000,
+      port: 3002,
       https: false,
       allowedHosts: true,
       proxy: {
@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => {
     },
     preview: {
       host: "0.0.0.0",
-      port: 3000,
+      port: 3002,
       proxy: {
         "/api": {
           target: apiProxyTarget,

@@ -1,0 +1,410 @@
+{
+  "id": "os-sincronizacion-hilos-a1b2c3",
+  "title": "Sincronización de Hilos",
+  "subtitle": "Coordina la ejecución de múltiples hilos y evita condiciones de carrera usando Mutex y Semáforos en sistemas operativos.",
+  "domain": "os",
+  "tier": "base",
+  "status": "draft",
+  "level": "Intermedio",
+  "whatYouWillLearn": [
+    "Crear y gestionar hilos ligeros dentro de un mismo proceso usando Pthreads.",
+    "Prevenir condiciones de carrera (Race Conditions) protegiendo secciones críticas.",
+    "Sincronizar hilos productores y consumidores mediante Semáforos.",
+    "Identificar y evitar bloqueos mutuos (Deadlocks) en arquitecturas concurrentes."
+  ],
+  "skills": [
+    "Programación Concurrente",
+    "POSIX Threads (Pthreads)",
+    "Mutex",
+    "Semáforos",
+    "Prevención de Deadlocks"
+  ],
+  "classes": [
+    {
+      "id": "class-1",
+      "title": "Introducción a Hilos y Condiciones de Carrera",
+      "summary": "Conceptos básicos de concurrencia, hilos, y los peligros de las condiciones de carrera.",
+      "activities": [
+        {
+          "id": "act-c1-reading-1",
+          "title": "Concurrencia: Más de una cosa a la vez",
+          "type": "reading",
+          "readingContent": "## Hilos (Threads)\n\nUn hilo de ejecución es la secuencia de instrucciones más pequeña que puede ser gestionada independientemente por el planificador del sistema operativo (scheduler). En un entorno multihilo, un proceso puede tener múltiples hilos de ejecución operando concurrentemente, compartiendo recursos como memoria (datos globales y el heap) pero manteniendo su propio contador de programa (PC), registros y pila (stack).\n\n### La ventaja de la concurrencia\n\nEl uso de hilos permite que las aplicaciones aprovechen procesadores multicore para mejorar el rendimiento, realizar tareas de I/O bloqueantes sin congelar la interfaz de usuario, o procesar grandes volúmenes de datos en paralelo. Sin embargo, compartir recursos de memoria entre hilos introduce desafíos complejos: ¿Qué pasa si dos hilos intentan modificar la misma variable al mismo tiempo?\n\nAl igual que varios cocineros trabajando en una sola cocina, si no se coordinan, pueden chocar entre sí e interferir en la receta del otro."
+        },
+        {
+          "id": "act-c1-tf-1",
+          "title": "Ejercicio 1: Memoria Compartida",
+          "type": "true_false",
+          "prompt": "Al crear múltiples hilos en un mismo proceso (como vimos en la teoría), estos comparten la misma pila (stack) de memoria, lo que facilita el intercambio rápido de variables locales.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "Falso. Los hilos comparten la memoria global y el heap, pero cada hilo mantiene su propia pila (stack) para sus variables locales y el rastro de funciones llamadas."
+        },
+        {
+          "id": "act-c1-reading-2",
+          "title": "El Problema de la Sección Crítica",
+          "type": "reading",
+          "readingContent": "## Secciones Críticas\n\nUna **sección crítica** es un bloque de código en el que se accede a recursos compartidos (como variables globales o archivos) que no deben ser accedidos de forma concurrente por otros hilos.\n\nPara que una solución al problema de la sección crítica sea correcta, debe cumplir tres condiciones:\n\n1. **Exclusión mutua**: Si un hilo está ejecutando su sección crítica, ningún otro hilo puede entrar a su respectiva sección crítica sobre el mismo recurso.\n\n2. **Progreso**: Si ningún hilo está en su sección crítica y algunos hilos desean entrar, la decisión de quién entra a continuación no puede posponerse indefinidamente.\n\n3. **Espera limitada**: Debe haber un límite en el número de veces que otros hilos pueden entrar a la sección crítica después de que un hilo ha hecho la solicitud de entrar, evitando la inanición."
+        },
+        {
+          "id": "act-c1-mcq-1",
+          "title": "Ejercicio 2: Condiciones de Carrera",
+          "type": "mcq",
+          "prompt": "¿Por qué las operaciones que parecen atómicas a nivel de código (como `x++`) causan condiciones de carrera cuando son ejecutadas por múltiples hilos?",
+          "options": [
+            "Porque el compilador introduce retardos aleatorios para hilos.",
+            "Porque a nivel de ensamblador se dividen en lectura, modificación y escritura, pudiendo ser interrumpidas.",
+            "Porque la memoria RAM no soporta accesos simultáneos desde diferentes núcleos.",
+            "Porque el sistema operativo reinicia la variable a cero en cada cambio de contexto."
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "Falso.",
+            "Correcto. Una operación `x++` implica cargar `x` a un registro, sumar 1, y guardar en memoria. Si un hilo es interrumpido en medio, otro hilo puede leer un estado desactualizado.",
+            "Falso. El hardware maneja la coherencia de caché.",
+            "Falso."
+          ]
+        },
+        {
+          "id": "act-c1-reading-3",
+          "title": "Condiciones de Carrera (Race Conditions)",
+          "type": "reading",
+          "readingContent": "## Condiciones de Carrera\n\nUna **condición de carrera** ocurre cuando múltiples hilos acceden y manipulan los mismos datos de forma concurrente y el resultado de la ejecución depende del orden particular en el que ocurre el acceso. Este orden, decidido por el scheduler, es impredecible.\n\nPor ejemplo, si tenemos una variable `x = 5` y dos hilos ejecutan `x = x + 1` simultáneamente:\n\n1. El hilo A lee `x` (obtiene 5).\n\n2. El hilo B lee `x` (obtiene 5).\n\n3. El hilo A incrementa y guarda `x` (escribe 6).\n\n4. El hilo B incrementa y guarda `x` (escribe 6).\n\nEl resultado final es 6, ¡cuando debería ser 7! A nivel de ensamblador, un incremento (ej. `x++`) no es una operación atómica; se compone de lectura, modificación y escritura. Una interrupción de hardware (context switch) puede ocurrir entre cualquiera de estos pasos."
+        },
+        {
+          "id": "act-c1-code-1",
+          "title": "Ejercicio 3: Carrera Simulada en Vectores",
+          "type": "code",
+          "language": "c",
+          "prompt": "En este ejercicio, simularemos el efecto de una condición de carrera sobre un conteo sin mutex. Escribe un programa que reciba un número N (iteraciones) simulando lecturas simultáneas a una variable compartida que comienza en 0. Si asumimos que en cada iteración dos hilos leen el mismo valor simultáneamente, el incremento real solo será 1 en vez de 2. Simula y retorna el valor final de la variable compartida asumiendo que SIEMPRE se da esta superposición.",
+          "starterCode": "#include <stdio.h>\n\nint simular_carrera(int iteraciones) {\n    // Si siempre hay superposición, cada iteración de 'dos hilos' solo suma 1 en total\n    // Retorna el valor total.\n    int valor_compartido = 0;\n    for(int i = 0; i < iteraciones; i++) {\n        // TODO: Simula el incremento superpuesto\n        \n    }\n    return valor_compartido;\n}\n\nint main() {\n    int n;\n    if (scanf(\"%d\", &n) == 1) {\n        printf(\"%d\\n\", simular_carrera(n));\n    }\n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "10",
+              "expectedOutput": "10"
+            },
+            {
+              "id": "tc2",
+              "input": "50",
+              "expectedOutput": "50",
+              "hidden": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-2",
+      "title": "Mutex y Exclusión Mutua",
+      "summary": "Implementación de exclusión mutua en POSIX usando Mutex (Pthreads).",
+      "activities": [
+        {
+          "id": "act-c2-reading-1",
+          "title": "La solución: Mutex (Mutual Exclusion)",
+          "type": "reading",
+          "readingContent": "## Mutex en POSIX Threads\n\nPara solucionar el problema de la sección crítica y las condiciones de carrera, utilizamos un mecanismo de sincronización llamado **Mutex** (Mutual Exclusion object). Un mutex funciona como un \"candado\" que protege un recurso compartido.\n\nEn la biblioteca pthreads de C (`pthread.h`), un mutex es del tipo `pthread_mutex_t`.\n\n### Operaciones Básicas\n\n- `pthread_mutex_lock(&mutex)`: El hilo intenta \"cerrar el candado\". Si el mutex ya está bloqueado por otro hilo, el hilo actual se suspenderá (bloqueará) hasta que el mutex esté disponible.\n\n- `pthread_mutex_unlock(&mutex)`: El hilo \"abre el candado\". Esto permite que otro hilo que estaba esperando pueda adquirirlo y continuar su ejecución."
+        },
+        {
+          "id": "act-c2-mcq-1",
+          "title": "Ejercicio 1: Bloqueo de Mutex",
+          "type": "mcq",
+          "prompt": "Si un hilo A llama a `pthread_mutex_lock()` y el mutex ya está bloqueado por el hilo B, ¿qué ocurre con el hilo A?",
+          "options": [
+            "El hilo A aborta la ejecución con un error.",
+            "El hilo A se suspende pasivamente por el sistema operativo hasta que B llame a `pthread_mutex_unlock()`.",
+            "El hilo A se mantiene ejecutando un bucle infinito consumiendo CPU hasta que se libere.",
+            "El hilo A ignora el mutex y entra a la sección crítica."
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "Falso.",
+            "Correcto. El hilo es puesto a dormir por el scheduler (bloqueo pasivo), evitando desperdiciar ciclos de CPU, como se muestra en las prácticas de búsqueda paralela.",
+            "Falso. Eso sería un spinlock, pero `pthread_mutex_lock` tradicional bloquea pasivamente.",
+            "Falso."
+          ]
+        },
+        {
+          "id": "act-c2-reading-2",
+          "title": "Protegiendo una variable",
+          "type": "reading",
+          "readingContent": "## Ejemplo Práctico\n\nVeamos cómo proteger el incremento de una variable compartida:\n\n```c\n\n#include <pthread.h>\n\nint contador = 0;\n\npthread_mutex_t mt = PTHREAD_MUTEX_INITIALIZER; // Inicialización estática\n\nvoid* hilo(void* arg) {\n\n    for (int i = 0; i < 10000; ++i) {\n\n        pthread_mutex_lock(&mt); // Inicio sección crítica\n\n        contador = contador + 1;\n\n        pthread_mutex_unlock(&mt); // Fin sección crítica\n\n    }\n\n    pthread_exit(NULL);\n\n}\n\n```\n\nEs fundamental **minimizar el tamaño de la sección crítica**. Si bloqueas el mutex por demasiado tiempo (por ejemplo, alrededor de todo un bucle `for` gigante en lugar de solo la operación de actualización), perderás los beneficios del paralelismo, ya que los hilos se ejecutarán de manera prácticamente secuencial."
+        },
+        {
+          "id": "act-c2-tf-1",
+          "title": "Ejercicio 2: Alcance Crítico",
+          "type": "true_false",
+          "prompt": "En programas como un buscador concurrente en arreglos, es una buena práctica encerrar todo el bucle `for` de búsqueda dentro de un bloque `pthread_mutex_lock`/`unlock` para asegurar que nada falle.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "Falso. La sección crítica debe ser lo más pequeña posible (por ejemplo, solo al actualizar la variable que guarda el resultado). Encerrar todo el bucle serializa el programa, perdiendo todo el paralelismo."
+        },
+        {
+          "id": "act-c2-reading-3",
+          "title": "Precauciones: Deadlocks",
+          "type": "reading",
+          "readingContent": "## Deadlocks (Abrazos Mortales)\n\nEl uso de mutex introduce un nuevo problema: los **deadlocks**. Un deadlock ocurre cuando dos o más hilos se bloquean mutuamente esperando recursos que los otros tienen retenidos.\n\n### Ejemplo Clásico:\n\n- El Hilo A bloquea el `Mutex 1` y luego intenta bloquear el `Mutex 2`.\n\n- El Hilo B bloquea el `Mutex 2` y luego intenta bloquear el `Mutex 1`.\n\n- Si A adquiere el Mutex 1 justo antes de que B adquiera el Mutex 2, ¡ninguno podrá avanzar jamás!\n\nUna forma común de evitar los deadlocks es imponer un **orden estricto de adquisición**. Si todos los hilos deben bloquear primero el Mutex 1 y luego el Mutex 2, el deadlock descrito nunca sucederá."
+        },
+        {
+          "id": "act-c2-code-1",
+          "title": "Ejercicio 3: Búsqueda Concurrente (Simulada)",
+          "type": "code",
+          "language": "c",
+          "prompt": "Inspirado en la búsqueda paralela (`search.c`). Tienes un arreglo de datos y varios 'hilos' simulados buscando un objetivo. Completa la función de guardado `registrar_hallazgo` que simula el uso de un mutex protegiendo un arreglo de resultados `results` y un contador `global_count`.",
+          "starterCode": "#include <stdio.h>\n\nint global_count = 0;\nint results[100];\n\nvoid registrar_hallazgo(int pos, int thread_id) {\n    // Imagina que aquí inicia un pthread_mutex_lock\n    // TODO: Guarda la 'pos' en results[global_count] e incrementa global_count\n    \n    // Imagina que aquí termina un pthread_mutex_unlock\n}\n\nint main() {\n    int n, pos, tid;\n    if (scanf(\"%d\", &n) != 1) return 1;\n    for(int i=0; i<n; i++) {\n        scanf(\"%d %d\", &pos, &tid);\n        registrar_hallazgo(pos, tid);\n    }\n    printf(\"Total encontrados: %d\\n\", global_count);\n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "3\n5 0\n12 1\n45 2",
+              "expectedOutput": "Total encontrados: 3"
+            },
+            {
+              "id": "tc2",
+              "input": "5\n1 0\n2 0\n3 0\n4 0\n5 0",
+              "expectedOutput": "Total encontrados: 5",
+              "hidden": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-3",
+      "title": "Variables de Condición (Condition Variables)",
+      "summary": "Cómo usar pthread_cond_t para coordinar eventos complejos sin desperdiciar CPU en esperas activas.",
+      "activities": [
+        {
+          "id": "act-c3-reading-1",
+          "title": "Espera Activa vs. Espera Pasiva",
+          "type": "reading",
+          "readingContent": "## El Problema de la Espera Activa\n\nA veces, un hilo necesita esperar a que se cumpla cierta condición para continuar. Por ejemplo, un hilo lector necesita esperar a que el hilo escritor asigne datos. Una forma ingenua de hacerlo es con **espera activa (busy waiting)**:\n\n```c\n\nwhile (turno != mi_turno) { \n\n    // No hace nada, pero consume 100% de CPU\n\n}\n\n```\n\nEste enfoque desperdicia ciclos de CPU valiosos porque el hilo sigue ejecutándose en el procesador sólo para verificar una variable una y otra vez."
+        },
+        {
+          "id": "act-c3-mcq-1",
+          "title": "Ejercicio 1: Despertares Espurios",
+          "type": "mcq",
+          "prompt": "¿Por qué es crucial verificar la variable de condición dentro de un bucle `while` (ej. `while(!listo) pthread_cond_wait(...)`) en lugar de un `if`?",
+          "options": [
+            "Para evitar que el compilador optimice la variable de condición.",
+            "Porque un hilo podría sufrir un despertar espurio, o la condición podría volver a cambiar antes de que el hilo retome verdaderamente la ejecución.",
+            "Porque la sintaxis de POSIX exige que la función de espera esté dentro de una estructura repetitiva.",
+            "Para forzar un retardo (espera activa) que ayuda a sincronizar las memorias caché."
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "Falso.",
+            "Correcto. Los despertares sin señal y las condiciones de carrera post-señal (interceptación por otro hilo) obligan a reevaluar la condición al despertar.",
+            "Falso.",
+            "Falso."
+          ]
+        },
+        {
+          "id": "act-c3-reading-2",
+          "title": "Variables de Condición",
+          "type": "reading",
+          "readingContent": "## Variables de Condición en pthreads\n\nLa solución elegante es usar una **variable de condición** (`pthread_cond_t`). Permite que un hilo duerma (cediendo la CPU) hasta que otro hilo le notifique que la condición ha cambiado.\n\nUna variable de condición siempre **debe trabajar en conjunto con un mutex**. \n\n```c\n\npthread_mutex_lock(&mutex);\n\nwhile (turno != mi_turno) {\n\n    pthread_cond_wait(&cond, &mutex);\n\n}\n\n// ... ejecutar ...\n\npthread_mutex_unlock(&mutex);\n\n```\n\nLa magia de `pthread_cond_wait` es atómica: el hilo libera el mutex y entra a dormir en un solo paso. Cuando despierta, vuelve a adquirir el mutex automáticamente."
+        },
+        {
+          "id": "act-c3-tf-1",
+          "title": "Ejercicio 2: Sincronización Iterativa",
+          "type": "true_false",
+          "prompt": "Al utilizar variables de condición para coordinar que un grupo de hilos termine una iteración (como en métodos iterativos tipo Jacobi), se debe usar `pthread_cond_broadcast` en lugar de `pthread_cond_signal` si deseamos despertar a todos los hilos esperando para avanzar a la siguiente fase.",
+          "trueFalseAnswer": true,
+          "explicitExplanation": "Verdadero. `pthread_cond_signal` despierta solo a un hilo. Si varios hilos están esperando (por ejemplo, a que termine la iteración actual), necesitamos `pthread_cond_broadcast` para que todos avancen al mismo tiempo."
+        },
+        {
+          "id": "act-c3-reading-3",
+          "title": "Notificando a otros hilos",
+          "type": "reading",
+          "readingContent": "## Señalización\n\nCuando un hilo modifica el estado compartido y puede haber otros hilos esperando, debe notificarles. Pthreads provee dos funciones principales:\n\n- `pthread_cond_signal(&cond)`: Despierta a **un solo** hilo que esté esperando en la variable de condición. Es eficiente si sabes que solo un hilo puede proceder (ej. hay 1 nuevo dato en la cola).\n\n- `pthread_cond_broadcast(&cond)`: Despierta a **todos** los hilos que están esperando. Es útil cuando muchos hilos podrían necesitar verificar su estado, por ejemplo, cuando se actualiza un turno global en el que múltiples hilos verifican si es su turno.\n\nAl combinar Mutexes y Variables de Condición, puedes construir sistemas de hilos altamente sincronizados, eficientes y limpios."
+        },
+        {
+          "id": "act-c3-code-1",
+          "title": "Ejercicio 3: Sincronización en Fases (Simulada)",
+          "type": "code",
+          "language": "c",
+          "prompt": "Inspirado en el cálculo iterativo matricial. Simula la lógica donde N hilos deben completar su trabajo antes de que se haga un 'swap' de matrices y se despierte a los demás. Completa la función `hilo_termina_fase` que incrementa `listos` y, si es el último hilo en terminar, llama a `swap_matrices` e inicializa de nuevo `listos` a 0.",
+          "starterCode": "#include <stdio.h>\n\nint n_threads = 4;\nint listos = 0;\nint swap_llamado = 0;\n\nvoid swap_matrices() {\n    swap_llamado++;\n}\n\nvoid hilo_termina_fase() {\n    // TODO: Incrementa listos. \n    // Si listos llega a n_threads, llama a swap_matrices() y resetea listos a 0.\n    // (Ignora el código real del mutex/cond, implementa la lógica contable)\n    \n}\n\nint main() {\n    int iteraciones;\n    if (scanf(\"%d\", &iteraciones) != 1) return 1;\n    for(int i=0; i<iteraciones; i++) {\n        for(int j=0; j<n_threads; j++) {\n            hilo_termina_fase();\n        }\n    }\n    printf(\"Swaps realizados: %d\\n\", swap_llamado);\n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "3",
+              "expectedOutput": "Swaps realizados: 3"
+            },
+            {
+              "id": "tc2",
+              "input": "10",
+              "expectedOutput": "Swaps realizados: 10",
+              "hidden": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-4",
+      "title": "Semáforos y Problemas Clásicos",
+      "summary": "Uso de semáforos para coordinación y solución a problemas clásicos de concurrencia.",
+      "activities": [
+        {
+          "id": "act-c4-reading-1",
+          "title": "Semáforos de Dijkstra",
+          "type": "reading",
+          "readingContent": "## ¿Qué es un Semáforo?\n\nPropuestos por Edsger Dijkstra, los **semáforos** son variables enteras que se utilizan para controlar el acceso a un recurso común. A diferencia de un mutex, que sólo puede valer 1 o 0 (abierto o cerrado), un semáforo puede tener un valor mayor a 1, indicando la cantidad de recursos disponibles.\n\nSe operan mediante dos funciones atómicas fundamentales:\n\n- **`sem_wait(S)` (o P)**: Si S > 0, decrementa S y continúa. Si S == 0, el hilo se bloquea hasta que S sea mayor a 0.\n\n- **`sem_post(S)` (o V)**: Incrementa el valor de S. Si hay hilos bloqueados esperando, uno de ellos despertará.\n\nEn C (`semaphore.h`), los inicializamos con `sem_init(&sem, 0, valor_inicial)`."
+        },
+        {
+          "id": "act-c4-mcq-1",
+          "title": "Ejercicio 1: Semáforos vs Barreras",
+          "type": "mcq",
+          "prompt": "Aunque el material introduce Semáforos, en ocasiones necesitamos esperar a que N hilos lleguen a un punto (Barrera de sincronización). Un semáforo puede simular esto, pero la API POSIX provee `pthread_barrier_t`. ¿Cuál es la principal ventaja lógica de una barrera frente a un semáforo contador simple para procesar lotes?",
+          "options": [
+            "Las barreras no sufren de condiciones de carrera internamente.",
+            "Las barreras se inicializan con el número esperado de hilos, y se resetean automáticamente cuando todos llegan, facilitando el trabajo en múltiples fases.",
+            "Las barreras son solo para uso entre procesos, no hilos.",
+            "No hay diferencia; `pthread_barrier_t` es solo un alias (typedef) de `sem_t`."
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "Falso.",
+            "Correcto. Una barrera es ideal para algoritmos cíclicos (ej: procesamiento por lotes o iterativo en matrices). Al llegar el hilo N, todos se liberan y la barrera se prepara para el siguiente lote.",
+            "Falso. Son ideales para hilos.",
+            "Falso. Son estructuras de sincronización distintas."
+          ]
+        },
+        {
+          "id": "act-c4-reading-2",
+          "title": "Semáforos Contadores",
+          "type": "reading",
+          "readingContent": "## Semáforos Contadores\n\nCuando el recurso compartido tiene múltiples instancias idénticas, usamos un **semáforo contador**. Por ejemplo, una piscina de conexiones a bases de datos que permite hasta 5 conexiones simultáneas.\n\nEl semáforo se inicializa en 5. Cada hilo que necesita una conexión llama a `sem_wait()`. Los primeros 5 hilos obtienen conexión sin bloquearse, dejando el semáforo en 0. El 6to hilo se bloqueará en el `sem_wait()` hasta que alguno de los 5 primeros devuelva su conexión ejecutando `sem_post()`, lo que incrementa el semáforo y despierta al hilo bloqueado."
+        },
+        {
+          "id": "act-c4-tf-1",
+          "title": "Ejercicio 2: Semáforos Contadores",
+          "type": "true_false",
+          "prompt": "Si inicializas un semáforo contador con valor 5 (`sem_init(&sem, 0, 5)`), significa que hasta 5 hilos pueden ejecutar `sem_wait` sin bloquearse.",
+          "trueFalseAnswer": true,
+          "explicitExplanation": "Verdadero. El valor representa los 'recursos disponibles'. Cada llamada a `sem_wait` lo decrementa hasta llegar a 0."
+        },
+        {
+          "id": "act-c4-reading-3",
+          "title": "El Problema del Productor-Consumidor",
+          "type": "reading",
+          "readingContent": "## Productor-Consumidor Clásico\n\nEl problema del búfer limitado (Productor-Consumidor) es un problema clásico que se resuelve magistralmente con semáforos. Necesitamos dos semáforos contadores y un mutex:\n\n1. `sem_vacios`: Inicializado con el tamaño del buffer (ej. N). Cuenta cuántos espacios libres quedan.\n\n2. `sem_llenos`: Inicializado en 0. Cuenta cuántos elementos listos para consumir hay.\n\n3. `mutex`: Protege el acceso al buffer propiamente dicho.\n\n**Productor:**\n\n```c\n\nsem_wait(&sem_vacios); // Espera si el buffer está lleno\n\npthread_mutex_lock(&mutex);\n\n// Insertar item\n\npthread_mutex_unlock(&mutex);\n\nsem_post(&sem_llenos); // Anuncia un nuevo item lleno\n\n```\n\n**Consumidor:**\n\n```c\n\nsem_wait(&sem_llenos); // Espera si no hay items\n\npthread_mutex_lock(&mutex);\n\n// Extraer item\n\npthread_mutex_unlock(&mutex);\n\nsem_post(&sem_vacios); // Anuncia un nuevo espacio libre\n\n```"
+        },
+        {
+          "id": "act-c4-code-1",
+          "title": "Ejercicio 3: Procesamiento por Lotes (Simulación)",
+          "type": "code",
+          "language": "c",
+          "prompt": "Inspirado en el conteo embebido (`embebidos.c`) que procesa un archivo bloque por bloque coordinado por una barrera. Implementaremos un bucle secuencial que simula cómo un hilo principal lee bloques de un archivo, y no avanza de lote hasta no sumar correctamente. Simula el conteo total acumulando lotes.",
+          "starterCode": "#include <stdio.h>\n\nint total_keywords = 0;\n\nvoid procesar_lote(int keywords_en_lote) {\n    // TODO: Suma las keywords leídas en este lote al total global\n    \n}\n\nint main() {\n    int lotes, palabras;\n    if (scanf(\"%d\", &lotes) != 1) return 1;\n    for(int i=0; i<lotes; i++) {\n        scanf(\"%d\", &palabras);\n        procesar_lote(palabras);\n        // Aquí habría un barrier_wait en un sistema real\n    }\n    printf(\"Total: %d\\n\", total_keywords);\n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "4\n10 15 5 20",
+              "expectedOutput": "Total: 50"
+            },
+            {
+              "id": "tc2",
+              "input": "2\n100 200",
+              "expectedOutput": "Total: 300",
+              "hidden": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-5",
+      "title": "Evaluación: Sincronización de Hilos",
+      "summary": "Evaluación final del curso sobre concurrencia, mutex y semáforos.",
+      "activities": [
+        {
+          "id": "act-c5-mcq-1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "¿Cuál de las siguientes es una ventaja principal del uso de hilos (threads) frente a la creación de múltiples procesos?",
+          "options": [
+            "Los hilos son inmunes a las condiciones de carrera.",
+            "Los hilos comparten la memoria global y el heap, haciendo la comunicación mucho más rápida y natural.",
+            "Los hilos no requieren planificación (scheduling) por parte del sistema operativo.",
+            "Cada hilo tiene su propia zona de memoria protegida, evitando que interfieran entre sí."
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "Falso, los hilos son altamente susceptibles a las condiciones de carrera.",
+            "Correcto. A diferencia de los procesos que tienen espacios de memoria aislados (requiriendo IPC), los hilos comparten el espacio de direcciones del proceso padre.",
+            "Falso, el SO sigue planificando hilos.",
+            "Falso, comparten la memoria (excepto la pila/stack)."
+          ]
+        },
+        {
+          "id": "act-c5-tf-1",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "Un interbloqueo (deadlock) puede ocurrir si dos hilos intentan adquirir los mismos dos mutex, pero en un orden distinto.",
+          "trueFalseAnswer": true,
+          "explicitExplanation": "Verdadero. El orden inconsistente en la adquisición de cerraduras (lock ordering) es la causa principal de los deadlocks circulares."
+        },
+        {
+          "id": "act-c5-match-1",
+          "title": "Ejercicio 3",
+          "type": "matching",
+          "prompt": "Relaciona cada herramienta o término con su descripción correcta:",
+          "matchingPairs": [
+            {
+              "id": "p1",
+              "left": "Mutex",
+              "right": "Proporciona exclusión mutua pura"
+            },
+            {
+              "id": "p2",
+              "left": "Variable de condición",
+              "right": "Permite dormir a un hilo esperando un cambio de estado sin consumir CPU"
+            },
+            {
+              "id": "p3",
+              "left": "Barrera de sincronización",
+              "right": "Fuerza a N hilos a esperarse en un punto, ideal para avanzar por lotes"
+            },
+            {
+              "id": "p4",
+              "left": "Sección crítica",
+              "right": "Bloque de código donde se accede a recursos compartidos"
+            }
+          ]
+        },
+        {
+          "id": "act-c5-code-1",
+          "title": "Ejercicio 4",
+          "type": "code",
+          "language": "c",
+          "prompt": "Escribe un programa en C que simule el acceso a una sección crítica con mutex. Un proceso 1 intenta adquirir el mutex y un 0 lo libera. Mantén cuenta de los bloqueos fallidos (procesos que intentan entrar mientras ya está ocupado).",
+          "starterCode": "#include <stdio.h>\n\nint main() {\n    int libre = 1, intentos_fallidos = 0;\n    int n, op;\n    if(scanf(\"%d\", &n) != 1) return 1;\n    for(int i=0; i<n; i++){\n        scanf(\"%d\", &op);\n        if(op == 1) {\n            if (libre) libre = 0;\n            else intentos_fallidos++;\n        } else {\n            libre = 1;\n        }\n    }\n    printf(\"%d\\n\", intentos_fallidos);\n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "5\n1 1 1 0 1",
+              "expectedOutput": "2"
+            },
+            {
+              "id": "tc2",
+              "input": "4\n1 0 1 0",
+              "expectedOutput": "0",
+              "hidden": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "description": "La concurrencia es el corazón del rendimiento moderno, pero trae consigo caos. Domina el arte de coordinar múltiples hilos (threads) utilizando Mutexes, Semáforos y Variables de Condición en Pthreads."
+}

@@ -1,0 +1,396 @@
+{
+  "id": "os-procesos-ipc-v2",
+  "title": "Procesos, Planificación e IPC en UNIX",
+  "subtitle": "Gestión avanzada de procesos, su ciclo de vida, algoritmos de planificación y mecanismos de comunicación interprocesos.",
+  "domain": "os",
+  "tier": "base",
+  "status": "draft",
+  "level": "intermediate",
+  "whatYouWillLearn": [
+    "Crear procesos usando la llamada al sistema fork() y manejar su terminación.",
+    "Entender los algoritmos de planificación de CPU (Round Robin, FIFO, etc.).",
+    "Comunicar múltiples procesos en C utilizando Pipes y Señales.",
+    "Reconocer los estados de un proceso y el funcionamiento del Context Switch."
+  ],
+  "skills": [
+    "Gestión de Procesos",
+    "Llamadas al Sistema",
+    "Planificación de CPU",
+    "IPC (Inter-Process Communication)",
+    "UNIX Internals"
+  ],
+  "classes": [
+    {
+      "id": "class-1",
+      "title": "El Proceso como Unidad de Trabajo",
+      "summary": "Un programa en disco no hace nada; un proceso sí. Esta clase explica cómo el SO construye la imagen de memoria y el BCP.",
+      "activities": [
+        {
+          "id": "act-c1-r1",
+          "title": "Proceso vs. Programa",
+          "type": "reading",
+          "readingContent": "Un **programa** es un archivo estático en disco: código compilado que no hace nada por sí solo. Un **proceso** es ese mismo programa mientras se ejecuta: una entidad activa con su propio espacio de memoria, sus propios valores de registros y un identificador único. El SO es el responsable de construir esa entidad, mantener la información necesaria para gestionarla, y destruirla cuando termina.\n \nLa distinción importa porque el mismo programa puede originar varios procesos simultáneos (un navegador que abre varias pestañas, por ejemplo), y cada proceso vive de forma independiente: tiene su propia copia de las variables y su propio contador de programa.\n \n\n## La imagen de memoria de un proceso (core image)\n \nLa **imagen de memoria** de un proceso es el conjunto de espacios de memoria que el SO le ha autorizado a usar. Tiene tres segmentos principales:\n \n- **Segmento de texto (código):** las instrucciones compiladas del programa. Normalmente de solo lectura durante la ejecución.\n- **Segmento de datos:** las variables globales e inicializadas. Se divide en zona inicializada (con valores definidos en el código) y zona no inicializada (puesta a cero por el SO al crear el proceso).\n- **Segmento de pila (stack):** variables locales, parámetros de función y la dirección de retorno de cada llamada. Crece y decrece durante la ejecución.\n- **Heap (montón):** memoria que el proceso solicita dinámicamente durante la ejecución. No tiene tamaño fijo de antemano.\nEl proceso **solo puede acceder a las direcciones que pertenecen a su imagen de memoria**. Si intenta leer o escribir una dirección fuera de ella, el hardware de protección lo detecta y genera una excepción que activa al SO, quien normalmente termina el proceso (el familiar \"Segmentation fault\" en Linux).\n \nLos procesos suelen necesitar **asignación dinámica** de espacio (por ejemplo, para el heap o la pila cuando crece). La imagen debe poder crecer o decrecer durante la ejecución.\n \n\n## El estado del procesador\n \nEl SO no puede dejar de llevar la cuenta de dónde estaba cada proceso cuando le quitó la CPU. El **estado del procesador** de un proceso es el contenido de todos sus registros en el momento en que fue suspendido:\n \n- **PC (Contador de programa):** dirección de la próxima instrucción a ejecutar.\n- **Puntero de pila (SP):** apunta al tope actual de la pila del proceso.\n- **Registros generales:** valores intermedios de cálculo.\n- **Registro de estado:** banderas de la ALU (carry, overflow, zero, negativo) y bit de modo (usuario/núcleo).\n- **RIED (Registro Identificador del Espacio de Direcciones):** apunta a la tabla de páginas del proceso; le indica al hardware de memoria qué mapa de traducción usar.\nCuando un proceso está **ejecutándose**, este estado reside directamente en los registros físicos del procesador. Cuando el proceso deja de ejecutarse (porque se bloquea o porque el planificador lo desaloja), el SO **salva** todo este estado en una estructura de datos persistente: el BCP."
+        },
+        {
+          "id": "act-c1-mcq1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "En un laboratorio se te pide crear un arreglo dinámico para procesar datos estadísticos. ¿En qué segmento de memoria se alojará este arreglo?",
+          "options": [
+            "Segmento de texto",
+            "Heap",
+            "Pila (Stack)",
+            "Segmento de datos inicializados"
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "El texto es para código.",
+            "Correcto. El heap es para memoria dinámica (malloc).",
+            "La pila es para variables locales estáticas.",
+            "Los datos son para variables globales."
+          ]
+        },
+        {
+          "id": "act-c1-r2",
+          "title": "El Bloque de Control de Proceso (BCP)",
+          "type": "reading",
+          "readingContent": "## El Bloque de Control de Proceso (BCP)\n \nEl **BCP** (*Bloque de Control de Proceso*, o PCB en inglés) es la ficha completa que el SO mantiene para cada proceso. Contiene todo lo necesario para suspender un proceso y reanudarlo más tarde como si nunca hubiera parado:\n \n| Campo | Contenido |\n|---|---|\n| Identificador (PID) | Entero único que distingue este proceso de todos los demás |\n| Estado | Listo, ejecutando, bloqueado, suspendido, etc. |\n| Prioridad | Nivel de prioridad relativo a otros procesos |\n| Contador de programa | Dirección de la próxima instrucción al reanudar |\n| Datos de contexto | Valores de todos los registros del procesador |\n| Punteros de memoria | Límites de los segmentos asignados; puntero a tabla de páginas |\n| Estado de E/S | Archivos abiertos, dispositivos asignados, operaciones pendientes |\n| Información de contabilidad | Tiempo de CPU consumido, límites, número de cuenta de usuario |\n \nEl SO mantiene una **tabla de procesos**: un arreglo de BCPs, uno por cada proceso activo en el sistema. Cuando ocurre una interrupción, lo primero que hace la rutina de servicio es guardar el estado del procesador en el BCP del proceso que se estaba ejecutando.\n \n\n## Las tablas del SO\n \nAdemás de la tabla de procesos, el SO mantiene otras tablas internas que completan el cuadro de gestión:\n \n- **Tablas de memoria:** registran qué regiones de la memoria física están asignadas a qué proceso, cuáles están libres y cuáles pertenecen al propio SO.\n- **Tablas de E/S:** asocian cada dispositivo (disco, teclado, red) con el proceso que lo tiene asignado y las operaciones pendientes sobre él.\n- **Tablas de archivos:** mantienen la lista de archivos abiertos del sistema y los descriptores que cada proceso tiene activos.\nEstas tablas están protegidas: solo el SO en modo núcleo puede modificarlas. Un proceso de usuario que intente acceder directamente a ellas provoca una excepción de protección."
+        },
+        {
+          "id": "act-c1-tf1",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "Al igual que el proceso 'root' en nuestro ejercicio de sumador, el sistema operativo necesita guardar el contexto (BCP) en un archivo accesible por los hijos para que puedan ver su PID.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "El BCP es estructurado y mantenido exclusivamente por el SO en espacio del kernel. Los procesos se comunican por IPC, no leyendo el BCP mutuamente."
+        },
+        {
+          "id": "act-c1-r3",
+          "title": "Formación de un Proceso",
+          "type": "reading",
+          "readingContent": "## Formación de un proceso: los pasos\n \nCuando el SO debe crear un proceso nuevo (porque el usuario lanzó un programa, porque otro proceso lo solicitó, o porque llega un trabajo del lote), sigue esta secuencia:\n \n1. **Asignar espacio de memoria:** reservar espacio virtual para los segmentos de texto, datos y pila (normalmente en forma de páginas o segmentos virtuales).\n2. **Seleccionar un BCP libre** en la tabla de procesos.\n3. **Rellenar el BCP:** asignar un PID único, registrar los límites de la memoria asignada, establecer los valores iniciales de los registros.\n4. **Cargar el segmento de texto:** leer el código del archivo ejecutable y copiarlo al segmento de texto.\n5. **Cargar los datos iniciales:** leer la zona de datos inicializados del ejecutable; poner a cero la zona no inicializada.\n6. **Inicializar la pila:** colocar en la pila el entorno del proceso (variables de entorno) y los parámetros con que fue invocado.\n7. **Marcar el proceso como listo:** el BCP se coloca en la cola de procesos listos para que el planificador pueda asignarlo a la CPU.\n\n## Jerarquía, entorno y grupos de procesos\n \nEn sistemas UNIX/Linux, los procesos forman una **jerarquía estricta**: todo proceso (hijo) fue creado por otro proceso (padre). Los términos padre, hijo, hermano y nieto describen las relaciones de esta jerarquía. La relación padre-hijo es relevante para la gestión de recursos: cuando el padre termina, el SO debe decidir qué hacer con sus hijos todavía activos.\n \nEl **entorno de un proceso** es un conjunto de pares NOMBRE=VALOR que se le pasan en el momento de su creación. Ejemplos habituales son `PATH` (dónde buscar ejecutables), `HOME` (directorio personal del usuario), `TERM` (tipo de terminal) y `PWD` (directorio de trabajo actual). El hijo hereda el entorno de su padre en el momento de la creación.\n \nLos procesos también pueden organizarse en **grupos**. Un grupo es un conjunto de procesos relacionados (por ejemplo, todos los lanzados desde un mismo shell, o todos los asociados a un usuario concreto). El SO puede enviar señales o aplicar políticas a todos los miembros de un grupo en una sola operación."
+        },
+        {
+          "id": "act-c1-code1",
+          "title": "Ejercicio 3: Multi-fork (inspirado en buscador en paralelo)",
+          "type": "code",
+          "language": "c",
+          "prompt": "Inspirado en el laboratorio de procesar un archivo en 'chunks', escribe un programa que reciba un número N = 3 y cree 3 procesos hijos mediante un bucle for. El padre debe esperar a los 3 hijos. Cada hijo imprime 'Hijo listo'. El padre imprime 'Trabajo terminado'.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <sys/wait.h>\n\nint main() {\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Hijo listo\nHijo listo\nHijo listo\nTrabajo terminado",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-2",
+      "title": "Multitarea y el Ciclo de Vida",
+      "summary": "Estados de un proceso, planificador, activador y el cambio de contexto en sistemas multitarea.",
+      "activities": [
+        {
+          "id": "act-c2-r1",
+          "title": "Los Estados Básicos",
+          "type": "reading",
+          "readingContent": "## Clasificación de los sistemas operativos\n\nDependiendo de cuántos procesos y usuarios pueden ejecutar simultáneamente, un SO puede clasificarse en:\n\n- **Monotarea (monoproceso):** solo un proceso puede estar activo en cada instante. DOS es el ejemplo clásico. Simple de implementar, pero desaprovecha la CPU cuando ese único proceso espera E/S.\n- **Multitarea (multiproceso):** varios procesos están activos al mismo tiempo, alternando el uso de la CPU.\n- **Monousuario:** solo un usuario interactúa con el sistema.\n- **Multiusuario (tiempo compartido):** varios usuarios trabajan simultáneamente con la ilusión de tener la máquina para ellos solos; el SO les reparte la CPU tan rápidamente que cada uno percibe respuesta inmediata.\n\nLa multitarea y el multiusuario son características ortogonales: puede existir multitarea monousuario (un PC moderno con un solo usuario pero muchos procesos) o multiproceso multiusuario (un servidor de empresa).\n\n## La base técnica de la multitarea\n\nPara que la multitarea funcione, el hardware y el SO deben proveer tres condiciones:\n\n**a) Memoria principal capaz de alojar varios procesos.** Varios programas deben residir en memoria de forma simultánea. Sin memoria suficiente para más de uno, la multitarea no es posible (o degrada dramáticamente porque cada cambio de proceso requiere cargar todo el programa desde disco).\n\n**b) Paralelismo real entre operaciones de E/S y uso del procesador.** Cuando un proceso solicita una operación de E/S (leer un bloque de disco, recibir datos de red), el dispositivo trabaja de forma autónoma mientras la CPU queda libre. Si el SO aprovecha ese tiempo asignando la CPU a otro proceso listo, se obtiene paralelismo real: el disco y la CPU trabajan al mismo tiempo.\n\n**c) Alternancia entre fases de E/S y procesamiento.** Los programas reales alternan fases de cómputo intensivo (CPU activa) y fases de espera de E/S (CPU ociosa). La multitarea aprovecha esas fases de espera de unos procesos para ejecutar las fases de cómputo de otros.\n\n```\nProceso A: [CPU]─────────[E/S en curso]─────────[CPU]──\nProceso B:          [CPU]────────[E/S]────[CPU]────────\nCPU:        [  A  ][  B  ][  A  ][  B  ][  A  ][  B  ]\n```\n\n## Ventajas de la multitarea\n\nLas cuatro ventajas principales:\n\n**a) Facilita la programación.** Las aplicaciones pueden descomponerse en varios procesos cooperantes, cada uno con una tarea específica. Esto favorece la modularidad y simplifica el diseño de sistemas complejos.\n\n**b) Permite atender a múltiples usuarios de forma eficiente, interactiva y simultánea.** Sin multitarea, un servidor solo podría atender a un usuario a la vez.\n\n**c) Aprovecha los tiempos muertos de espera de E/S.** En lugar de dejar la CPU ociosa mientras un proceso espera que el disco responda, el SO la asigna a otro proceso listo.\n\n**d) Aumenta el uso de la CPU.** Al cubrir los tiempos de bloqueo de unos procesos con la ejecución de otros, la utilización efectiva del procesador se incrementa significativamente."
+        },
+        {
+          "id": "act-c2-mcq1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "Durante la ejecución del problema 'hermandad', un hijo hace un read() de un pipe vacío. ¿A qué estado pasa este proceso?",
+          "options": [
+            "Ejecución",
+            "Listo",
+            "Terminado",
+            "Bloqueado"
+          ],
+          "correctIndexes": [
+            3
+          ],
+          "optionExplanations": [
+            "Ya no puede seguir ejecutando.",
+            "No está listo porque espera un evento (datos).",
+            "No ha finalizado.",
+            "Correcto. Pasa a Bloqueado esperando I/O (datos en el pipe)."
+          ]
+        },
+        {
+          "id": "act-c2-r2",
+          "title": "Planificador y Activador",
+          "type": "reading",
+          "readingContent": "## Los tres estados básicos de un proceso\n\nNo todos los procesos activos están en la misma situación en cada instante:\n\n- **Ejecución:** el proceso tiene actualmente la CPU. En un procesador de un solo núcleo, solo un proceso puede estar en este estado en cada instante. Su estado (registros) reside directamente en los registros físicos del procesador.\n- **Listo:** el proceso está preparado para ejecutarse, pero espera a que el planificador le asigne la CPU. Puede haber muchos procesos listos simultáneamente; se organizan en una cola de listos. Su estado reside en su BCP.\n- **Bloqueado:** el proceso no puede continuar porque espera un evento externo, típicamente la finalización de una operación de E/S. No tiene sentido darle la CPU porque no puede avanzar. Su estado reside en su BCP.\n\nLas transiciones entre estados siguen un patrón definido:\n\n```\n            planificado\nNuevo ──► Listo ────────────► Ejecución ──► Terminado\n            ▲                     │\n            │   fin de tiempo     │ solicita E/S\n            └─────────────────────┤\n                                  ▼\n                              Bloqueado\n                                  │\n                    fin de E/S    │\n                    (interrupción)│\n                    ──────────────┘ → vuelve a Listo\n```\n\n**Regla importante:** un proceso bloqueado nunca pasa directamente a ejecución. Cuando termina el evento que esperaba, pasa a *listo* y debe esperar su turno en la cola.\n\n## El planificador y el activador: dos componentes distintos\n\nEl SO tiene dos componentes distintos para gestionar el acceso a la CPU:\n\n**Planificador (Scheduler):** forma parte del núcleo. Se activa cada vez que el SO recupera el control (por una interrupción o por una llamada al sistema). Su misión es **seleccionar** cuál de los procesos en la cola de listos recibirá la CPU a continuación, aplicando el algoritmo de planificación configurado.\n\n**Activador (Dispatcher):** también forma parte del núcleo. Su misión es **poner en ejecución** el proceso seleccionado por el planificador. Para ello realiza el cambio de contexto: guarda el estado del proceso saliente en su BCP, carga el estado del proceso entrante desde su BCP, y transfiere el control al nuevo proceso.\n\n```\nCola de listos ──► [Planificador] ──selecciona──► [Activador] ──► CPU\n                      (¿quién?)                    (hazlo correr)\n```\n\nLa diferencia es conceptual pero relevante: el planificador toma la decisión de política (quién); el activador la ejecuta mecánicamente (cómo). El tiempo que tarda el activador en realizar el cambio de contexto es **sobrecarga pura**: durante ese tiempo no se ejecuta trabajo útil de ningún proceso.\n\n## El proceso nulo (idle)\n\n¿Qué hace la CPU cuando no hay ningún proceso listo? En lugar de dejar el procesador detenido, el SO mantiene un **proceso nulo** (*idle process* o *proceso ocioso*), que siempre está en estado listo y tiene la prioridad más baja posible. El planificador lo elige únicamente cuando ningún otro proceso está disponible. Este proceso ejecuta un bucle vacío (o una instrucción especial de bajo consumo) y garantiza que la CPU siempre tenga algo que hacer."
+        },
+        {
+          "id": "act-c2-fill1",
+          "title": "Ejercicio 2",
+          "type": "fill_blank",
+          "prompt": "En la práctica del buscador, cuando el planificador decide que otro proceso asuma el control, el encargado de cargar físicamente sus registros es el ___.",
+          "blankAnswer": "activador",
+          "explicitExplanation": "El activador (dispatcher) realiza el cambio de contexto."
+        },
+        {
+          "id": "act-c2-r3",
+          "title": "Grado de multiprogramación y Swapping",
+          "type": "reading",
+          "readingContent": "## El cambio de contexto\n\nEl **cambio de contexto** es la operación por la que el SO quita la CPU a un proceso y se la da a otro. Consiste en:\n\n1. Salvar el estado del procesador (todos los registros) del proceso saliente en su BCP.\n2. Actualizar el estado del proceso saliente en su BCP (de \"ejecución\" a \"listo\" o \"bloqueado\").\n3. Seleccionar el siguiente proceso (tarea del planificador).\n4. Cargar el estado del proceso entrante desde su BCP en los registros del procesador.\n5. Actualizar el estado del proceso entrante a \"ejecución\".\n6. Transferir el control al proceso entrante.\n\nEl cambio de contexto tiene un costo en tiempo (típicamente microsegundos); sistemas con quantums de Round Robin muy cortos gastan una proporción significativa del tiempo total en cambios de contexto.\n\n## El grado de multiprogramación y los estados extendidos\n\nEl **grado de multiprogramación** es el número de procesos activos mantenidos en memoria. A mayor grado, mayor probabilidad de que siempre haya un proceso listo cuando la CPU queda libre, y por tanto mayor utilización del procesador. Pero a mayor grado, mayor necesidad de memoria.\n\nEn sistemas con **memoria virtual**, cuando el grado crece demasiado, cada proceso recibe tan pocos marcos de página que genera fallos de página constantemente: el sistema dedica más tiempo a mover páginas del disco a la RAM que a ejecutar trabajo útil. Este colapso se llama **hiperpaginación** (*thrashing*).\n\nPara mitigarlo, el SO introduce dos **estados extendidos**:\n\n- **Suspendido:** el SO retira al proceso de la memoria principal y mueve todas sus páginas al disco (zona de intercambio o *swap*). Reduce el grado de multiprogramación efectivo y libera marcos para los procesos que permanecen activos. Un proceso suspendido puede estar esperando E/S (Bloqueado y suspendido) o listo para ejecutar pero sin memoria (Listo y suspendido).\n- **En espera:** procesos que han sido enviados al sistema para su ejecución futura (trabajos por lotes, *batch*) pero que aún no han sido admitidos. El SO analiza la cola de espera y admite procesos a medida que dispone de recursos.\n\n```\n                ┌──────────── Memoria ─────────────┐\nNuevo ──►  Listo ──► Ejecución ──► Bloqueado        │\n                ▲                      │             │\n                │    fin E/S           │ expulsado   │\n                │                      ▼             │\n                │               Bloqueado            │\n                │               suspendido           │ Zona de\n                │                      │ fin E/S     │ intercambio\n                │                      ▼             │ (disco)\n                └──────────── Listo suspendido ──────┘\nEn espera ──────────────────────► Listo (cuando hay recursos)\n```"
+        },
+        {
+          "id": "act-c2-code1",
+          "title": "Ejercicio 3: Comportamiento de espera",
+          "type": "code",
+          "language": "c",
+          "prompt": "Imprime 'Proceso suspendido' simulando un estado en el que se ha hecho swapping a disco.",
+          "starterCode": "#include <stdio.h>\n\nint main() {\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Proceso suspendido",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-3",
+      "title": "Introducción a IPC y Señales",
+      "summary": "Conceptos fundamentales de comunicación entre procesos y manejo de señales en UNIX.",
+      "activities": [
+        {
+          "id": "act-c3-r1",
+          "title": "La Necesidad de IPC",
+          "type": "reading",
+          "readingContent": "## Comunicación entre Procesos (IPC)\n\nEn los sistemas operativos modernos, los procesos se ejecutan en espacios de memoria **aislados** entre sí. Por defecto, un proceso no puede leer ni modificar la memoria de otro proceso. Esta separación es una medida de seguridad y estabilidad: si un proceso falla, los demás no se ven afectados.\n\nSin embargo, los procesos a menudo **necesitan comunicarse**:\n\n- Un shell ejecuta un comando y necesita recibir su salida.\n- Un servidor web delega trabajo a procesos hijos y debe coordinarse con ellos.\n- Un proceso padre debe saber cuándo su hijo ha terminado.\n\nLa **Comunicación entre Procesos (IPC)** es el conjunto de mecanismos que permite a los procesos intercambiar datos y sincronizarse.[reference:0]\n\n### Mecanismos de IPC en UNIX\n\nUNIX/Linux ofrece múltiples mecanismos de IPC, cada uno con diferentes características:\n\n| Mecanismo | Dirección | Velocidad | Uso típico |\n|-----------|-----------|-----------|------------|\n| **Señales** | Unidireccional | Muy rápida | Notificaciones asíncronas |\n| **Tuberías anónimas** | Unidireccional | Rápida | Comunicación padre-hijo |\n| **Tuberías con nombre (FIFO)** | Unidireccional | Rápida | Procesos no relacionados |\n| **Memoria compartida** | Bidireccional | **La más rápida** | Grandes volúmenes de datos |\n| **Colas de mensajes** | Bidireccional | Media | Mensajes estructurados |\n| **Sockets** | Bidireccional | Variable | Comunicación en red |\n\nLa memoria compartida es el mecanismo más rápido porque **elimina la copia de datos**: los procesos acceden directamente a la misma región de memoria física.[reference:1]\n\n### ¿Qué veremos en este curso?\n\nNos enfocaremos en tres mecanismos fundamentales:\n\n1. **Señales**: notificaciones asíncronas que el kernel o un proceso envía a otro.\n2. **Tuberías (pipes)**: flujo de datos en memoria entre procesos relacionados.\n3. **Memoria compartida System V**: la forma más eficiente de compartir datos.\n\nEstos son los pilares del IPC en sistemas UNIX y aparecen en **todo parcial universitario** de sistemas operativos."
+        },
+        {
+          "id": "act-c3-mcq1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "En el ejercicio 'bisnieto', se comunican jerarquías de procesos. ¿Cuál mecanismo de IPC se usó para despertar a los procesos en pause()?",
+          "options": [
+            "Tuberías anónimas",
+            "Señales",
+            "Memoria Compartida",
+            "Sockets"
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "No usaron tuberías.",
+            "Correcto. Se usó kill(pid, SIGUSR1).",
+            "No compartieron variables.",
+            "No se usó red."
+          ]
+        },
+        {
+          "id": "act-c3-r2",
+          "title": "Señales UNIX",
+          "type": "reading",
+          "readingContent": "## Señales en UNIX\n\nUna **señal** es una notificación asíncrona que se envía a un proceso para informarle que ha ocurrido un evento.[reference:3] Las señales pueden ser generadas por:\n\n- **El kernel**: por errores (violación de segmento, instrucción ilegal, error de punto flotante).\n- **El shell o terminal**: al presionar Ctrl+C (SIGINT) o Ctrl+Z (SIGTSTP).\n- **Otro proceso**: mediante la llamada `kill()`.\n\n### Señales comunes\n\n| Señal | Número | Descripción | Acción por defecto |\n|-------|--------|-------------|-------------------|\n| SIGINT | 2 | Interrupción desde teclado (Ctrl+C) | Terminar |\n| SIGKILL | 9 | Matar proceso (no se puede capturar) | Terminar |\n| SIGSEGV | 11 | Violación de segmento de memoria | Terminar + core dump |\n| SIGTERM | 15 | Terminación (se puede capturar) | Terminar |\n| SIGCHLD | 17 | Hijo ha terminado o se ha detenido | Ignorar |\n| SIGUSR1 | 10 | Señal definida por el usuario 1 | Terminar |\n| SIGUSR2 | 12 | Señal definida por el usuario 2 | Terminar |\n| SIGALRM | 14 | Alarma del temporizador | Terminar |\n\nTodas las señales tienen un **comportamiento por defecto**:\n\n1. **Ignorar**: la señal se descarta.\n2. **Terminar**: el proceso finaliza.\n3. **Terminar con core dump**: se genera un archivo con el estado de la memoria.\n4. **Detener**: el proceso se suspende.\n5. **Reanudar**: el proceso detenido continúa.[reference:4]\n\n### Manejadores de señales\n\nUn proceso puede **capturar** una señal y ejecutar su propia función (manejador) en lugar de la acción por defecto. Esto se hace con:\n\n```c\n#include <signal.h>\n\nvoid (*signal(int sig, void (*func)(int)))(int);\n```\n\n`signal()` recibe el número de señal y un puntero a la función manejadora. La función manejadora recibe un entero (el número de señal) y no retorna nada.[reference:5]\n\n**Valores especiales para `func`:**\n\n- `SIG_IGN`: ignora la señal.\n- `SIG_DFL`: restaura el comportamiento por defecto.[reference:6]\n\n### Ejemplo: Capturando SIGINT\n\n```c\n#include <signal.h>\n#include <stdio.h>\n#include <unistd.h>\n\nvoid manejador(int sig) {\n    printf(\"¡Señal %d recibida!\\n\", sig);\n}\n\nint main() {\n    signal(SIGINT, manejador);\n    while(1) {\n        printf(\"Ejecutando... (Ctrl+C para señal)\\n\");\n        sleep(1);\n    }\n    return 0;\n}\n```\n\nCuando el usuario presione Ctrl+C, el programa imprimirá \"¡Señal 2 recibida!\" en lugar de terminar.[reference:7]\n\n### Enviando señales con `kill()`\n\nLa llamada `kill()` permite a un proceso enviar una señal a otro:\n\n```c\nint kill(pid_t pid, int sig);\n```\n\nPara que un proceso pueda enviar una señal a otro, debe tener el mismo usuario efectivo o real, o ser superusuario.[reference:8]\n\n### Temporizadores con `alarm()`\n\nLa llamada `alarm()` programa una señal SIGALRM después de un número de segundos:\n\n```c\nunsigned int alarm(unsigned int seconds);\n```\n\nSi `seconds` es 0, se desactiva cualquier alarma previa.[reference:9]"
+        },
+        {
+          "id": "act-c3-tf1",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "Al construir un árbol de procesos, un proceso hijo puede enviar la señal SIGKILL a su padre para obligarlo a ignorarla y continuar.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "SIGKILL no puede ser capturada ni ignorada. Terminaría al padre inmediatamente."
+        },
+        {
+          "id": "act-c3-r3",
+          "title": "Envío y Espera de Señales",
+          "type": "reading",
+          "readingContent": "## Esperando señales: pause() y sleep()\n\nA veces un proceso necesita **esperar** hasta que llegue una señal. Para esto existen:\n\n### `pause()`\n\n```c\nint pause(void);\n```\n\n`pause()` suspende la ejecución del proceso hasta que reciba **cualquier señal** no ignorada. No permite especificar qué señal esperar.[reference:10]\n\n### `sleep()`\n\n```c\nunsigned int sleep(unsigned int seconds);\n```\n\n`sleep()` suspende el proceso durante el número de segundos indicado, o hasta que reciba una señal.[reference:11]\n\n### Patrón: sincronización padre-hijo con señales\n\nUn patrón común en exámenes es usar señales para sincronizar procesos:\n\n```c\n#include <stdio.h>\n#include <signal.h>\n#include <unistd.h>\n#include <sys/wait.h>\n\nvoid manejador(int sig) {\n    // No hace nada, solo desbloquea pause()\n}\n\nint main() {\n    signal(SIGUSR1, manejador);\n    \n    pid_t child = fork();\n    \n    if (child == 0) {\n        // Hijo: espera la señal del padre\n        pause();\n        printf(\"Hijo: ¡señal recibida!\\n\");\n    } else {\n        // Padre: hace algo y luego avisa al hijo\n        sleep(2);\n        printf(\"Padre: enviando señal SIGUSR1 al hijo\\n\");\n        kill(child, SIGUSR1);\n        wait(NULL);\n    }\n    return 0;\n}\n```\n\nEn este ejemplo, el hijo se bloquea con `pause()` hasta que el padre le envía SIGUSR1.[reference:12]"
+        },
+        {
+          "id": "act-c3-code1",
+          "title": "Ejercicio 3: Comunicación estilo jerarquía",
+          "type": "code",
+          "language": "c",
+          "prompt": "Basado en la práctica de árbol de procesos, escribe un programa donde el padre configura un manejador vacío para SIGUSR1. Luego hace fork(). El hijo duerme 1 segundo, envía SIGUSR1 al padre (usando getppid()) y termina. El padre usa pause() para esperar la señal, y al despertar imprime 'Señal recibida, continuando'.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <signal.h>\n#include <stdlib.h>\n\nvoid handler(int sig) {}\n\nint main() {\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Señal recibida, continuando",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-4",
+      "title": "Tuberías Anónimas (Pipes)",
+      "summary": "Comunicación unidireccional entre procesos usando el primitivo pipe().",
+      "activities": [
+        {
+          "id": "act-c4-r1",
+          "title": "Concepto de Pipe",
+          "type": "reading",
+          "readingContent": "## Tuberías Anónimas (Pipes)\n\nUna **tubería** (pipe) es un canal de comunicación unidireccional en memoria que permite a dos procesos intercambiar datos. Fue uno de los primeros mecanismos de IPC en UNIX y sigue siendo ampliamente utilizado.[reference:13]\n\n### Características\n\n- **Unidireccional**: los datos fluyen en una sola dirección (de escritor a lector).\n- **Sin nombre**: solo pueden ser usadas por procesos que heredan los descriptores de archivo (típicamente padre e hijo después de `fork()`).\n- **Basada en buffer**: los datos se almacenan en un buffer del kernel.\n- **Comportamiento tipo FIFO**: el orden de lectura es el mismo que el de escritura.\n\n### La llamada `pipe()`\n\n```c\n#include <unistd.h>\n\nint pipe(int pipefd[2]);\n```\n\n`pipe()` crea una tubería y devuelve dos descriptores de archivo en el arreglo `pipefd`:[reference:14][reference:15]\n\n- `pipefd[0]`: extremo de **lectura**.\n- `pipefd[1]`: extremo de **escritura**.\n\nLos datos escritos en `pipefd[1]` pueden ser leídos desde `pipefd[0]`.\n\n### Flujo de trabajo típico\n\n1. Crear la tubería con `pipe(fd)`.\n2. Llamar a `fork()` para crear un proceso hijo.\n3. **Cerrar el extremo no utilizado** en cada proceso:\n   - El proceso que **escribe** cierra `fd[0]` (lectura).\n   - El proceso que **lee** cierra `fd[1]` (escritura).\n4. Comunicarse mediante `read()` y `write()`.\n5. Cerrar los extremos cuando ya no se necesiten.\n\n### Ejemplo básico: padre escribe, hijo lee\n\n```c\n#include <stdio.h>\n#include <unistd.h>\n#include <string.h>\n#include <sys/wait.h>\n\nint main() {\n    int fd[2];\n    char buffer[100];\n    \n    pipe(fd);  // Crear tubería\n    \n    if (fork() == 0) {\n        // HIJO: lee\n        close(fd[1]);  // Cierra extremo de escritura\n        read(fd[0], buffer, sizeof(buffer));\n        printf(\"Hijo recibió: %s\\n\", buffer);\n        close(fd[0]);\n    } else {\n        // PADRE: escribe\n        close(fd[0]);  // Cierra extremo de lectura\n        char *msg = \"Hola desde el padre\";\n        write(fd[1], msg, strlen(msg) + 1);\n        close(fd[1]);\n        wait(NULL);\n    }\n    return 0;\n}\n```[reference:16]\n\n### Comportamiento con múltiples procesos\n\nUna tubería puede tener múltiples escritores y múltiples lectores, pero el comportamiento se vuelve complejo. En general:\n\n- Si múltiples procesos escriben, los datos se intercalan (pueden mezclarse).\n- Si múltiples procesos leen, cada byte es leído por **uno solo** de ellos.\n\n### Tuberías y `fork()`\n\nLas tuberías son **heredadas** por los hijos mediante `fork()`. Esto permite crear **pipelines** de procesos, como en el shell:\n\n```bash\nls -l | grep .c | wc -l\n```\n\nEsto se implementa con múltiples tuberías y procesos.[reference:17]"
+        },
+        {
+          "id": "act-c4-mcq1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "En el laboratorio de secuencias genéticas, se pasan estructuras de estadísticas (struct) a través del pipe. Para leer esta estructura del pipe, ¿qué descriptor usamos asumiendo 'int fd[2]'?",
+          "options": [
+            "fd[0]",
+            "fd[1]",
+            "fd[2]",
+            "No se puede pasar un struct, solo strings"
+          ],
+          "correctIndexes": [
+            0
+          ],
+          "optionExplanations": [
+            "Correcto. fd[0] es el extremo de lectura.",
+            "fd[1] es para escribir.",
+            "El arreglo solo tiene 2 elementos.",
+            "Un pipe maneja bytes crudos, se puede pasar cualquier struct enviando su tamaño."
+          ]
+        },
+        {
+          "id": "act-c4-r2",
+          "title": "Flujo de trabajo de Pipe",
+          "type": "reading",
+          "readingContent": "## Pipelines con múltiples procesos\n\nUn **pipeline** es una cadena de procesos donde la salida de uno es la entrada del siguiente. Esto se logra con múltiples tuberías.\n\n### Ejemplo: pipeline de 3 procesos\n\nEl siguiente ejemplo (adaptado de un ejercicio de parcial[reference:19]) crea tres procesos que forman un pipeline:\n\n- **Proceso 0**: lee un archivo y escribe en la tubería 1.\n- **Proceso 1**: lee de la tubería 1 y escribe en la tubería 2.\n- **Proceso 2**: lee de la tubería 2 e imprime.\n\n```c\n#include <stdio.h>\n#include <unistd.h>\n#include <stdlib.h>\n#include <sys/wait.h>\n\nint main() {\n    int p1[2], p2[2];\n    pipe(p1);\n    pipe(p2);\n    \n    for (int i = 0; i < 3; i++) {\n        pid_t pid = fork();\n        if (pid == 0) {\n            if (i == 0) {\n                // Proceso 0: lee archivo → escribe en p1\n                close(p1[0]);\n                close(p2[0]); close(p2[1]);\n                // ... leer archivo y escribir en p1[1]\n                close(p1[1]);\n                exit(0);\n            } else if (i == 1) {\n                // Proceso 1: lee de p1 → escribe en p2\n                close(p1[1]);\n                close(p2[0]);\n                // ... read(p1[0]) → write(p2[1])\n                close(p1[0]);\n                close(p2[1]);\n                exit(0);\n            } else if (i == 2) {\n                // Proceso 2: lee de p2 e imprime\n                close(p1[0]); close(p1[1]);\n                close(p2[1]);\n                // ... read(p2[0]) → printf\n                close(p2[0]);\n                exit(0);\n            }\n        }\n    }\n    // Padre: cierra todo y espera\n    close(p1[0]); close(p1[1]);\n    close(p2[0]); close(p2[1]);\n    while (wait(NULL) > 0);\n    return 0;\n}\n```[reference:20]\n\n### Pipeline con N procesos\n\nUn ejercicio común de parcial es crear un pipeline con **N procesos** donde el mensaje viaja desde el proceso 0 hasta el proceso N-1, y cada proceso imprime lo que recibe.[reference:21]\n\n```c\nint pipes[N][2];\nfor (int i = 0; i < N; i++) {\n    pipe(pipes[i]);\n}\n\nfor (int i = 0; i < N; i++) {\n    pid_t pid = fork();\n    if (pid == 0) {\n        // Proceso i\n        if (i == 0) {\n            // Escribe el mensaje inicial\n            write(pipes[0][1], mensaje, strlen(mensaje));\n        } else {\n            // Lee de pipes[i-1][0], escribe en pipes[i][1]\n            read(pipes[i-1][0], buffer, sizeof(buffer));\n            write(pipes[i][1], buffer, strlen(buffer));\n        }\n        printf(\"Proceso %d recibió: %s\\n\", i+1, buffer);\n        exit(0);\n    }\n}\n// El padre lee el resultado final\nread(pipes[N-1][0], buffer, sizeof(buffer));\n```[reference:22]"
+        },
+        {
+          "id": "act-c4-fill1",
+          "title": "Ejercicio 2",
+          "type": "fill_blank",
+          "prompt": "En el diseño de 'cadena de mando' (similar a hermandad), para evitar bloqueos infinitos, un proceso que solo va a leer debe cerrar su extremo de ___ del pipe.",
+          "blankAnswer": "escritura",
+          "explicitExplanation": "Si no cierra el extremo de escritura, el SO piensa que aún hay un posible escritor y el read() nunca retornará EOF (0)."
+        },
+        {
+          "id": "act-c4-r3",
+          "title": "Pipelines y shell",
+          "type": "reading",
+          "readingContent": "## Sincronización usando tuberías\n\nLas tuberías también pueden usarse para **sincronizar** procesos, no solo para transferir datos. Un proceso puede esperar a que otro escriba algo en la tubería, usando `read()` que se bloquea hasta que haya datos disponibles.\n\n### Ejemplo: control de ejecución\n\nEl siguiente ejemplo (adaptado de un ejercicio de parcial[reference:23]) muestra cómo usar una tubería para controlar el orden de ejecución de múltiples procesos:\n\n```c\n#include <stdio.h>\n#include <unistd.h>\n#include <stdlib.h>\n#include <sys/wait.h>\n\nint main(int argc, char *argv[]) {\n    // n_proc: número de procesos, n_rep: iteraciones por proceso\n    int n_proc = 4, n_rep = 3;\n    int pipes[n_proc][2];\n    \n    for (int i = 0; i < n_proc; i++) {\n        pipe(pipes[i]);\n    }\n    \n    for (int i = 0; i < n_proc; i++) {\n        pid_t pid = fork();\n        if (pid == 0) {\n            // Proceso i: espera una señal por su tubería para cada iteración\n            close(pipes[i][1]);\n            for (int rep = 0; rep < n_rep; rep++) {\n                char c;\n                read(pipes[i][0], &c, 1);  // Bloquea hasta recibir 'e'\n                printf(\"Proceso %d: iteración %d (pid=%d)\\n\", i+1, rep+1, getpid());\n                fflush(stdout);\n            }\n            close(pipes[i][0]);\n            exit(0);\n        } else {\n            close(pipes[i][0]);\n        }\n    }\n    \n    // El padre controla el orden de ejecución\n    int orden[] = {1, 2, 3, 4, 1, 3, 2, 4, 4, 1, 3, 2};  // secuencia de procesos\n    for (int i = 0; i < n_proc * n_rep; i++) {\n        int id = orden[i] - 1;\n        write(pipes[id][1], \"e\", 1);  // Activa el proceso id\n        usleep(10000);\n    }\n    \n    for (int i = 0; i < n_proc; i++) {\n        close(pipes[i][1]);\n    }\n    while (wait(NULL) > 0);\n    return 0;\n}\n```[reference:24]\n\nEste patrón es muy útil para **orquestar** la ejecución de procesos en un orden específico."
+        },
+        {
+          "id": "act-c4-code1",
+          "title": "Ejercicio 3: Cadena de mensajes",
+          "type": "code",
+          "language": "c",
+          "prompt": "Imitando el laboratorio 'hermandad', crea un padre y un hijo unidos por un pipe. El padre envía un struct Data { int id; } con id = 101 a través del pipe. El hijo lee el struct e imprime 'Recibí ID: 101'.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <sys/wait.h>\n\nstruct Data { int id; };\n\nint main() {\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Recibí ID: 101",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-5",
+      "title": "Evaluación: Procesos e IPC",
+      "summary": "Evaluación final de los conceptos de Procesos y Comunicación (IPC).",
+      "activities": [
+        {
+          "id": "act-c5-e1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "Al dividir el análisis de un arreglo de 1000 elementos entre 4 hijos, ¿qué estructura usa el SO para recordar dónde iba ejecutando cada hijo en su propio bucle for?",
+          "options": [
+            "Tabla de Inodos",
+            "Segmento de texto",
+            "BCP",
+            "Descriptor de pipe"
+          ],
+          "correctIndexes": [
+            2
+          ],
+          "optionExplanations": [
+            "Sistema de archivos.",
+            "El código no cambia ni guarda estado.",
+            "Correcto. El BCP guarda el contador de programa (PC) y registros.",
+            "El pipe es para comunicación, no guarda estado de ejecución."
+          ]
+        },
+        {
+          "id": "act-c5-e2",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "En la práctica del buscador de subcadenas, si múltiples hijos escriben structs 'Found' simultáneamente en un solo pipe sin sincronización adicional y los mensajes son menores a PIPE_BUF, los datos se corromperán y mezclarán.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "Las escrituras en pipes menores a PIPE_BUF son atómicas según POSIX. Los mensajes no se entrelazarán."
+        },
+        {
+          "id": "act-c5-e3",
+          "title": "Ejercicio 3",
+          "type": "fill_blank",
+          "prompt": "En un pipeline `proc1 | proc2`, si proc1 termina, el read() de proc2 sobre el pipe retornará ___ indicando el fin de los datos.",
+          "blankAnswer": "0",
+          "explicitExplanation": "Cuando todos los descriptores de escritura de un pipe se cierran, read() devuelve 0 (EOF)."
+        },
+        {
+          "id": "act-c5-e4",
+          "title": "Ejercicio 4",
+          "type": "short_answer",
+          "prompt": "¿Qué función de C se utiliza para sustituir la acción por defecto de una señal (como SIGUSR1) por una función propia, como se hizo en el taller de jerarquía de procesos?",
+          "shortAnswer": "signal",
+          "explicitExplanation": "La función signal() o sigaction() permite registrar manejadores de señales."
+        },
+        {
+          "id": "act-c5-e5",
+          "title": "Ejercicio 5",
+          "type": "matching",
+          "prompt": "Asocia los elementos de la práctica 'hermandad' y 'adn' con su concepto.",
+          "matchingPairs": [
+            {
+              "id": "m1",
+              "left": "pause()",
+              "right": "Bloquearse a la espera de una señal (ej. SIGUSR1)"
+            },
+            {
+              "id": "m2",
+              "left": "struct Stats",
+              "right": "Tipo de dato transferido como bytes crudos por el pipe"
+            },
+            {
+              "id": "m3",
+              "left": "close(pipes[i][0])",
+              "right": "Cierre del extremo de lectura de un pipe en el proceso escritor"
+            }
+          ]
+        },
+        {
+          "id": "act-c5-e6",
+          "title": "Ejercicio 6: Patrón de búsqueda",
+          "type": "code",
+          "language": "c",
+          "prompt": "Simulando el buscador, un padre crea un hijo y un pipe. El hijo busca el máximo en un arreglo [4, 9, 2, 8] y envía ese entero al padre. El padre lo lee y muestra 'Máximo encontrado: 9'.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <sys/wait.h>\n\nint main() {\n  int arr[] = {4, 9, 2, 8};\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Máximo encontrado: 9",
+              "hidden": false
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "description": "Aprende qué es un proceso, cómo nacen (fork) y mueren (exit). Descubre cómo el scheduler del Sistema Operativo decide quién se ejecuta y cómo se comunican procesos aislados a través de Pipes y Señales."
+}

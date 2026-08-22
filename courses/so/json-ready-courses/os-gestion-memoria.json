@@ -1,0 +1,318 @@
+{
+  "id": "os-gestion-memoria-a1b2c3",
+  "title": "Gestión de Memoria en Sistemas Operativos",
+  "subtitle": "Desde la asignación básica hasta la memoria virtual paginada y segmentada.",
+  "domain": "os",
+  "tier": "base",
+  "status": "draft",
+  "level": "intermediate",
+  "whatYouWillLearn": [
+    "Diferenciar entre direcciones lógicas y físicas.",
+    "Explicar el mecanismo de paginación y las tablas de páginas.",
+    "Comprender el papel del TLB en la aceleración de traducción de memoria.",
+    "Identificar cómo el SO maneja los page faults y el swapping."
+  ],
+  "skills": [
+    "Memoria Virtual",
+    "Paginación",
+    "TLB",
+    "Traducción de Direcciones",
+    "Swapping"
+  ],
+  "classes": [
+    {
+      "id": "class-1",
+      "title": "Fundamentos de Asignación de Memoria",
+      "summary": "Conceptos básicos de memoria física, espacios de direcciones, asignación contigua y problemas de fragmentación.",
+      "activities": [
+        {
+          "id": "act-c1-reading-1",
+          "title": "Memoria Física y Espacios de Direcciones",
+          "type": "reading",
+          "readingContent": "## El problema: memoria física limitada, procesos ilimitados\n \nUn sistema operativo moderno ejecuta simultáneamente muchos más procesos de los que cabrían, todos a la vez y completos, en la memoria RAM física disponible. Además, cada proceso necesita creer que tiene acceso exclusivo a un espacio de memoria propio y contiguo, sin tener que preocuparse por la existencia de otros procesos. Resolver esta doble exigencia —capacidad limitada y aislamiento entre procesos— es el trabajo central de la gestión de memoria del sistema operativo.\n \n\n## Memoria virtual: la ilusión de espacio infinito\n \nLa **memoria virtual** es la técnica que permite que cada proceso opere sobre un espacio de direcciones propio, independiente de las direcciones físicas reales de la RAM, y que puede incluso ser más grande que la memoria física disponible. El sistema operativo, junto con hardware especializado (la MMU, *Memory Management Unit*), traduce las direcciones virtuales que usa un proceso a direcciones físicas reales de forma transparente para el programa. Esto también permite implementar **carga dinámica**: cargar en memoria solo las partes de un programa que realmente se necesitan en un momento dado, en lugar de cargar el ejecutable completo desde el inicio, ahorrando memoria física para código que tal vez nunca se ejecute.\n \n\n## Paginación: dividir la memoria en bloques de tamaño fijo\n \nLa **paginación** es el mecanismo más común para implementar memoria virtual: divide tanto la memoria virtual de cada proceso como la memoria física en bloques de tamaño fijo llamados **páginas** (en el espacio virtual) y **marcos** (*frames*, en el espacio físico). Una **tabla de páginas**, mantenida por el sistema operativo para cada proceso, registra qué página virtual corresponde a qué marco físico. Este esquema permite que un proceso use direcciones virtuales contiguas aunque, físicamente, sus datos estén dispersos en marcos no contiguos de la RAM.\n \n\n## Segmentación: dividir la memoria por significado lógico\n \nLa **segmentación** es una técnica alternativa (o complementaria) que divide la memoria en bloques de **tamaño variable**, pero con un criterio lógico: un segmento para el código, otro para los datos, otro para la pila, etc., reflejando la estructura real del programa en lugar de bloques de tamaño arbitrario como en la paginación. Muchos sistemas combinan ambas técnicas (segmentación paginada), aprovechando la organización lógica de la segmentación con la flexibilidad de asignación de la paginación."
+        },
+        {
+          "id": "act-c1-mcq-1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "¿Cuál es la función principal del Registro Base en el esquema simple de traducción de memoria?",
+          "options": [
+            "Definir el tamaño máximo que el proceso puede ocupar en disco",
+            "Establecer la dirección física donde comienza el proceso para sumar a la dirección lógica",
+            "Limitar el número de procesos que pueden estar en memoria al mismo tiempo",
+            "Determinar la prioridad del proceso para el planificador de CPU"
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "Incorrecto. El registro base se usa para memoria RAM, no disco.",
+            "Correcto. La dirección física se calcula como (Dirección Lógica + Registro Base).",
+            "Incorrecto. El registro base no gestiona la cantidad de procesos.",
+            "Incorrecto. El planificador de CPU no usa registros de memoria para prioridades."
+          ]
+        },
+        {
+          "id": "act-c1-reading-2",
+          "title": "Asignación Contigua",
+          "type": "reading",
+          "readingContent": "## Fallos de página: cuando el dato no está en memoria\n \nUn **fallo de página** (*page fault*) ocurre cuando un proceso intenta acceder a una página que su tabla de páginas indica que actualmente no está cargada en memoria física (por ejemplo, porque nunca se cargó, o porque el sistema la envió temporalmente al disco para liberar espacio, una técnica llamada *swapping*). Cuando esto ocurre, el sistema operativo interrumpe la ejecución del proceso, localiza o carga la página necesaria (típicamente desde disco), actualiza la tabla de páginas, y reanuda el proceso como si nada hubiera pasado —desde la perspectiva del programa, la operación fue transparente, aunque considerablemente más lenta que un acceso normal a memoria. El fallo de página no es un error del programa: es un evento normal del sistema.\n\n```\nProceso accede a dirección virtual X\n         │\n         ▼\nMMU consulta tabla de páginas\n         │\n  ┌──────┴──────┐\n  │             │\nPresente      Ausente ──► FALLO DE PÁGINA\n  │\n  ▼\nAcceso directo al marco físico\n```\n\n## Hiperpaginación: cuando la memoria virtual colapsa el sistema\n \nLa memoria virtual permite ejecutar más procesos de los que cabrían completos en la RAM física. Pero tiene un límite. El **grado de multiprogramación** es el número de procesos activos en memoria en un momento dado: en teoría, a mayor grado, mayor utilización de la CPU, porque si un proceso se bloquea, otro ocupa su lugar.\n \nSin embargo, si el grado de multiprogramación crece demasiado, cada proceso recibe una porción de memoria física tan pequeña que no le alcanza ni para sus operaciones más básicas. En ese punto, cada proceso genera fallos de página constantemente: el sistema operativo pasa todo el tiempo transfiriendo páginas del disco a la RAM y de la RAM al disco, sin que ningún proceso avance realmente. La CPU aparece \"ocupada\" pero el trabajo útil es mínimo. Este colapso se llama **hiperpaginación** (*thrashing*).\n \nPara mitigarlo, el SO aplica una solución drástica: **reducir artificialmente el grado de multiprogramación** enviando procesos completos al disco temporalmente. Esto introduce dos nuevos estados en el ciclo de vida de un proceso, los **estados suspendidos**:\n \n- **Bloqueado y suspendido:** el proceso ya estaba bloqueado esperando E/S, y el SO aprovechó para mover toda su memoria al disco (*swap*), liberando marcos físicos para otros procesos activos.\n- **Listo y suspendido:** el proceso está listo para ejecutar, pero sus páginas siguen en el disco; antes de poder recibir la CPU necesita que el SO las cargue de vuelta en RAM.\nLa diferencia respecto a un fallo de página normal es de escala: un fallo de página trae una sola página bajo demanda; la suspensión mueve el proceso completo al disco de forma proactiva para aliviar la presión global sobre la memoria.\n \n\n## Por qué un proceso de usuario no puede tocar su propia tabla de páginas\n \nAunque un proceso de usuario \"posee\" su espacio de direcciones virtuales, **no tiene permiso para modificar directamente su propia tabla de páginas**. Esto no es una limitación arbitraria: si un proceso pudiera alterar libremente la traducción entre sus direcciones virtuales y las direcciones físicas reales, podría redirigir sus accesos hacia memoria física perteneciente a otros procesos o al propio kernel, rompiendo por completo el aislamiento entre procesos que la memoria virtual está diseñada para garantizar. Por eso, la manipulación de tablas de páginas es una operación privilegiada, reservada exclusivamente al sistema operativo, ejecutándose en un modo de CPU distinto (modo kernel o modo supervisor) al que usan los procesos normales (modo usuario).\n \n\n## Qué va dentro del kernel: el caso de la interfaz gráfica\n \nUna decisión de diseño importante para cualquier sistema operativo es qué servicios viven **dentro** del núcleo (kernel) —con acceso privilegiado directo al hardware— y cuáles viven **fuera**, como procesos de usuario normales. Algunos sistemas operativos (ciertas versiones de Windows, por ejemplo) incluyeron históricamente los servicios de interfaz gráfica (gestión de ventanas, menús, renderizado) dentro del propio kernel, buscando mayor velocidad al evitar las comunicaciones costosas entre el kernel y procesos externos.\n \nEsta decisión tiene un costo: cualquier error, fuga de memoria o comportamiento inesperado en el código de la interfaz gráfica —código típicamente mucho más complejo y cambiante que el núcleo mínimo del sistema— puede comprometer la **estabilidad de todo el sistema**, ya que el kernel se ejecuta en modo privilegiado y un fallo ahí no está aislado como lo estaría el fallo de un proceso de usuario normal (que el sistema operativo puede simplemente terminar sin afectar al resto). Este es uno de los argumentos centrales a favor de los diseños de **microkernel**, donde el núcleo se mantiene deliberadamente pequeño y servicios como la interfaz gráfica corren como procesos separados, aislados del núcleo, a costa de cierta pérdida de rendimiento por la comunicación adicional entre procesos."
+        },
+        {
+          "id": "act-c1-tf-1",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "El algoritmo de asignación de memoria 'Mejor Ajuste' (Best Fit) siempre garantiza que sobrará la mayor cantidad posible de memoria útil para futuros procesos.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "Falso. Aunque Best Fit minimiza el desperdicio inmediato en la asignación, genera huecos diminutos sobrantes que suelen ser demasiado pequeños para cualquier proceso, lo que empeora la fragmentación externa."
+        },
+        {
+          "id": "act-c1-reading-3",
+          "title": "El Problema de la Fragmentación",
+          "type": "reading",
+          "readingContent": "## Sistemas operativos para el Internet de las Cosas (IoT)\n \nLos dispositivos IoT (sensores, wearables, electrodomésticos conectados) imponen restricciones muy distintas a las de un computador de escritorio o un servidor: memoria muy limitada, procesadores de bajo consumo, y frecuentemente alimentación por batería que debe durar meses o años. Los sistemas operativos diseñados para este contexto (como FreeRTOS o Zephyr) se diferencian de los sistemas operativos tradicionales en varios aspectos:\n \n- **Ligereza:** ocupan una fracción de la memoria y el almacenamiento que requiere un sistema operativo de propósito general, porque el dispositivo no necesita ejecutar decenas de aplicaciones simultáneas, sino típicamente una o pocas tareas muy específicas.\n- **Eficiencia energética como prioridad de diseño:** el planificador y los mecanismos de gestión de energía están optimizados para maximizar el tiempo de vida de la batería, incluso a costa de funcionalidad o de tiempos de respuesta más lentos en tareas no críticas.\n- **Interfaces y funcionalidad reducidas:** en lugar de soportar un ecosistema amplio de aplicaciones de propósito general, suelen exponer solo las funciones estrictamente necesarias para la tarea del dispositivo (leer un sensor, transmitir un dato), reduciendo también la superficie de ataque para la seguridad.\nEstos sistemas enfrentan un compromiso constante entre tres objetivos que compiten entre sí: **eficiencia energética**, **seguridad** y **funcionalidad**. Añadir más funcionalidad o más mecanismos de seguridad (cifrado, autenticación) generalmente consume más energía y más recursos de procesamiento, un lujo que un sensor con años de vida de batería esperada no siempre puede permitirse; por eso el diseño de sistemas IoT es, en gran medida, un ejercicio de decidir deliberadamente qué se sacrifica.\n\n## Arquitectura del kernel: monolítico vs. micronúcleo\n\nUna decisión de diseño central de cualquier SO es qué servicios ejecutan en modo núcleo (privilegiado, acceso directo al hardware) y cuáles en modo usuario (restringido, aislado).\n\n**Kernel monolítico:** todos los servicios principales del SO corren juntos en modo núcleo como un bloque único: gestión de procesos, memoria, sistema de archivos, drivers, e incluso la interfaz gráfica en algunos sistemas históricos (ciertas versiones de Windows NT). Ventaja: comunicación directa entre componentes, sin costosas transiciones de modo. Desventaja: un fallo en cualquier componente (incluso un driver de impresora o el subsistema gráfico) puede desestabilizar todo el sistema, porque todos comparten el mismo espacio de ejecución privilegiado.\n\n**Micronúcleo (cliente-servidor):** el núcleo solo implementa las funciones mínimas imprescindibles: gestión de interrupciones, comunicación entre procesos y planificación básica. Servicios como el sistema de archivos, los drivers y la interfaz gráfica corren como procesos de usuario separados, comunicándose con el núcleo mediante mensajes. Ventaja: un fallo en un servicio no afecta al núcleo ni a los demás servicios (puede reiniciarse de forma independiente). Desventaja: la comunicación por mensajes introduce latencia adicional frente a la llamada directa del monolítico.\n\n## Sistemas operativos para IoT: compromisos forzados\n\nLos dispositivos IoT (sensores, wearables, electrodomésticos conectados) imponen restricciones muy distintas a las de un servidor o un computador de escritorio: memoria de kilobytes, procesadores de MHz, baterías que deben durar meses o años. Los SO diseñados para este entorno (FreeRTOS, Zephyr) se diferencian de los sistemas tradicionales en:\n\n- **Ligereza extrema:** ocupan una fracción de la memoria de un SO de propósito general, exponen solo las funciones necesarias para la tarea específica del dispositivo.\n- **Eficiencia energética como prioridad de diseño:** el planificador y los mecanismos de gestión de energía están optimizados para maximizar la vida de la batería, incluso sacrificando funcionalidad.\n- **Superficie reducida:** menos código significa menor superficie de ataque para problemas de seguridad, aunque añadir mecanismos de seguridad (cifrado, autenticación) consume más energía y recursos, creando un compromiso permanente entre los tres objetivos: **eficiencia energética, seguridad y funcionalidad**."
+        },
+        {
+          "id": "act-c1-code-1",
+          "title": "Ejercicio 3: Simulador First Fit",
+          "type": "code",
+          "language": "c",
+          "prompt": "Implementa un programa en C que simule el algoritmo 'First Fit' (Primer Ajuste). El programa recibirá el número de particiones de memoria, sus tamaños secuenciales, y luego una lista de requerimientos de procesos. Deberá imprimir, para cada proceso, el índice de la partición (0 a N-1) donde fue asignado, o -1 si no cupo.",
+          "starterCode": "#include <stdio.h>\n\nint main() {\n  // Implementa First Fit\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "5\n100 500 200 300 600\n4\n212\n417\n112\n426",
+              "expectedOutput": "212: 1\n417: 4\n112: 2\n426: -1"
+            },
+            {
+              "id": "tc2",
+              "input": "3\n50 150 100\n3\n20\n100\n110",
+              "expectedOutput": "20: 0\n100: 1\n110: -1",
+              "hidden": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-2",
+      "title": "Paginación y Tablas de Páginas",
+      "summary": "Introducción al modelo de memoria paginada, superando el límite de la contigüidad. Estructura de las tablas de páginas y hardware asociado (TLB).",
+      "activities": [
+        {
+          "id": "act-c2-reading-1",
+          "title": "Fundamentos de la Paginación",
+          "type": "reading",
+          "readingContent": "## Paginación: Rompiendo la Contigüidad\n\nPara eliminar el grave problema de la fragmentación externa inherente a la asignación contigua, los sistemas operativos modernos utilizan la **paginación**.\n\nLa idea central de la paginación es muy simple: dividir la memoria en bloques de tamaño fijo. \n\n- La memoria física (RAM) se divide en bloques de tamaño fijo llamados **marcos** (*frames*).\n\n- La memoria lógica (el espacio de direcciones virtual del proceso) se divide en bloques del mismo tamaño llamados **páginas** (*pages*).\n\nCuando un proceso requiere memoria, el SO no necesita buscar un gran bloque contiguo. En su lugar, el SO puede asignar a las páginas lógicas del proceso **cualquier marco físico disponible**, sin importar en qué parte de la RAM se encuentre. Esto significa que el código y los datos de un proceso pueden estar completamente dispersos por la memoria física.\n\n### Eliminación de la Fragmentación Externa\n\nComo cualquier marco libre puede alojar cualquier página (ambos tienen exactamente el mismo tamaño), la fragmentación externa desaparece por completo: no existen \"huecos\" de tamaños inútiles. Si hay $N$ marcos libres en el sistema y un proceso solicita $N$ páginas, el proceso podrá ejecutarse con seguridad.\n\nSin embargo, la paginación introduce **fragmentación interna**. Como la memoria solo puede entregarse en múltiplos enteros del tamaño de página (típicamente 4 KB), un proceso que necesite 73 KB requerirá 19 páginas (76 KB). Los últimos 3 KB del marco final se desperdician.\n\n### Traducción de Direcciones con Paginación\n\nEn un sistema paginado, cada dirección lógica generada por la CPU se divide implícitamente en dos partes:\n\n1. **Número de página (p)**: Identifica en qué página virtual está el dato.\n\n2. **Desplazamiento (*offset*, d)**: La posición exacta del byte dentro de esa página.\n\nPara traducir esto a una dirección física, la MMU debe averiguar en qué marco físico está almacenada la página `p`. Esto lo hace consultando la tabla de páginas."
+        },
+        {
+          "id": "act-c2-fill-1",
+          "title": "Ejercicio 1",
+          "type": "fill_blank",
+          "prompt": "En un sistema paginado, la fragmentación ___ se elimina por completo, pero puede haber algo de fragmentación ___ en el último marco asignado a un proceso.",
+          "blankAnswer": "externa",
+          "explicitExplanation": "Al ser los marcos de igual tamaño y poder asignarse sin requerir contigüidad, no quedan huecos inútiles entre procesos (no hay fragmentación externa). Pero el último bloque asignado a un proceso rara vez se llena por completo (fragmentación interna)."
+        },
+        {
+          "id": "act-c2-reading-2",
+          "title": "La Tabla de Páginas",
+          "type": "reading",
+          "readingContent": "## Estructura de la Tabla de Páginas\n\nCada proceso tiene su propia **tabla de páginas**, gestionada por el SO. Esta tabla es esencialmente un arreglo donde el índice es el número de página virtual y el valor almacenado en esa entrada (PTE, *Page Table Entry*) es el número del marco físico correspondiente.\n\nEl proceso de traducción funciona así:\n\n1. La CPU genera la dirección lógica, que se separa en página `p` y offset `d`.\n\n2. La MMU usa `p` como índice en la tabla de páginas del proceso para obtener el número de marco `f`.\n\n3. La dirección física final se construye combinando el número de marco `f` con el mismo offset `d` original.\n\n### Tamaño y Ubicación de la Tabla\n\nEn sistemas de 32 bits con páginas de 4 KB (es decir, un offset de 12 bits), quedan 20 bits para el número de página. Esto significa que la tabla de páginas debe tener $2^{20}$ (aproximadamente un millón) de entradas. Si cada entrada ocupa 4 bytes, ¡la tabla de páginas de cada proceso requiere 4 MB de memoria física contigua!\n\nDebido a su tamaño, las tablas de páginas no pueden almacenarse en los registros rápidos del procesador. Se almacenan en la memoria principal (RAM). El SO le indica al hardware dónde está la tabla del proceso en ejecución mediante un registro especial (PTBR, *Page-Table Base Register*).\n\nEste diseño, sin embargo, crea un severo problema de rendimiento: para leer un solo byte de memoria, el hardware debe hacer **dos accesos a la RAM**: uno para leer la tabla de páginas y averiguar el marco, y otro para acceder al dato en sí. Esto reduciría la velocidad del sistema a la mitad."
+        },
+        {
+          "id": "act-c2-pred-1",
+          "title": "Ejercicio 2",
+          "type": "output_prediction",
+          "prompt": "En un sistema con tamaño de página de 1000 bytes (decimal), un proceso genera una referencia a la dirección lógica 2542. La tabla de páginas indica que la página 0 está en el marco 5, la página 1 en el marco 2 y la página 2 en el marco 8. ¿A qué dirección física (en decimal) se traduce?",
+          "predictionCode": "Dirección lógica = 2542\nTamaño página = 1000\n\nPágina lógica = 2542 / 1000 = 2\nOffset = 2542 % 1000 = 542\n\nTabla de páginas:\nPágina 0 -> Marco 5\nPágina 1 -> Marco 2\nPágina 2 -> Marco 8\n\nMarco asignado = 8\nDirección física = (8 * 1000) + 542",
+          "predictionOutput": "8542",
+          "explicitExplanation": "La dirección lógica se descompone dividiendo por el tamaño de la página. 2542 / 1000 da la página 2 con offset 542. Consultando la tabla, la página 2 está en el marco físico 8. Multiplicando el marco por el tamaño y sumando el offset se obtiene la dirección física: 8000 + 542 = 8542."
+        },
+        {
+          "id": "act-c2-reading-3",
+          "title": "TLB y Tablas Multinivel",
+          "type": "reading",
+          "readingContent": "## El TLB: Acelerando la Traducción\n\nPara solucionar la penalización de rendimiento del acceso doble a memoria, la MMU integra una caché de hardware especializada muy rápida llamada **TLB** (*Translation Look-aside Buffer*).\n\nEl TLB almacena las traducciones más recientes (pares de número de página a número de marco). Cuando la CPU genera una dirección lógica, el hardware busca primero el número de página en el TLB:\n\n- Si está (**TLB hit**), se obtiene el marco físico casi instantáneamente y se accede a la memoria sin retraso.\n\n- Si no está (**TLB miss**), la MMU debe acceder a la tabla de páginas completa en la RAM, obtener el marco, y luego actualizar el TLB con esta nueva traducción, expulsando una antigua si es necesario.\n\nDado el principio de localidad de referencia (los programas tienden a acceder a direcciones de memoria cercanas en el tiempo), las tasas de acierto del TLB suelen superar el 99%, haciendo que la sobrecarga media de la paginación sea insignificante.\n\n### Tablas de Páginas Jerárquicas\n\nPara resolver el problema del gran tamaño que ocupan las tablas de páginas (y el hecho de que requerirían asignación contigua en la propia memoria del SO), se implementan **tablas de páginas multinivel** o jerárquicas.\n\nEn un esquema de dos niveles, la tabla de páginas se página a sí misma. Hay un \"Directorio de Páginas\" que apunta a tablas de páginas secundarias. La gran ventaja de esto es que si un proceso utiliza muy poca memoria (por ejemplo, solo usa las direcciones bajas para el código y las muy altas para la pila), las tablas secundarias del vasto espacio intermedio vacío ni siquiera necesitan crearse. Esto ahorra megabytes de RAM por proceso en comparación con mantener una sola tabla lineal gigante."
+        },
+        {
+          "id": "act-c2-code-1",
+          "title": "Ejercicio 3: Traductor de Direcciones Lógicas a Físicas",
+          "type": "code",
+          "language": "c",
+          "prompt": "Escribe un programa en C que reciba el tamaño de página (potencia de 2), el número de entradas en la tabla de páginas de un proceso, y la lista de marcos correspondientes. Luego leerá varias direcciones lógicas e imprimirá las direcciones físicas. Si la página excede la tabla, imprime 'PAGE_FAULT'.",
+          "starterCode": "#include <stdio.h>\n\nint main() {\n  // Implementar traductor\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "4096\n4\n10 5 12 7\n3\n8192\n4095\n16384",
+              "expectedOutput": "49152\n45055\nPAGE_FAULT"
+            },
+            {
+              "id": "tc2",
+              "input": "1024\n3\n2 8 1\n2\n1025\n200",
+              "expectedOutput": "8193\n2248",
+              "hidden": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-3",
+      "title": "Memoria Virtual y Reemplazo de Páginas",
+      "summary": "Implementación de la memoria virtual bajo demanda (paginación por demanda), fallos de página y los algoritmos clásicos de reemplazo (FIFO, LRU, Óptimo).",
+      "activities": [
+        {
+          "id": "act-c3-reading-1",
+          "title": "Memoria Virtual y Paginación por Demanda",
+          "type": "reading",
+          "readingContent": "## La Ilusión de Espacio Infinito\n\nLa separación formal entre memoria lógica y física que provee la paginación permite introducir el concepto de **Memoria Virtual**. El SO puede dar al proceso la ilusión de que dispone de más memoria que la RAM instalada físicamente.\n\nLa técnica principal se conoce como **paginación por demanda** (*demand paging*). En lugar de cargar todo el código y los datos del programa en memoria al iniciar, el sistema solo carga las páginas a medida que se necesitan.\n\n### El Fallo de Página (Page Fault)\n\nEl SO usa un bit especial en cada entrada de la tabla de páginas llamado bit de **validez** o **presencia**. \n\n- `Válida`: la página está en memoria RAM.\n\n- `Inválida`: la página no está en RAM (podría estar en el disco o ser ilegal).\n\nSi un proceso intenta acceder a una página marcada como inválida, la MMU lanza una interrupción al sistema operativo conocida como **fallo de página** (*page fault*). Esto no es un error de programación, es una señal rutinaria que desencadena una serie de eventos en el SO:\n\n1. El SO verifica que el acceso sea legal (que la dirección solicitada realmente pertenezca al proceso).\n\n2. Encuentra un marco físico libre en la memoria principal.\n\n3. Bloquea el proceso y programa una operación de disco para leer la página desde el sistema de archivos (o el área de *swap*).\n\n4. Mientras el disco lee, el SO asigna la CPU a otro proceso.\n\n5. Cuando el disco termina, se actualiza la tabla de páginas del proceso para apuntar al nuevo marco y poner el bit de validez.\n\n6. El proceso original se pone en estado listo y, eventualmente, reintenta la instrucción que causó el fallo. Ahora, la instrucción se ejecuta correctamente."
+        },
+        {
+          "id": "act-c3-mcq-1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "¿Qué sucede inmediatamente después de que ocurre un fallo de página (page fault) válido?",
+          "options": [
+            "El proceso se termina forzosamente (segmentation fault)",
+            "La CPU espera activamente a que el disco devuelva la página",
+            "El proceso es bloqueado, se programa la lectura desde el disco y la CPU se asigna a otro proceso",
+            "El TLB se limpia y el programa debe ser reiniciado desde cero"
+          ],
+          "correctIndexes": [
+            2
+          ],
+          "optionExplanations": [
+            "Incorrecto. Si es válido (acceso legal), no es un segfault.",
+            "Incorrecto. Esperar activamente al disco desperdiciaría valiosos milisegundos de CPU.",
+            "Correcto. El SO transfiere el control a otro proceso mientras se carga la página, aprovechando la multitarea.",
+            "Incorrecto. Un fallo de página es un evento transparente manejable; no requiere reinicios."
+          ]
+        },
+        {
+          "id": "act-c3-reading-2",
+          "title": "Algoritmos de Reemplazo de Páginas",
+          "type": "reading",
+          "readingContent": "## Cuando la Memoria está Llena\n\n¿Qué pasa durante un fallo de página si el SO busca un marco físico libre y descubre que la RAM está completamente llena? El SO debe aplicar un **algoritmo de reemplazo de páginas**: elegir un marco físico ocupado, vaciarlo escribiendo su contenido al disco (si ha sido modificado), y cargar allí la nueva página.\n\nEl objetivo de estos algoritmos es minimizar el número total de fallos de página. Elegir la \"víctima\" equivocada causará un fallo de página casi de inmediato si el proceso vuelve a necesitarla.\n\n### 1. Algoritmo Óptimo (OPT)\n\nEl algoritmo Óptimo dicta reemplazar la página que no será utilizada por el mayor período de tiempo en el futuro. Es matemáticamente perfecto para minimizar los fallos, pero **imposible de implementar en la práctica** porque el SO no puede predecir el futuro. Se utiliza solo como métrica de comparación teórica.\n\n### 2. Algoritmo FIFO (First-In, First-Out)\n\nEl enfoque más simple: se mantiene una cola con el orden en que las páginas entraron a memoria. Cuando hay que reemplazar, se elige la página más antigua (la que está en la cabeza de la cola). \n\nEs fácil de implementar pero su rendimiento suele ser pobre, ya que una página antigua (como el código de inicialización del sistema) puede seguir siendo muy utilizada en el presente. Además, sufre la **Anomalía de Belady**: darle más marcos físicos de memoria a un proceso puede, contraintuitivamente, aumentar sus fallos de página bajo FIFO."
+        },
+        {
+          "id": "act-c3-tf-1",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "El Algoritmo de reemplazo Óptimo es el más utilizado en los sistemas operativos modernos porque garantiza el menor número de fallos de página.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "Falso. Aunque en teoría garantiza el mínimo número de fallos de página, requiere conocer el futuro (las referencias a memoria que el programa hará después). Por tanto, es imposible implementarlo en la práctica."
+        },
+        {
+          "id": "act-c3-reading-3",
+          "title": "Algoritmo LRU y Segmentación",
+          "type": "reading",
+          "readingContent": "## Algoritmo LRU (Least Recently Used)\n\nEl algoritmo **LRU (Menos Usado Recientemente)** es una aproximación al Algoritmo Óptimo usando el pasado reciente como predictor del futuro próximo (el principio de localidad). \n\nLRU selecciona como víctima aquella página que no ha sido referenciada durante el período de tiempo más largo. Funciona excelentemente en la práctica y no sufre de la Anomalía de Belady. \n\nSin embargo, el costo de implementación en hardware es prohibitivo: requeriría mantener y actualizar un contador o lista enlazada exacta de tiempos **cada vez que se lee o escribe en memoria**. Por ello, los sistemas operativos reales implementan aproximaciones a LRU, como el algoritmo de reloj (Clock), que usa bits de referencia de hardware para identificar a bajo costo las páginas que no se han tocado recientemente.\n\n## Breve mención a la Segmentación\n\nMientras que la paginación divide la memoria de forma unidimensional y arbitraria, la **segmentación** la divide basándose en unidades lógicas del programa: el segmento de código, el de datos, la pila, un conjunto de librerías dinámicas, etc. \n\nEn un esquema de segmentación puro, cada dirección lógica tiene un par `<segmento, offset>` y requiere su propio registro base y límite en la tabla de segmentos. La ventaja es que facilita compartir bloques lógicos completos entre procesos y protegerlos (ej. un segmento de solo-lectura). Sin embargo, como los segmentos son de tamaño variable, la segmentación pura sufre gravemente de **fragmentación externa**.\n\nPor eso, arquitecturas como x86 combinan ambas en una **segmentación paginada**: el programador/compilador ve segmentos lógicos, pero por debajo de la mesa, el SO divide cada segmento de tamaño variable en páginas de tamaño fijo, uniendo los beneficios lógicos de la segmentación con la gestión eficiente del espacio de la paginación."
+        },
+        {
+          "id": "act-c3-code-1",
+          "title": "Ejercicio 3: Simulación Algoritmo FIFO",
+          "type": "code",
+          "language": "c",
+          "prompt": "Implementa un programa en C que simule el comportamiento de los marcos de página usando el algoritmo de reemplazo FIFO. Recibirá el número de marcos (frames) disponibles y una secuencia de páginas solicitadas. Deberá imprimir el total de fallos de página (page faults).",
+          "starterCode": "#include <stdio.h>\n\nint main() {\n  // Implementa FIFO\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "3\n12\n1 2 3 4 1 2 5 1 2 3 4 5",
+              "expectedOutput": "9"
+            },
+            {
+              "id": "tc2",
+              "input": "4\n12\n1 2 3 4 1 2 5 1 2 3 4 5",
+              "expectedOutput": "10",
+              "hidden": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "class-4",
+      "title": "Evaluación: Gestión de Memoria",
+      "summary": "Evaluación integradora de los conceptos de paginación, fragmentación, memoria virtual y reemplazo de páginas.",
+      "activities": [
+        {
+          "id": "act-c4-mcq-1",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "¿Qué problema fundamental resuelve la Paginación en comparación con la Asignación Contigua?",
+          "options": [
+            "La fragmentación interna",
+            "La fragmentación externa",
+            "El tiempo de acceso al disco duro",
+            "La protección entre procesos"
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "Incorrecto. La paginación genera fragmentación interna en el último marco.",
+            "Correcto. Al permitir bloques fijos no contiguos, desaparecen los huecos inutilizables, eliminando la fragmentación externa.",
+            "Incorrecto. Esto se relaciona con memoria virtual/TLB, pero no es la razón vs asignación contigua.",
+            "Incorrecto. Ambos esquemas ofrecen protección a través del SO y MMU."
+          ]
+        },
+        {
+          "id": "act-c4-tf-1",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "El TLB (Translation Look-aside Buffer) es una caché en hardware que almacena partes de los archivos más usados del disco duro para acelerar el arranque.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "Falso. El TLB es una caché dentro de la MMU que almacena traducciones recientes de números de página virtual a números de marco físico, evitando tener que leer la tabla de páginas en RAM en cada acceso a memoria."
+        },
+        {
+          "id": "act-c4-match-1",
+          "title": "Ejercicio 3",
+          "type": "matching",
+          "prompt": "Relaciona cada algoritmo de asignación / reemplazo con su principal problema.",
+          "matchingPairs": [
+            {
+              "id": "p1",
+              "left": "Óptimo",
+              "right": "Imposible de implementar sin conocer el futuro"
+            },
+            {
+              "id": "p2",
+              "left": "FIFO",
+              "right": "Sufre la Anomalía de Belady"
+            },
+            {
+              "id": "p3",
+              "left": "LRU puro",
+              "right": "Sobrecarga de hardware masiva al requerir actualizaciones en cada lectura"
+            },
+            {
+              "id": "p4",
+              "left": "Best Fit",
+              "right": "Genera fragmentación externa con huecos diminutos inútiles"
+            }
+          ]
+        },
+        {
+          "id": "act-c4-fill-1",
+          "title": "Ejercicio 4",
+          "type": "fill_blank",
+          "prompt": "Un fallo de ___ ocurre cuando un proceso intenta acceder a una dirección que está en su espacio lógico, pero cuyo contenido no se encuentra actualmente en la RAM física.",
+          "blankAnswer": "página",
+          "explicitExplanation": "El fallo de página ('page fault') es la excepción que levanta el hardware cuando el bit de presencia en la tabla de páginas está en 0, delegando al SO la tarea de traer la página desde el disco (swap)."
+        },
+        {
+          "id": "act-c4-sa-1",
+          "title": "Ejercicio 5",
+          "type": "short_answer",
+          "prompt": "¿Qué técnica divide la memoria basándose en unidades lógicas del programa (código, datos) en lugar de bloques de tamaño fijo arbitrario?",
+          "shortAnswer": "segmentacion",
+          "explicitExplanation": "La segmentación divide el espacio en segmentos de tamaño variable que reflejan la lógica del programa, a diferencia de la paginación que divide todo arbitrariamente en páginas de igual tamaño."
+        }
+      ]
+    }
+  ],
+  "description": "Sumérgete en la ilusión de la Memoria Virtual. Aprende cómo los sistemas operativos modernos utilizan la paginación y la traducción de direcciones para proteger los procesos y gestionar la RAM eficientemente."
+}
