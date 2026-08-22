@@ -120,7 +120,7 @@ const HeroSection = () => {
             </h1>
             
             <p className="mb-8 text-xl text-warm-gray leading-relaxed max-w-[500px]">
-              Domina Compiladores, SO e Inteligencia Artificial.
+              Aprende Compiladores, SO e Inteligencia Artificial.
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4">

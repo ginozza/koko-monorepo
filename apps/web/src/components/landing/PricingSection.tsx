@@ -59,14 +59,14 @@ const plans: Plan[] = [
   {
     id: "pro",
     name: "Pro",
-    price: "34.9k",
-    originalPrice: "49.9k",
-    numericPrice: 34900,
+    price: "59k",
+    originalPrice: "79k",
+    numericPrice: 59000,
     description: "Todo lo de Base más monitorías académicas incluidas.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
       { icon: "check", text: "Laboratorios ilimitados" },
-      { icon: "check", text: "Monitorías académicas incluidas (≈3/mes, 2 h c/u)" },
+      { icon: "check", text: "Monitorías académicas incluidas (~3/mes, 2 h c/u)" },
     ],
     labQuota: "Ilimitados",
     mentoring: "Incluidas (~3/mes)",
@@ -77,9 +77,9 @@ const plans: Plan[] = [
   {
     id: "plus",
     name: "Plus",
-    price: "54.9k",
-    originalPrice: "79.9k",
-    numericPrice: 54900,
+    price: "89k",
+    originalPrice: "119k",
+    numericPrice: 89000,
     description: "Todo lo de Pro más cursos en video con mayor detalle.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
