@@ -127,6 +127,8 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/proposals", h.InstructorSubmitProposal)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/proposals/mine", h.InstructorMyProposals)
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/monitors", h.AdminListMonitors)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/media/upload", h.AdminUploadMedia)
+	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/media/generate", h.AdminGenerateMedia)
 
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Route("/admin", func(r chi.Router) {
 		r.Post("/learning-paths", h.AdminUpsertLearningPath)

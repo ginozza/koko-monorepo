@@ -45,6 +45,7 @@ const AdminAnalytics = lazy(() => import("./pages/admin/AdminAnalytics.tsx"));
 import { AdminPageLayout } from "./components/admin/AdminPageLayout";
 const MonitorDashboard = lazy(() => import("./pages/MonitorDashboard.tsx"));
 const ContentManagement = lazy(() => import("./pages/ContentManagement.tsx"));
+const AdminMedia = lazy(() => import("./pages/AdminMedia.tsx").then(m => ({ default: m.AdminMedia })));
 const CoursePreviewWorkspace = lazy(() => import("./pages/CoursePreviewWorkspace.tsx"));
 const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 const Terms = lazy(() => import("./pages/Terms.tsx"));
@@ -250,6 +251,18 @@ const PrivateRoutes = () => (
               <RequireNoPendingBilling>
                 <RequireRole roles={["instructor", "admin"]}>
                   <MonitorDashboard />
+                </RequireRole>
+              </RequireNoPendingBilling>
+            }
+          />
+          <Route
+            path="/instructor/media"
+            element={
+              <RequireNoPendingBilling>
+                <RequireRole roles={["instructor", "admin"]}>
+                  <SectionErrorBoundary name="Gestión de Medios" route="/instructor/media">
+                    <AdminMedia />
+                  </SectionErrorBoundary>
                 </RequireRole>
               </RequireNoPendingBilling>
             }

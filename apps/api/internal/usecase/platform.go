@@ -98,7 +98,17 @@ type PlatformService struct {
 	mailer         mail.Mailer
 	paymentConfig  PaymentConfig
 	founderName    string
+	founderEmail   string
+	storage        *StorageService
+	graphics       *GraphicsService
+}
 
+func (s *PlatformService) Storage() *StorageService {
+	return s.storage
+}
+
+func (s *PlatformService) Graphics() *GraphicsService {
+	return s.graphics
 }
 
 type Claims struct {
@@ -300,6 +310,8 @@ func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, exec
 		mailer:         mailer,
 		paymentConfig:  pc,
 		founderName:    founderName,
+		storage:        NewStorageService(),
+		graphics:       NewGraphicsService(),
 	}
 	return svc
 }
