@@ -306,15 +306,18 @@ func (r *PostgresRepository) ListTransactions() []domain.Transaction {
 
 func (r *PostgresRepository) GetUserSubscription(userID string) domain.UserSubscription {
 	var sub domain.UserSubscription
-	var wompiSubID, paymentSourceID, subscriptionStatus sql.NullString
+	var wompiSubID, paymentSourceID, subscriptionStatus, billingMode, parentUserID sql.NullString
+	var seatsTotal, seatsUsed sql.NullInt64
 	row := r.db.QueryRow(`
 		SELECT COALESCE(s.plan, ''), s.plan_expires_at, COALESCE(s.trial_sandbox_completed, false),
-		       s.wompi_subscription_id, s.payment_source_id, s.subscription_status, s.updated_at
+		       s.wompi_subscription_id, s.payment_source_id, s.subscription_status,
+		       s.billing_mode, s.parent_user_id, s.seats_total, s.seats_used, s.updated_at
 		FROM user_subscriptions s WHERE s.user_id = $1`, userID)
 	var expires sql.NullTime
 	var updated sql.NullTime
 	err := row.Scan(&sub.Plan, &expires, &sub.TrialSandboxCompleted,
-		&wompiSubID, &paymentSourceID, &subscriptionStatus, &updated)
+		&wompiSubID, &paymentSourceID, &subscriptionStatus,
+		&billingMode, &parentUserID, &seatsTotal, &seatsUsed, &updated)
 	if err != nil {
 		return sub
 	}
@@ -330,6 +333,18 @@ func (r *PostgresRepository) GetUserSubscription(userID string) domain.UserSubsc
 	}
 	if subscriptionStatus.Valid {
 		sub.SubscriptionStatus = subscriptionStatus.String
+	}
+	if billingMode.Valid {
+		sub.BillingMode = billingMode.String
+	}
+	if parentUserID.Valid {
+		sub.ParentUserID = &parentUserID.String
+	}
+	if seatsTotal.Valid {
+		sub.SeatsTotal = int(seatsTotal.Int64)
+	}
+	if seatsUsed.Valid {
+		sub.SeatsUsed = int(seatsUsed.Int64)
 	}
 	if updated.Valid {
 		sub.UpdatedAt = updated.Time
@@ -360,6 +375,104 @@ func (r *PostgresRepository) SaveUserSubscriptionWompiData(sub domain.UserSubscr
 		wompiSubID, paymentSourceID, sub.SubscriptionStatus, sub.UserID, sub.Plan,
 	)
 	return err
+}
+
+func (r *PostgresRepository) SaveUserSubscriptionFull(sub domain.UserSubscription) error {
+	wompiSubID := sql.NullString{}
+	if sub.WompiSubscriptionID != nil {
+		wompiSubID.String = *sub.WompiSubscriptionID
+		wompiSubID.Valid = true
+	}
+	paymentSourceID := sql.NullString{}
+	if sub.PaymentSourceID != nil {
+		paymentSourceID.String = *sub.PaymentSourceID
+		paymentSourceID.Valid = true
+	}
+	parentUserID := sql.NullString{}
+	if sub.ParentUserID != nil {
+		parentUserID.String = *sub.ParentUserID
+		parentUserID.Valid = true
+	}
+
+	_, err := r.db.Exec(`
+		INSERT INTO user_subscriptions (user_id, plan, wompi_subscription_id, payment_source_id, subscription_status, billing_mode, parent_user_id, seats_total, seats_used, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NOW())
+		ON CONFLICT (user_id) DO UPDATE SET
+			plan = EXCLUDED.plan,
+			wompi_subscription_id = EXCLUDED.wompi_subscription_id,
+			payment_source_id = EXCLUDED.payment_source_id,
+			subscription_status = EXCLUDED.subscription_status,
+			billing_mode = EXCLUDED.billing_mode,
+			parent_user_id = EXCLUDED.parent_user_id,
+			seats_total = EXCLUDED.seats_total,
+			seats_used = EXCLUDED.seats_used,
+			updated_at = NOW()`,
+		sub.UserID, sub.Plan, wompiSubID, paymentSourceID, sub.SubscriptionStatus, sub.BillingMode, parentUserID, sub.SeatsTotal, sub.SeatsUsed,
+	)
+	return err
+}
+
+func (r *PostgresRepository) CreateSubscriptionInvite(invite domain.SubscriptionInvite) error {
+	_, err := r.db.Exec(`
+		INSERT INTO subscription_invites (id, payer_user_id, invite_code, status, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, NOW(), NOW())`,
+		invite.ID, invite.PayerUserID, invite.InviteCode, invite.Status,
+	)
+	return err
+}
+
+func (r *PostgresRepository) GetSubscriptionInviteByCode(code string) (domain.SubscriptionInvite, bool) {
+	var invite domain.SubscriptionInvite
+	var redeemedBy sql.NullString
+	row := r.db.QueryRow(`
+		SELECT id, payer_user_id, invite_code, status, redeemed_by, created_at, updated_at
+		FROM subscription_invites WHERE invite_code = $1`, code)
+	err := row.Scan(&invite.ID, &invite.PayerUserID, &invite.InviteCode, &invite.Status, &redeemedBy, &invite.CreatedAt, &invite.UpdatedAt)
+	if err != nil {
+		return invite, false
+	}
+	if redeemedBy.Valid {
+		invite.RedeemedBy = &redeemedBy.String
+	}
+	return invite, true
+}
+
+func (r *PostgresRepository) UpdateSubscriptionInvite(invite domain.SubscriptionInvite) error {
+	redeemedBy := sql.NullString{}
+	if invite.RedeemedBy != nil {
+		redeemedBy.String = *invite.RedeemedBy
+		redeemedBy.Valid = true
+	}
+	_, err := r.db.Exec(`
+		UPDATE subscription_invites SET status = $1, redeemed_by = $2, updated_at = NOW()
+		WHERE id = $3`,
+		invite.Status, redeemedBy, invite.ID,
+	)
+	return err
+}
+
+func (r *PostgresRepository) GetPendingInvitesForUser(userID string) ([]domain.SubscriptionInvite, error) {
+	rows, err := r.db.Query(`
+		SELECT id, payer_user_id, invite_code, status, redeemed_by, created_at, updated_at
+		FROM subscription_invites WHERE payer_user_id = $1 AND status = 'pending'`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var invites []domain.SubscriptionInvite
+	for rows.Next() {
+		var invite domain.SubscriptionInvite
+		var redeemedBy sql.NullString
+		if err := rows.Scan(&invite.ID, &invite.PayerUserID, &invite.InviteCode, &invite.Status, &redeemedBy, &invite.CreatedAt, &invite.UpdatedAt); err != nil {
+			return nil, err
+		}
+		if redeemedBy.Valid {
+			invite.RedeemedBy = &redeemedBy.String
+		}
+		invites = append(invites, invite)
+	}
+	return invites, nil
 }
 
 func (r *PostgresRepository) Authenticate(email, password string) (domain.User, bool) {

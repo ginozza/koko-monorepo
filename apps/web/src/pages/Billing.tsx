@@ -210,7 +210,8 @@ const Billing = () => {
     setError("");
 
     try {
-      const checkout = await createCheckout(selectedPlan);
+      const mode = searchParams.get("mode") || "monthly";
+      const checkout = await createCheckout(selectedPlan, mode);
 
       if (!checkout.publicKey) {
         throw new Error("WOMPI_PUBLIC_KEY no está configurada en el servidor.");

@@ -175,9 +175,12 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth).Post("/payments/{id}/refund-check", h.CheckRefund)
 	r.Post("/payments/webhook", h.PaymentWebhook)
 
-	// Wompi routes
-	r.With(h.RequireAuth).Post("/billing/checkout", h.BillingCheckout)
-	r.Post("/webhooks/wompi", h.WompiWebhook)
+		// Billing & Wompi
+		r.With(h.RequireAuth).Post("/billing/checkout", h.BillingCheckout)
+		r.With(h.RequireAuth).Get("/billing/invites", h.GetSubscriptionInvites)
+		r.With(h.RequireAuth).Post("/billing/redeem", h.RedeemSubscriptionInvite)
+		r.With(h.RequireAuth).Post("/billing/leave-duo", h.LeaveDuoPlan)
+		r.Post("/webhooks/wompi", h.WompiWebhook)
 
 		// Bunny CDN status (no keys exposed to client)
 		r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Get("/instructor/bunny/status", h.BunnyStatus)

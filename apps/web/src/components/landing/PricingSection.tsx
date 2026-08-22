@@ -41,9 +41,9 @@ const plans: Plan[] = [
   {
     id: "base",
     name: "Base",
-    price: "12.9k",
-    originalPrice: "49.9k",
-    numericPrice: 12900,
+    price: "14.9k",
+    originalPrice: "19.9k",
+    numericPrice: 14900,
     description: "Aprende a tu ritmo con contenido técnico de calidad.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
@@ -59,9 +59,9 @@ const plans: Plan[] = [
   {
     id: "pro",
     name: "Pro",
-    price: "29.9k",
-    originalPrice: "69.9k",
-    numericPrice: 29900,
+    price: "34.9k",
+    originalPrice: "49.9k",
+    numericPrice: 34900,
     description: "Todo lo de Base más monitorías académicas incluidas.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
@@ -77,9 +77,9 @@ const plans: Plan[] = [
   {
     id: "plus",
     name: "Plus",
-    price: "49.9k",
-    originalPrice: "99.9k",
-    numericPrice: 49900,
+    price: "54.9k",
+    originalPrice: "79.9k",
+    numericPrice: 54900,
     description: "Todo lo de Pro más cursos en video con mayor detalle.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
@@ -113,29 +113,44 @@ const WhatsappIcon = () => (
 
 const PricingSection = ({ hideHeading = false }: { hideHeading?: boolean }) => {
   const navigate = useNavigate();
-  const [isSemester, setIsSemester] = useState(false);
+  const [billingMode, setBillingMode] = useState<"monthly" | "semester" | "duo">("monthly");
 
   const startSubscription = (planId: string, comingSoon?: boolean) => {
     if (comingSoon) return;
     setSelectedBillingPlan(planId);
     setBillingRequired(true);
-    navigate(`/billing?plan=${planId}`);
+    navigate(`/billing?plan=${planId}&mode=${billingMode}`);
   };
 
   const getMonthlyPrice = (plan: Plan): string => {
-    if (!isSemester) return `$${plan.price}`;
-    const discounted = Math.round(plan.numericPrice * 0.90);
-    const formatted = discounted >= 1000
-      ? `${Math.round(discounted / 1000)}k`
-      : `${discounted}`;
-    return `$${formatted}`;
+    if (billingMode === "monthly") return `$${plan.price}`;
+    
+    // Semestral: 10% descuento
+    if (billingMode === "semester") {
+      const discounted = Math.round(plan.numericPrice * 0.90);
+      return `$${(discounted / 1000).toFixed(1).replace(".0", "")}k`;
+    }
+
+    // Pareja: 20% descuento (ej. 14.9k -> 11.9k)
+    if (billingMode === "duo") {
+      const discounted = Math.round(plan.numericPrice * 0.80);
+      return `$${(discounted / 1000).toFixed(1).replace(".0", "")}k`;
+    }
+    
+    return `$${plan.price}`;
   };
 
   const getSavings = (plan: Plan): string | null => {
-    if (!isSemester) return null;
-    const monthlyDiscounted = Math.round(plan.numericPrice * 0.90);
-    const saving = monthlyDiscounted * 6 * 0.10 / 0.90;
-    return `($${formatCOP(Math.round(saving))} de ahorro)`;
+    if (billingMode === "monthly") return null;
+    if (billingMode === "semester") {
+      const monthlyDiscounted = Math.round(plan.numericPrice * 0.90);
+      const saving = monthlyDiscounted * 6 * 0.10 / 0.90;
+      return `($${formatCOP(Math.round(saving))} de ahorro total)`;
+    }
+    if (billingMode === "duo") {
+      return `(pago unificado por 2 cuentas)`;
+    }
+    return null;
   };
 
   return (
@@ -150,12 +165,12 @@ const PricingSection = ({ hideHeading = false }: { hideHeading?: boolean }) => {
           </div>
         )}
 
-        <div className="flex items-center justify-center gap-3 mb-8">
+        <div className="flex items-center justify-center gap-3 mb-8 flex-wrap">
           <div className="inline-flex items-center rounded-xl border border-border/50 bg-card p-1">
             <button
-              onClick={() => setIsSemester(false)}
+              onClick={() => setBillingMode("monthly")}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                !isSemester
+                billingMode === "monthly"
                   ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               }`}
@@ -163,19 +178,34 @@ const PricingSection = ({ hideHeading = false }: { hideHeading?: boolean }) => {
               Mensual
             </button>
             <button
-              onClick={() => setIsSemester(true)}
+              onClick={() => setBillingMode("semester")}
               className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                isSemester
+                billingMode === "semester"
                   ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
               }`}
             >
               Semestral
             </button>
+            <button
+              onClick={() => setBillingMode("duo")}
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                billingMode === "duo"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              En Pareja
+            </button>
           </div>
-          {isSemester && (
+          {billingMode === "semester" && (
             <span className="bg-terracotta/10 text-terracotta text-xs rounded-full px-2 py-0.5 font-semibold">
               Ahorra 10%
+            </span>
+          )}
+          {billingMode === "duo" && (
+            <span className="bg-[#25D366]/10 text-[#25D366] text-xs rounded-full px-2 py-0.5 font-semibold">
+              Ahorra 20% cada uno
             </span>
           )}
         </div>
@@ -214,9 +244,9 @@ const PricingSection = ({ hideHeading = false }: { hideHeading?: boolean }) => {
                   {getMonthlyPrice(plan)}
                 </span>
                 <span className="text-sm text-warm-gray">
-                  {isSemester ? " COP/mes semestral" : " COP/mes"}
+                  {billingMode === "semester" ? " COP/mes semestral" : billingMode === "duo" ? " COP c/u al mes" : " COP/mes"}
                 </span>
-                {isSemester && (
+                {billingMode !== "monthly" && (
                   <div className="mt-1 text-xs text-warm-gray font-medium">
                     {getSavings(plan)}
                   </div>

@@ -18,6 +18,7 @@ import (
 
 type CheckoutRequest struct {
 	Plan domain.Plan `json:"plan"`
+	Mode string      `json:"mode"` // "monthly", "semester", "duo"
 }
 
 // BillingCheckout creates an intention and returns the reference and signature for the Wompi Widget
@@ -29,29 +30,43 @@ func (h *Handler) BillingCheckout(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid request", http.StatusBadRequest)
 		return
 	}
+	
+	if req.Mode == "" {
+		req.Mode = "monthly"
+	}
 
-	var amountCOP int
+	var baseMonthlyCOP int
 	switch req.Plan {
 	case domain.PlanBase:
-		amountCOP = 2990000 // $29,900 COP in cents
+		baseMonthlyCOP = 1490000 // $14,900 COP in cents
 	case domain.PlanPro:
-		amountCOP = 6990000 // $69,900 COP in cents
+		baseMonthlyCOP = 3490000 // $34,900 COP in cents
 	case domain.PlanPlus:
-		amountCOP = 9990000 // $99,900 COP in cents
+		baseMonthlyCOP = 5490000 // $54,900 COP in cents
 	default:
 		http.Error(w, "Invalid plan", http.StatusBadRequest)
 		return
+	}
+	
+	amountCOP := baseMonthlyCOP
+	
+	if req.Mode == "semester" {
+		amountCOP = int(float64(baseMonthlyCOP) * 0.90) // 10% off
+	} else if req.Mode == "duo" {
+		amountCOP = int(float64(baseMonthlyCOP) * 0.80 * 2) // 20% off, but for 2 people
 	}
 
 	reference := uuid.New().String()
 
 	tx := domain.Transaction{
-		ID:        uuid.New().String(),
-		UserID:    user.ID,
-		Reference: reference,
-		AmountCOP: amountCOP,
-		Plan:      req.Plan,
-		Status:    "pending",
+		ID:          uuid.New().String(),
+		UserID:      user.ID,
+		Reference:   reference,
+		AmountCOP:   amountCOP,
+		Plan:        req.Plan,
+		Status:      "pending",
+		PaymentType: "subscription",
+		BillingMode: req.Mode,
 	}
 
 	if err := h.service.SaveTransaction(tx); err != nil {
@@ -238,4 +253,47 @@ func getNestedValue(root map[string]interface{}, path string) string {
 	default:
 		return fmt.Sprintf("%v", v)
 	}
+}
+
+func (h *Handler) GetSubscriptionInvites(w http.ResponseWriter, r *http.Request) {
+	user := r.Context().Value(userContextKey).(domain.User)
+	invites, err := h.service.GetPendingInvitesForUser(user.ID)
+	if err != nil {
+		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, invites)
+}
+
+type RedeemRequest struct {
+	InviteCode string `json:"inviteCode"`
+}
+
+func (h *Handler) RedeemSubscriptionInvite(w http.ResponseWriter, r *http.Request) {
+	user := r.Context().Value(userContextKey).(domain.User)
+	
+	var req RedeemRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid request", http.StatusBadRequest)
+		return
+	}
+	
+	if err := h.service.RedeemInvite(user.ID, req.InviteCode); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Invite redeemed successfully"})
+}
+
+
+func (h *Handler) LeaveDuoPlan(w http.ResponseWriter, r *http.Request) {
+	user := r.Context().Value(userContextKey).(domain.User)
+	
+	if err := h.service.LeaveDuoPlan(user.ID); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Has abandonado el plan Duo exitosamente. Ahora tu cuenta es Free."})
 }

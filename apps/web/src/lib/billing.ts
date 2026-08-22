@@ -47,12 +47,12 @@ export type CheckoutResponse = {
   publicKey: string;
 };
 
-export const createCheckout = async (plan: string): Promise<CheckoutResponse> => {
+export const createCheckout = async (plan: string, mode?: string): Promise<CheckoutResponse> => {
   const res = await fetch("/api/billing/checkout", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...csrfHeaders() },
     credentials: "include",
-    body: JSON.stringify({ plan }),
+    body: JSON.stringify({ plan, mode: mode || "monthly" }),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));

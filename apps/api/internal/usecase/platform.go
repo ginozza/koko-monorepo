@@ -5984,7 +5984,28 @@ func (s *PlatformService) ConfirmTransaction(reference string, wompiID string, s
 		sub.PaymentSourceID = existingSub.PaymentSourceID
 	}
 
-	repo.SaveUserSubscriptionWompiData(sub)
+	sub.BillingMode = tx.BillingMode
+	
+	if tx.BillingMode == "duo" {
+		sub.SeatsTotal = 2
+		sub.SeatsUsed = 1
+	} else {
+		sub.SeatsTotal = 1
+		sub.SeatsUsed = 1
+	}
+
+	repo.SaveUserSubscriptionFull(sub)
+	
+	if tx.BillingMode == "duo" && existingSub.WompiSubscriptionID == nil {
+		// First time buying Duo, create the invite code
+		invite := domain.SubscriptionInvite{
+			ID:          uuid.New().String(),
+			PayerUserID: u.ID,
+			InviteCode:  "DUO-" + strings.ToUpper(uuid.New().String()[:8]),
+			Status:      "pending",
+		}
+		repo.CreateSubscriptionInvite(invite)
+	}
 
 	return nil
 }
@@ -5998,7 +6019,12 @@ func (s *PlatformService) createWompiSubscription(customerEmail string, paymentS
 	}
 
 	planName := string(tx.Plan)
-	planDesc := fmt.Sprintf("Plan %s - Mensual", planName)
+	planDesc := fmt.Sprintf("Plan %s - %s", planName, tx.BillingMode)
+	
+	intervalCount := 1
+	if tx.BillingMode == "semester" {
+		intervalCount = 6
+	}
 
 	body := map[string]interface{}{
 		"customer_email":    customerEmail,
@@ -6010,7 +6036,7 @@ func (s *PlatformService) createWompiSubscription(customerEmail string, paymentS
 			"amount_in_cents": tx.AmountCOP,
 			"currency":       "COP",
 			"interval":       "month",
-			"interval_count": 1,
+			"interval_count": intervalCount,
 		},
 	}
 
@@ -6048,4 +6074,106 @@ func (s *PlatformService) createWompiSubscription(customerEmail string, paymentS
 	}
 
 	return result.Data.ID, nil
+}
+
+func (s *PlatformService) GetPendingInvitesForUser(userID string) ([]domain.SubscriptionInvite, error) {
+	repo := s.repo.(*repository.PostgresRepository)
+	return repo.GetPendingInvitesForUser(userID)
+}
+
+func (s *PlatformService) RedeemInvite(userID string, inviteCode string) error {
+	repo := s.repo.(*repository.PostgresRepository)
+	
+	invite, ok := repo.GetSubscriptionInviteByCode(inviteCode)
+	if !ok {
+		return errors.New("Invalid invite code")
+	}
+	
+	if invite.Status != "pending" {
+		return errors.New("Invite code has already been redeemed")
+	}
+	
+	if invite.PayerUserID == userID {
+		return errors.New("You cannot redeem your own invite")
+	}
+	
+	// Get payer subscription
+	payerSub := repo.GetUserSubscription(invite.PayerUserID)
+	if payerSub.Plan == "" || payerSub.SubscriptionStatus != "active" {
+		return errors.New("The subscription associated with this invite is not active")
+	}
+	
+	if payerSub.SeatsUsed >= payerSub.SeatsTotal {
+		return errors.New("This subscription has no available seats")
+	}
+	
+	// Update user plan
+	user, ok := repo.GetUser(userID)
+	if !ok {
+		return errors.New("User not found")
+	}
+	user.Plan = payerSub.Plan
+	user.PlanExpiresAt = payerSub.PlanExpiresAt
+	repo.SaveUser(user)
+	
+	// Update guest subscription record
+	guestSub := domain.UserSubscription{
+		UserID:             userID,
+		Plan:               payerSub.Plan,
+		WompiSubscriptionID: payerSub.WompiSubscriptionID,
+		PaymentSourceID:     payerSub.PaymentSourceID,
+		SubscriptionStatus: "active",
+		BillingMode:        payerSub.BillingMode,
+		ParentUserID:       &invite.PayerUserID,
+		SeatsTotal:         1,
+		SeatsUsed:          1,
+	}
+	repo.SaveUserSubscriptionFull(guestSub)
+	
+	// Update payer subscription seats
+	payerSub.SeatsUsed += 1
+	repo.SaveUserSubscriptionFull(payerSub)
+	
+	// Mark invite as redeemed
+	invite.Status = "redeemed"
+	invite.RedeemedBy = &userID
+	repo.UpdateSubscriptionInvite(invite)
+	
+	return nil
+}
+
+func (s *PlatformService) LeaveDuoPlan(userID string) error {
+	repo := s.repo.(*repository.PostgresRepository)
+	
+	sub := repo.GetUserSubscription(userID)
+	if sub.ParentUserID == nil || *sub.ParentUserID == "" {
+		return errors.New("No eres un invitado en un plan Duo, eres el pagador principal o tienes un plan individual.")
+	}
+	
+	parentSub := repo.GetUserSubscription(*sub.ParentUserID)
+	if parentSub.SeatsUsed > 0 {
+		parentSub.SeatsUsed -= 1
+		repo.SaveUserSubscriptionFull(parentSub)
+	}
+	
+	// Downgrade the user to free immediately
+	user, ok := repo.GetUser(userID)
+	if ok {
+		user.Plan = ""
+		user.PlanExpiresAt = nil
+		repo.SaveUser(user)
+	}
+	
+	// Delete their subscription record (or remove the parent_user_id and set to empty)
+	sub.Plan = ""
+	sub.ParentUserID = nil
+	sub.WompiSubscriptionID = nil
+	sub.PaymentSourceID = nil
+	sub.SubscriptionStatus = "canceled"
+	sub.BillingMode = "monthly"
+	sub.SeatsTotal = 1
+	sub.SeatsUsed = 1
+	repo.SaveUserSubscriptionFull(sub)
+	
+	return nil
 }

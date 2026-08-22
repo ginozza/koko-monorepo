@@ -12,6 +12,17 @@ export class AppErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: { componentStack: string }) {
+    // Si el error es de un chunk de Vite que ya no existe por un nuevo despliegue en prod,
+    // forzamos una recarga silenciosa para cargar el nuevo index.html
+    if (
+      error.message.includes("dynamically imported module") ||
+      error.message.includes("Failed to fetch dynamically imported module") ||
+      error.message.includes("importing a module")
+    ) {
+      window.location.reload();
+      return;
+    }
+
     const errorInfo = `${error.name}: ${error.message}\n\nStack:\n${error.stack || "(no stack)"}\n\nComponent Stack:\n${info.componentStack}`;
     this.setState({ errorInfo });
     console.error("[AppErrorBoundary]", error, info.componentStack);

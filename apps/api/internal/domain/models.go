@@ -891,7 +891,8 @@ type Transaction struct {
 	Plan               Plan      `json:"plan"`
 	Status             string    `json:"status"` // pending, approved, declined, error
 	SessionID          *string   `json:"sessionId,omitempty"`
-	PaymentType        string    `json:"paymentType"` // "plan" or "mentoring"
+	PaymentType        string    `json:"paymentType"` // e.g. "subscription", "mentoring"
+	BillingMode        string    `json:"billingMode"` // "monthly", "semester", "duo"
 	CreatedAt          time.Time `json:"createdAt"`
 	UpdatedAt          time.Time `json:"updatedAt"`
 }
@@ -906,4 +907,20 @@ type UserSubscription struct {
 	PaymentSourceID       *string    `json:"paymentSourceId,omitempty"`
 	SubscriptionStatus    string     `json:"subscriptionStatus"` // active, past_due, canceled
 	UpdatedAt             time.Time  `json:"updatedAt"`
+	
+	// Duo fields
+	BillingMode           string     `json:"billingMode"` // monthly, semester, duo
+	ParentUserID          *string    `json:"parentUserId,omitempty"`
+	SeatsTotal            int        `json:"seatsTotal"`
+	SeatsUsed             int        `json:"seatsUsed"`
+}
+
+type SubscriptionInvite struct {
+	ID          string    `json:"id"`
+	PayerUserID string    `json:"payerUserId"`
+	InviteCode  string    `json:"inviteCode"`
+	Status      string    `json:"status"` // pending, redeemed
+	RedeemedBy  *string   `json:"redeemedBy,omitempty"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
 }
