@@ -7,9 +7,9 @@ const paths = [
       "Aprende cómo funciona tu computador por debajo. Procesos, memoria, hilos y concurrencia. Construye partes de un SO real.",
     icon: Cpu,
     modules: 6,
-    color: "text-terracotta",
-    bg: "bg-terracotta/10",
-    gradient: "from-terracotta/5 to-transparent",
+    color: "text-blue-600",
+    bg: "bg-blue-500/10",
+    gradient: "from-blue-500/5 to-transparent",
     href: "/courses",
   },
   {
