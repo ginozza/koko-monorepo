@@ -2,9 +2,9 @@
 TRUNCATE users CASCADE;
 
 -- Insert Courses Catalog
-INSERT INTO lms_content_catalog (id, payload, created_at, updated_at) 
+INSERT INTO lms_content_catalog (id, payload, updated_at) 
 VALUES ('default', '
-', NOW(), NOW()) 
+', NOW()) 
 ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW();
 
 -- Insert Lab Catalog
