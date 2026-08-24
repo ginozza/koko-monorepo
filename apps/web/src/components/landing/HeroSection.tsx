@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { ArrowRight, Play, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-const SimulatedSandbox = () => {
+const SimulatedCodeRunner = () => {
   const [outputStep, setOutputStep] = useState(0);
 
   useEffect(() => {
@@ -144,7 +144,7 @@ const HeroSection = () => {
               transition: "all 1000ms cubic-bezier(0.16, 1, 0.3, 1) 200ms",
             }}
           >
-            <SimulatedSandbox />
+            <SimulatedCodeRunner />
           </div>
 
         </div>

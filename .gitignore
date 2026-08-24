@@ -51,3 +51,5 @@ skills-lock.json
 
 # Scratch / temp files
 scratch/courses/
+/koko-lab-base/OS
+/koko-lab-base/

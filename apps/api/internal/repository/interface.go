@@ -18,6 +18,18 @@ type Repository interface {
 	ListRankings(limit int) []domain.RankingEntry
 	HardDeleteUser(id string) bool
 
+	// Legal documents and acceptance evidence.
+	ListPublishedLegalDocuments() []domain.LegalDocument
+	GetLegalDocument(documentType domain.LegalDocumentType, version string) (domain.LegalDocument, bool)
+	SaveLegalAcceptance(acceptance domain.LegalAcceptance) error
+	ListUserLegalAcceptances(userID string) []domain.LegalAcceptance
+
+	// Koko Lab
+	GetLabCatalog() []domain.LabChallenge
+	SaveLabCatalog(catalog []domain.LabChallenge) error
+	GetUserLabUnlocks(userID string) []domain.UserLabUnlock
+	SaveUserLabUnlock(unlock domain.UserLabUnlock) error
+
 	// Auth & Security
 	Authenticate(email, password string) (domain.User, bool)
 	SavePasswordResetToken(token string, userID string, duration time.Duration)

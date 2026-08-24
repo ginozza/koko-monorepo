@@ -16,3 +16,4 @@ COPY --from=builder /bin/api /usr/local/bin/api
 COPY --from=builder /app/migrations /migrations
 EXPOSE 8080
 CMD ["/usr/local/bin/api"]
+ 

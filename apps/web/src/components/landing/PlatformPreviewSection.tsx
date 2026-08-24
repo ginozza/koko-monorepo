@@ -32,7 +32,7 @@ const PlatformPreviewSection = () => {
                 <Code2 className="h-6 w-6" />
               </div>
               <h3 className="text-2xl font-bold text-foreground">
-                Editor integrado con sandbox
+                Editor y ejecución en el navegador
               </h3>
               <p className="text-base leading-relaxed text-warm-gray max-w-md">
                 Escribe, compila y ejecuta código real sin instalar nada. El sistema evalúa automáticamente tu solución contra casos de prueba ocultos y te da feedback inmediato sobre sintaxis y rendimiento.
@@ -40,7 +40,7 @@ const PlatformPreviewSection = () => {
             </div>
             <div className="flex-1 w-full relative">
               <div className="rounded-xl border border-cream-border overflow-hidden shadow-lg transform transition-transform group-hover:scale-[1.02] duration-500">
-                <img src="/images/screenshots/06_course_workspace.png" alt="Editor Sandbox" className="w-full h-auto" />
+                <img src="/images/screenshots/06_course_workspace.png" alt="Editor de código de Koko" className="w-full h-auto" />
               </div>
             </div>
           </div>

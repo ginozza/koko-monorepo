@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Upload, Code, Copy, Check, Loader2 } from "lucide-react";
+import Editor from "@monaco-editor/react";
+import { csrfHeaders } from "@/lib/csrf";
 
 export function AdminMedia() {
   const [activeTab, setActiveTab] = useState<"upload" | "generate">("upload");
@@ -22,6 +24,7 @@ export function AdminMedia() {
     try {
       const res = await fetch("/api/instructor/media/upload", {
         method: "POST",
+        headers: { ...csrfHeaders() },
         body: formData,
       });
       const data = await res.json();
@@ -42,7 +45,7 @@ export function AdminMedia() {
     try {
       const res = await fetch("/api/instructor/media/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...csrfHeaders() },
         body: JSON.stringify({ code }),
       });
       const data = await res.json();
@@ -106,11 +109,20 @@ export function AdminMedia() {
           {activeTab === "generate" && (
             <div className="space-y-4">
               <p className="text-warm-gray">Escribe un script en Python (Matplotlib o Graphviz). Debes guardar el resultado como <code>output.png</code>. La marca de agua se añadirá automáticamente.</p>
-              <textarea 
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className="w-full h-48 font-mono text-sm p-4 rounded-lg bg-gray-50 border border-cream-border focus:ring-2 focus:ring-blue-500 focus:outline-none"
-              ></textarea>
+              <div className="rounded-lg overflow-hidden border border-cream-border">
+                <Editor 
+                  height="400px" 
+                  language="python" 
+                  value={code} 
+                  onChange={(v) => setCode(v || "")} 
+                  theme="vs-dark" 
+                  options={{ 
+                    minimap: { enabled: false }, 
+                    fontSize: 15,
+                    fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace"
+                  }} 
+                />
+              </div>
               <button 
                 onClick={handleGenerate}
                 disabled={!code || loading}

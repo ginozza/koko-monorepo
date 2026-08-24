@@ -87,7 +87,6 @@ var shopIconAvatarPresetMap = map[int]bool{
 
 var baseAvatarPresetPool = []int{1, 2, 3, 4, 5, 9}
 
-
 type PlatformService struct {
 	repo           repository.Repository
 	jwtSecret      []byte
@@ -127,8 +126,9 @@ type ExecuteRequest struct {
 	TimeoutSeconds int      `json:"timeoutSeconds"`
 	// Preview-mode fields: when content isn't in the DB the frontend can
 	// supply the expected output and test cases directly.
-	ExpectedOutput string             `json:"expectedOutput,omitempty"`
-	TestCases      []domain.TestCase  `json:"testCases,omitempty"`
+	ExpectedOutput   string            `json:"expectedOutput,omitempty"`
+	TestCases        []domain.TestCase `json:"testCases,omitempty"`
+	ValidationScript string            `json:"validationScript,omitempty"`
 }
 
 type executeQueueResponse struct {
@@ -276,12 +276,11 @@ type RefundEligibility struct {
 }
 
 type PaymentActivitySummary struct {
-	Logins          int `json:"logins"`
-	CodeExecutions  int `json:"codeExecutions"`
-	CoursesStarted  int `json:"coursesStarted"`
+	Logins           int `json:"logins"`
+	CodeExecutions   int `json:"codeExecutions"`
+	CoursesStarted   int `json:"coursesStarted"`
 	CoursesCompleted int `json:"coursesCompleted"`
 }
-
 
 type PaymentConfig struct {
 	Provider       string
@@ -399,8 +398,36 @@ func (s *PlatformService) Login(email, password string) (string, domain.User, er
 }
 
 func (s *PlatformService) Register(username, email, password, birthDate string) (string, domain.User, bool, error) {
+	input, err := s.currentLegalAcceptanceInput()
+	if err != nil {
+		return "", domain.User{}, false, err
+	}
+	input.Source = "legacy_internal"
+	return s.RegisterWithLegalAcceptance(username, email, password, birthDate, input)
+}
+
+func (s *PlatformService) currentLegalAcceptanceInput() (domain.LegalAcceptanceInput, error) {
+	input := domain.LegalAcceptanceInput{}
+	for _, document := range s.repo.ListPublishedLegalDocuments() {
+		switch document.DocumentType {
+		case domain.LegalDocumentTerms:
+			input.TermsVersion = document.Version
+		case domain.LegalDocumentPrivacy:
+			input.PrivacyVersion = document.Version
+		}
+	}
+	if _, err := s.ValidateLegalAcceptance(input); err != nil {
+		return domain.LegalAcceptanceInput{}, err
+	}
+	return input, nil
+}
+
+func (s *PlatformService) RegisterWithLegalAcceptance(username, email, password, birthDate string, legalInput domain.LegalAcceptanceInput) (string, domain.User, bool, error) {
 	if _, exists := s.repo.GetUserByEmail(email); exists {
 		return "", domain.User{}, false, errors.New("email already registered")
+	}
+	if _, err := s.ValidateLegalAcceptance(legalInput); err != nil {
+		return "", domain.User{}, false, err
 	}
 
 	requestedUsername := normalizeUsername(strings.TrimSpace(username))
@@ -418,7 +445,6 @@ func (s *PlatformService) Register(username, email, password, birthDate string) 
 		return "", domain.User{}, false, err
 	}
 
-	now := time.Now()
 	user := domain.User{
 		ID:             "u-" + uuid.New().String(),
 		Name:           resolvedUsername,
@@ -442,12 +468,12 @@ func (s *PlatformService) Register(username, email, password, birthDate string) 
 		EquippedIcon:   "",
 		EquippedBadges: []string{},
 		BirthDate:      birthDate,
-		AcceptedTermsVersion:  "2026-08-v1",
-		AcceptedPrivacyVersion: "2026-08-v1",
-		ConsentTimestamp: &now,
 	}
 
 	s.repo.SaveUser(user)
+	if err := s.recordLegalAcceptances(&user, legalInput); err != nil {
+		return "", domain.User{}, false, err
+	}
 	s.audit(user.ID, "signup_password", "user", user.ID)
 
 	signed, err := s.issueToken(user)
@@ -461,6 +487,10 @@ func (s *PlatformService) Register(username, email, password, birthDate string) 
 }
 
 func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, bool, error) {
+	return s.LoginWithGoogleWithLegalAcceptance(idToken, domain.LegalAcceptanceInput{})
+}
+
+func (s *PlatformService) LoginWithGoogleWithLegalAcceptance(idToken string, legalInput domain.LegalAcceptanceInput) (string, domain.User, bool, error) {
 	if s.googleClientID == "" {
 		return "", domain.User{}, false, errors.New("google oauth not configured")
 	}
@@ -480,6 +510,12 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 	user, ok := s.repo.GetUserByEmail(email)
 	created := false
 	if !ok {
+		if _, err := s.ValidateLegalAcceptance(legalInput); err != nil {
+			return "", domain.User{}, false, errors.New("legal acceptance required")
+		}
+		if strings.TrimSpace(legalInput.BirthDate) == "" {
+			return "", domain.User{}, false, errors.New("birth date required")
+		}
 		resolvedUsername, resolveErr := s.resolveAvailableUsername("", email)
 		if resolveErr != nil {
 			return "", domain.User{}, false, resolveErr
@@ -511,11 +547,15 @@ func (s *PlatformService) LoginWithGoogle(idToken string) (string, domain.User, 
 			EquippedFrame:  "",
 			EquippedIcon:   "",
 			EquippedBadges: []string{},
+			BirthDate:      legalInput.BirthDate,
 		}
 		if user.ID == "u-google-" {
 			user.ID = "u-google-" + uuid.New().String()
 		}
 		s.repo.SaveUser(user)
+		if err := s.recordLegalAcceptances(&user, legalInput); err != nil {
+			return "", domain.User{}, false, err
+		}
 		s.audit(user.ID, "oauth_signup_google", "user", user.ID)
 		go s.mailer.Send(email, "Bienvenido a Koko", mail.WelcomeTemplate(resolvedUsername))
 		created = true
@@ -557,13 +597,13 @@ func (s *PlatformService) RequestPasswordReset(email string) string {
 	}
 
 	code := secureRandomCode(8)
-	
+
 	// We save code:email as the token to ensure it's specific to the user request
 	token := code + ":" + email
 	s.repo.SavePasswordResetToken(token, user.ID, 15*time.Minute)
 
 	s.sendResetEmail(email, user.Name, code)
-	
+
 	s.repo.AddAuditLog(domain.AuditLog{
 		ActorID:   user.ID,
 		Action:    "password_reset_requested",
@@ -1908,12 +1948,12 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 			filtered = []domain.TestCase{{Input: "", ExpectedOutput: req.ExpectedOutput}}
 		}
 		content = domain.ContentItem{
-			ID:                    contentID,
-			Type:                  domain.ContentCode,
-			Language:              req.Language,
-			RuntimeProfile:        domain.RuntimeProfile(req.RuntimeProfile),
-			Libraries:             req.Libraries,
-			TestCases:             filtered,
+			ID:                      contentID,
+			Type:                    domain.ContentCode,
+			Language:                req.Language,
+			RuntimeProfile:          domain.RuntimeProfile(req.RuntimeProfile),
+			Libraries:               req.Libraries,
+			TestCases:               filtered,
 			ExecutionTimeoutSeconds: 6,
 		}
 	}
@@ -1922,15 +1962,15 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	allowed, retryAfter, rateRemaining := s.repo.RegisterExecutionAttempt(userID, now, executionRateWindow, executionRateMaxEvents)
 	// Auditoría de intento de ejecución
 	s.repo.AddAuditLog(domain.AuditLog{
-		ID:        "exec-" + userID + "-" + contentID + "-" + now.Format("20060102T150405.000"),
-		ActorID:   userID,
-		Action:    "sandbox_execute_attempt",
-		Entity:    "content",
-		EntityID:  contentID,
+		ID:       "exec-" + userID + "-" + contentID + "-" + now.Format("20060102T150405.000"),
+		ActorID:  userID,
+		Action:   "sandbox_execute_attempt",
+		Entity:   "content",
+		EntityID: contentID,
 		Meta: map[string]string{
-			"allowed": fmt.Sprintf("%v", allowed),
+			"allowed":       fmt.Sprintf("%v", allowed),
 			"rateRemaining": fmt.Sprintf("%d", rateRemaining),
-			"retryAfter": fmt.Sprintf("%v", retryAfter),
+			"retryAfter":    fmt.Sprintf("%v", retryAfter),
 		},
 		CreatedAt: now,
 	})
@@ -2044,7 +2084,8 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	passedCount := 0
 
 	for _, tc := range testCases {
-		actual, err := s.execute(req.Language, runtimeProfile, req.Libraries, req.Code, tc.Input, timeoutSeconds)
+		// Pass "" for validation script in normal test case mode
+		actual, err := s.execute(req.Language, runtimeProfile, req.Libraries, req.Code, tc.Input, "", timeoutSeconds)
 		if err != nil {
 			testResults = append(testResults, TestCaseResult{Input: tc.Input, Expected: tc.ExpectedOutput, Actual: err.Error(), Passed: false})
 			continue
@@ -2054,6 +2095,20 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 			passedCount++
 		}
 		testResults = append(testResults, TestCaseResult{Input: tc.Input, Expected: tc.ExpectedOutput, Actual: actual, Passed: passed})
+	}
+
+	// Override with ValidationScript if provided
+	if content.ValidationScript != "" {
+		actual, err := s.execute(req.Language, runtimeProfile, req.Libraries, req.Code, "", content.ValidationScript, timeoutSeconds)
+		if err != nil {
+			testResults = []TestCaseResult{{Input: "Auditor Interno", Expected: "Exito", Actual: err.Error(), Passed: false}}
+			passedCount = 0
+			testCases = []domain.TestCase{{}} // Dummy array of 1 to simulate denominator
+		} else {
+			testResults = []TestCaseResult{{Input: "Auditor Interno", Expected: "Exito", Actual: actual, Passed: true}}
+			passedCount = 1
+			testCases = []domain.TestCase{{}} // Dummy array of 1 to simulate denominator
+		}
 	}
 
 	score := 0
@@ -3517,25 +3572,25 @@ func (s *PlatformService) GetAdminTimeSeries(months int) domain.AdminTimeSeries 
 	}
 
 	return domain.AdminTimeSeries{
-		MonthlyRevenue:       revenue,
-		MonthlyRegistrations: registrations,
-		PlanDistribution:     planDist,
-		PaymentSummary:       paymentSummary,
-		TotalSessions:        totalSessions,
-		AvgSessionFillRate:   avgFill,
-		DAU:                  dau,
-		MAU:                  mau,
-		ChurnRate:            churn,
-		CourseCompletionRate: complRate,
-		MRRGrowthRate:        mrrGrowth,
-		ARPU:                      arpu,
-		TopCourses:                topCourses,
-		ClientErrorsByRoute:       clientErrs,
-		MonthlyInfraCost:          infraCost,
-		MonthlyServicesCost:       servicesCost,
-		MonthlyMarketingCost:      marketingCost,
-		NetProfit:                 netProfit,
-		ProfitMargin:              profitMargin,
+		MonthlyRevenue:             revenue,
+		MonthlyRegistrations:       registrations,
+		PlanDistribution:           planDist,
+		PaymentSummary:             paymentSummary,
+		TotalSessions:              totalSessions,
+		AvgSessionFillRate:         avgFill,
+		DAU:                        dau,
+		MAU:                        mau,
+		ChurnRate:                  churn,
+		CourseCompletionRate:       complRate,
+		MRRGrowthRate:              mrrGrowth,
+		ARPU:                       arpu,
+		TopCourses:                 topCourses,
+		ClientErrorsByRoute:        clientErrs,
+		MonthlyInfraCost:           infraCost,
+		MonthlyServicesCost:        servicesCost,
+		MonthlyMarketingCost:       marketingCost,
+		NetProfit:                  netProfit,
+		ProfitMargin:               profitMargin,
 		ReinvestmentRecommendation: rec,
 	}
 }
@@ -4029,7 +4084,7 @@ func defaultRuntimeProfileForLanguage(language string) domain.RuntimeProfile {
 	}
 }
 
-func (s *PlatformService) execute(language string, runtimeProfile domain.RuntimeProfile, libraries []string, code, stdin string, timeoutSeconds int) (string, error) {
+func (s *PlatformService) execute(language string, runtimeProfile domain.RuntimeProfile, libraries []string, code, stdin, validationScript string, timeoutSeconds int) (string, error) {
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = 6
 	}
@@ -4038,12 +4093,13 @@ func (s *PlatformService) execute(language string, runtimeProfile domain.Runtime
 	}
 
 	payload := ExecuteRequest{
-		Language:       strings.ToLower(language),
-		RuntimeProfile: string(runtimeProfile),
-		Libraries:      libraries,
-		Code:           code,
-		Stdin:          stdin,
-		TimeoutSeconds: timeoutSeconds,
+		Language:         strings.ToLower(language),
+		RuntimeProfile:   string(runtimeProfile),
+		Libraries:        libraries,
+		Code:             code,
+		Stdin:            stdin,
+		TimeoutSeconds:   timeoutSeconds,
+		ValidationScript: validationScript,
 	}
 	body, _ := json.Marshal(payload)
 
@@ -4117,6 +4173,98 @@ func (s *PlatformService) execute(language string, runtimeProfile domain.Runtime
 				return "", errors.New("runtime error")
 			}
 			return strings.TrimSpace(result.Stdout), nil
+		}
+	}
+}
+
+type LabExecutionResult struct {
+	Output   string `json:"output"`
+	Stderr   string `json:"stderr"`
+	ExitCode int    `json:"exitCode"`
+	Error    string `json:"error,omitempty"`
+}
+
+func (s *PlatformService) ExecuteLab(language, validationScript, code, stdin string) (LabExecutionResult, error) {
+	var res LabExecutionResult
+	timeoutSeconds := 10
+
+	payload := ExecuteRequest{
+		Language:         strings.ToLower(language),
+		RuntimeProfile:   string(domain.RuntimeProfileMinimal),
+		Code:             code,
+		Stdin:            stdin,
+		TimeoutSeconds:   timeoutSeconds,
+		ValidationScript: validationScript,
+	}
+	body, _ := json.Marshal(payload)
+
+	req, err := http.NewRequest(http.MethodPost, s.executorURL+"/execute", bytes.NewReader(body))
+	if err != nil {
+		return res, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if s.executorToken != "" {
+		req.Header.Set("Authorization", "Bearer "+s.executorToken)
+	}
+
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		return res, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 300 {
+		return res, fmt.Errorf("executor enqueue failed: %s", resp.Status)
+	}
+
+	var queued executeQueueResponse
+	if err := json.NewDecoder(resp.Body).Decode(&queued); err != nil {
+		return res, err
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds+8)*time.Second)
+	defer cancel()
+
+	ticker := time.NewTicker(300 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			res.Error = "execution timeout"
+			return res, errors.New("execution timeout")
+		case <-ticker.C:
+			url := fmt.Sprintf("%s/jobs/%s", s.executorURL, queued.JobID)
+			resultReq, _ := http.NewRequest(http.MethodGet, url, nil)
+			resultResp, err := s.httpClient.Do(resultReq)
+			if err != nil {
+				continue
+			}
+			if resultResp.StatusCode >= 300 {
+				resultResp.Body.Close()
+				if resultResp.StatusCode == http.StatusNotFound {
+					res.Error = "execution job expired or not found"
+					return res, errors.New(res.Error)
+				}
+				continue
+			}
+			var result executeResultResponse
+			_ = json.NewDecoder(resultResp.Body).Decode(&result)
+			resultResp.Body.Close()
+			if result.Status == "queued" || result.Status == "running" {
+				continue
+			}
+
+			res.Output = result.Stdout
+			res.Stderr = result.Stderr
+			res.ExitCode = result.ExitCode
+			if result.Status == "failed" {
+				res.Error = result.ErrorMessage
+				if res.Error == "" {
+					res.Error = "execution failed"
+				}
+			}
+			return res, nil
 		}
 	}
 }
@@ -4415,6 +4563,7 @@ func (s *PlatformService) audit(actorID, action, entity, entityID string) {
 
 func (s *PlatformService) auditWithMeta(actorID, action, entity, entityID string, meta map[string]string) {
 	s.repo.AddAuditLog(domain.AuditLog{
+		ID:        uuid.New().String(),
 		ActorID:   actorID,
 		Action:    action,
 		Entity:    entity,
@@ -4776,12 +4925,12 @@ func xpForContentType(contentType domain.ContentType, cfg domain.XPConfig) int {
 func normalizeOutput(output string) string {
 	cleaned := strings.ReplaceAll(output, "\r\n", "\n")
 	cleaned = strings.ReplaceAll(cleaned, "\r", "\n")
-	
+
 	lines := strings.Split(cleaned, "\n")
 	for i, line := range lines {
 		lines[i] = strings.TrimSpace(line)
 	}
-	
+
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
@@ -4883,8 +5032,6 @@ func randomAvatarPreset() int {
 	return baseAvatarPresetPool[randomInt(len(baseAvatarPresetPool))]
 }
 
-
-
 func isShopIconAvatarPreset(preset int) bool {
 	_, ok := shopIconAvatarPresetMap[preset]
 	return ok
@@ -4953,7 +5100,7 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 		level = "intermediate"
 	}
 
-	var monitorIDs []string
+	monitorIDs := make([]string, 0)
 	if createdBy != "" {
 		monitorIDs = append(monitorIDs, createdBy)
 	}
@@ -4977,7 +5124,7 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 
 	// Map domain to existing learning path ID
 	lpID := resolveLearningPathID(domainName)
-	
+
 	// Get or create the learning path
 	lp, lpExists := s.repo.GetLearningPath(lpID)
 	if !lpExists {
@@ -5041,7 +5188,9 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 		contentIDs := make([]string, 0, len(activities))
 		for _, activityItem := range activities {
 			activity, ok := activityItem.(map[string]interface{})
-			if !ok { continue }
+			if !ok {
+				continue
+			}
 			actID, _ := activity["id"].(string)
 			actTitle, _ := activity["title"].(string)
 			actType, _ := activity["type"].(string)
@@ -5053,7 +5202,9 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 				ID: actID, LessonID: lessonID, Type: domain.ContentType(actType),
 				Title: actTitle, Statement: actStatement, Language: actLang,
 				ReadingContent: readingContent,
-				XPReward: 10, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+				XPReward:       10, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+				MonitorIDs: gc.MonitorIDs,
+				TestCases:  make([]domain.TestCase, 0),
 			}
 
 			// Store type-specific data in ReadingContent as JSON for non-reading types
@@ -5114,6 +5265,18 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 				item.TestCases = tcs
 			}
 
+			// Extract estimated time
+			if estRaw, ok := activity["estimatedMinutes"]; ok {
+				if est, ok := estRaw.(float64); ok {
+					item.EstimatedTimeMinutes = int(est)
+				}
+			}
+
+			// Extract validation script
+			if vs, ok := activity["validationScript"].(string); ok {
+				item.ValidationScript = vs
+			}
+
 			contents = append(contents, item)
 			contentIDs = append(contentIDs, actID)
 		}
@@ -5138,7 +5301,7 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 			lp.ModuleIDs = append(lp.ModuleIDs, id)
 		}
 	}
-	
+
 	gc.ModuleIDs = moduleIDs
 
 	if err := s.repo.SyncApprovedCourse(lp, gc, modules, lessons, contents); err != nil {
@@ -5164,7 +5327,7 @@ func (s *PlatformService) syncCourseFromCatalog(course map[string]interface{}) e
 		IssuerURL:   "https://kokoacademy.xyz",
 		IssuerEmail: "certificaciones@kokoacademy.xyz",
 		// CourseID holds the guided course ID so AutoIssueBadgeOnCourseCompletion can match it.
-		CourseID:    courseID,
+		CourseID: courseID,
 	})
 
 	return nil
@@ -5249,7 +5412,9 @@ func buildTypeMetadata(activity map[string]interface{}, actType string) string {
 		libStrs := make([]string, 0)
 		if libraries != nil {
 			for _, l := range libraries {
-				if s, ok := l.(string); ok { libStrs = append(libStrs, s) }
+				if s, ok := l.(string); ok {
+					libStrs = append(libStrs, s)
+				}
 			}
 		}
 		b, _ := json.Marshal(map[string]interface{}{
@@ -5331,7 +5496,7 @@ func (s *PlatformService) GetPaymentActivitySummary(userID, paymentID string) (P
 		Logins:           logins,
 		CodeExecutions:   codeExecutions,
 		CoursesStarted:   coursesStarted,
-		CoursesCompleted:  coursesCompleted,
+		CoursesCompleted: coursesCompleted,
 	}, nil
 }
 
@@ -5342,31 +5507,31 @@ func (s *PlatformService) CheckExpiringPlans() []domain.User {
 // resolveLearningPathID maps a domain name to the correct learning path ID
 func resolveLearningPathID(domain string) string {
 	domain = strings.ToLower(strings.TrimSpace(domain))
-	
+
 	// Map common domain variations to canonical learning path IDs
 	domainMap := map[string]string{
-		"compilers":         "lp-compilers",
-		"compiladores":      "lp-compilers",
-		"operating-systems": "lp-operating-systems",
-		"sistemas-operativos": "lp-operating-systems",
-		"os":                "lp-operating-systems",
-		"ai":                "lp-ai",
+		"compilers":               "lp-compilers",
+		"compiladores":            "lp-compilers",
+		"operating-systems":       "lp-operating-systems",
+		"sistemas-operativos":     "lp-operating-systems",
+		"os":                      "lp-operating-systems",
+		"ai":                      "lp-ai",
 		"artificial-intelligence": "lp-ai",
 		"inteligencia-artificial": "lp-ai",
-		"data-structures":   "lp-data-structures",
-		"estructuras-de-datos": "lp-data-structures",
-		"networks":          "lp-networks",
-		"redes":             "lp-networks",
-		"databases":         "lp-databases",
-		"bases-de-datos":    "lp-databases",
-		"cybersecurity":     "lp-cybersecurity",
-		"ciberseguridad":    "lp-cybersecurity",
+		"data-structures":         "lp-data-structures",
+		"estructuras-de-datos":    "lp-data-structures",
+		"networks":                "lp-networks",
+		"redes":                   "lp-networks",
+		"databases":               "lp-databases",
+		"bases-de-datos":          "lp-databases",
+		"cybersecurity":           "lp-cybersecurity",
+		"ciberseguridad":          "lp-cybersecurity",
 	}
-	
+
 	if lpID, exists := domainMap[domain]; exists {
 		return lpID
 	}
-	
+
 	// Default: create ID from domain
 	return "lp-" + domain
 }
@@ -5374,30 +5539,30 @@ func resolveLearningPathID(domain string) string {
 // resolveLearningPathTitle returns a display title for a domain
 func resolveLearningPathTitle(domain string) string {
 	domain = strings.ToLower(strings.TrimSpace(domain))
-	
+
 	titleMap := map[string]string{
-		"compilers":         "Rama de Compiladores",
-		"compiladores":      "Rama de Compiladores",
-		"operating-systems": "Rama de Sistemas Operativos",
-		"sistemas-operativos": "Rama de Sistemas Operativos",
-		"os":                "Rama de Sistemas Operativos",
-		"ai":                "Rama de Inteligencia Artificial",
+		"compilers":               "Rama de Compiladores",
+		"compiladores":            "Rama de Compiladores",
+		"operating-systems":       "Rama de Sistemas Operativos",
+		"sistemas-operativos":     "Rama de Sistemas Operativos",
+		"os":                      "Rama de Sistemas Operativos",
+		"ai":                      "Rama de Inteligencia Artificial",
 		"artificial-intelligence": "Rama de Inteligencia Artificial",
 		"inteligencia-artificial": "Rama de Inteligencia Artificial",
-		"data-structures":   "Rama de Estructuras de Datos",
-		"estructuras-de-datos": "Rama de Estructuras de Datos",
-		"networks":          "Rama de Redes",
-		"redes":             "Rama de Redes",
-		"databases":         "Rama de Bases de Datos",
-		"bases-de-datos":    "Rama de Bases de Datos",
-		"cybersecurity":     "Rama de Ciberseguridad",
-		"ciberseguridad":    "Rama de Ciberseguridad",
+		"data-structures":         "Rama de Estructuras de Datos",
+		"estructuras-de-datos":    "Rama de Estructuras de Datos",
+		"networks":                "Rama de Redes",
+		"redes":                   "Rama de Redes",
+		"databases":               "Rama de Bases de Datos",
+		"bases-de-datos":          "Rama de Bases de Datos",
+		"cybersecurity":           "Rama de Ciberseguridad",
+		"ciberseguridad":          "Rama de Ciberseguridad",
 	}
-	
+
 	if title, exists := titleMap[domain]; exists {
 		return title
 	}
-	
+
 	// Default: capitalize first letter
 	if len(domain) > 0 {
 		return "Rama de " + strings.ToUpper(domain[:1]) + domain[1:]
@@ -5408,22 +5573,22 @@ func resolveLearningPathTitle(domain string) string {
 // resolveLearningPathDescription returns a description for a domain
 func resolveLearningPathDescription(domain string) string {
 	domain = strings.ToLower(strings.TrimSpace(domain))
-	
+
 	descMap := map[string]string{
-		"compilers":         "Teoría y práctica de compiladores, análisis léxico, sintáctico y generación de código",
-		"compiladores":      "Teoría y práctica de compiladores, análisis léxico, sintáctico y generación de código",
-		"operating-systems": "Fundamentos de sistemas operativos, procesos, memoria, concurrencia y filesystems",
-		"sistemas-operativos": "Fundamentos de sistemas operativos, procesos, memoria, concurrencia y filesystems",
-		"os":                "Fundamentos de sistemas operativos, procesos, memoria, concurrencia y filesystems",
-		"ai":                "Fundamentos de inteligencia artificial, búsqueda, aprendizaje automático y procesamiento de lenguaje natural",
+		"compilers":               "Teoría y práctica de compiladores, análisis léxico, sintáctico y generación de código",
+		"compiladores":            "Teoría y práctica de compiladores, análisis léxico, sintáctico y generación de código",
+		"operating-systems":       "Fundamentos de sistemas operativos, procesos, memoria, concurrencia y filesystems",
+		"sistemas-operativos":     "Fundamentos de sistemas operativos, procesos, memoria, concurrencia y filesystems",
+		"os":                      "Fundamentos de sistemas operativos, procesos, memoria, concurrencia y filesystems",
+		"ai":                      "Fundamentos de inteligencia artificial, búsqueda, aprendizaje automático y procesamiento de lenguaje natural",
 		"artificial-intelligence": "Fundamentos de inteligencia artificial, búsqueda, aprendizaje automático y procesamiento de lenguaje natural",
 		"inteligencia-artificial": "Fundamentos de inteligencia artificial, búsqueda, aprendizaje automático y procesamiento de lenguaje natural",
 	}
-	
+
 	if desc, exists := descMap[domain]; exists {
 		return desc
 	}
-	
+
 	return "Cursos y recursos académicos"
 }
 
@@ -5444,11 +5609,11 @@ func (s *PlatformService) SyncAllPublishedCourses() (int, int, error) {
 	synced := 0
 	failed := 0
 	var validIDs []string
-	
+
 	for _, course := range courses {
 		courseID, _ := course["id"].(string)
 		status, _ := course["status"].(string)
-		
+
 		if status != "published" {
 			log.Printf("[SYNC] Skipping unpublished course: %s", courseID)
 			continue
@@ -5459,12 +5624,12 @@ func (s *PlatformService) SyncAllPublishedCourses() (int, int, error) {
 			failed++
 			continue
 		}
-		
+
 		validIDs = append(validIDs, courseID)
 		synced++
 		log.Printf("[SYNC] Successfully synced course: %s", courseID)
 	}
-	
+
 	if len(validIDs) > 0 {
 		if err := s.repo.ArchiveMissingCourses(validIDs); err != nil {
 			log.Printf("[SYNC] Warning: failed to archive missing courses: %v", err)
@@ -5730,15 +5895,15 @@ func (s *PlatformService) GetBadgeAssertionView(assertionID string) (map[string]
 		a.UserEmail = user.Email
 	}
 	return map[string]interface{}{
-		"id":            a.ID,
-		"badgeClassId":  a.BadgeClassID,
-		"userId":        a.UserID,
-		"courseId":      a.CourseID,
-		"userName":      a.UserName,
-		"userEmail":     a.UserEmail,
-		"issuedOn":      a.IssuedOn,
-		"badgeClass":    a.BadgeClass,
-		"founderName":   s.founderName,
+		"id":           a.ID,
+		"badgeClassId": a.BadgeClassID,
+		"userId":       a.UserID,
+		"courseId":     a.CourseID,
+		"userName":     a.UserName,
+		"userEmail":    a.UserEmail,
+		"issuedOn":     a.IssuedOn,
+		"badgeClass":   a.BadgeClass,
+		"founderName":  s.founderName,
 	}, nil
 }
 
@@ -5810,7 +5975,9 @@ func (s *PlatformService) AutoIssueBadgeOnCourseCompletion(userID, courseID stri
 		for _, domain := range []string{"compilers", "operating-systems", "ai", "data-structures", "networks", "databases", "cybersecurity"} {
 			if strings.Contains(courseIDLower, domain) {
 				bc, ok = s.repo.GetBadgeClassByCourse("lp-" + domain)
-				if ok { break }
+				if ok {
+					break
+				}
 			}
 		}
 	}
@@ -6005,7 +6172,7 @@ func (s *PlatformService) ConfirmTransaction(reference string, wompiID string, s
 	}
 
 	sub.BillingMode = tx.BillingMode
-	
+
 	if tx.BillingMode == "duo" {
 		sub.SeatsTotal = 2
 		sub.SeatsUsed = 1
@@ -6015,7 +6182,7 @@ func (s *PlatformService) ConfirmTransaction(reference string, wompiID string, s
 	}
 
 	repo.SaveUserSubscriptionFull(sub)
-	
+
 	if tx.BillingMode == "duo" && existingSub.WompiSubscriptionID == nil {
 		// First time buying Duo, create the invite code
 		invite := domain.SubscriptionInvite{
@@ -6040,7 +6207,7 @@ func (s *PlatformService) createWompiSubscription(customerEmail string, paymentS
 
 	planName := string(tx.Plan)
 	planDesc := fmt.Sprintf("Plan %s - %s", planName, tx.BillingMode)
-	
+
 	intervalCount := 1
 	if tx.BillingMode == "semester" {
 		intervalCount = 6
@@ -6051,12 +6218,12 @@ func (s *PlatformService) createWompiSubscription(customerEmail string, paymentS
 		"payment_source_id": paymentSourceID,
 		"reference":         tx.Reference,
 		"plan": map[string]interface{}{
-			"name":           planName,
-			"description":    planDesc,
+			"name":            planName,
+			"description":     planDesc,
 			"amount_in_cents": tx.AmountCOP,
-			"currency":       "COP",
-			"interval":       "month",
-			"interval_count": intervalCount,
+			"currency":        "COP",
+			"interval":        "month",
+			"interval_count":  intervalCount,
 		},
 	}
 
@@ -6103,30 +6270,30 @@ func (s *PlatformService) GetPendingInvitesForUser(userID string) ([]domain.Subs
 
 func (s *PlatformService) RedeemInvite(userID string, inviteCode string) error {
 	repo := s.repo.(*repository.PostgresRepository)
-	
+
 	invite, ok := repo.GetSubscriptionInviteByCode(inviteCode)
 	if !ok {
 		return errors.New("Invalid invite code")
 	}
-	
+
 	if invite.Status != "pending" {
 		return errors.New("Invite code has already been redeemed")
 	}
-	
+
 	if invite.PayerUserID == userID {
 		return errors.New("You cannot redeem your own invite")
 	}
-	
+
 	// Get payer subscription
 	payerSub := repo.GetUserSubscription(invite.PayerUserID)
 	if payerSub.Plan == "" || payerSub.SubscriptionStatus != "active" {
 		return errors.New("The subscription associated with this invite is not active")
 	}
-	
+
 	if payerSub.SeatsUsed >= payerSub.SeatsTotal {
 		return errors.New("This subscription has no available seats")
 	}
-	
+
 	// Update user plan
 	user, ok := repo.GetUser(userID)
 	if !ok {
@@ -6135,47 +6302,47 @@ func (s *PlatformService) RedeemInvite(userID string, inviteCode string) error {
 	user.Plan = payerSub.Plan
 	user.PlanExpiresAt = payerSub.PlanExpiresAt
 	repo.SaveUser(user)
-	
+
 	// Update guest subscription record
 	guestSub := domain.UserSubscription{
-		UserID:             userID,
-		Plan:               payerSub.Plan,
+		UserID:              userID,
+		Plan:                payerSub.Plan,
 		WompiSubscriptionID: payerSub.WompiSubscriptionID,
 		PaymentSourceID:     payerSub.PaymentSourceID,
-		SubscriptionStatus: "active",
-		BillingMode:        payerSub.BillingMode,
-		ParentUserID:       &invite.PayerUserID,
-		SeatsTotal:         1,
-		SeatsUsed:          1,
+		SubscriptionStatus:  "active",
+		BillingMode:         payerSub.BillingMode,
+		ParentUserID:        &invite.PayerUserID,
+		SeatsTotal:          1,
+		SeatsUsed:           1,
 	}
 	repo.SaveUserSubscriptionFull(guestSub)
-	
+
 	// Update payer subscription seats
 	payerSub.SeatsUsed += 1
 	repo.SaveUserSubscriptionFull(payerSub)
-	
+
 	// Mark invite as redeemed
 	invite.Status = "redeemed"
 	invite.RedeemedBy = &userID
 	repo.UpdateSubscriptionInvite(invite)
-	
+
 	return nil
 }
 
 func (s *PlatformService) LeaveDuoPlan(userID string) error {
 	repo := s.repo.(*repository.PostgresRepository)
-	
+
 	sub := repo.GetUserSubscription(userID)
 	if sub.ParentUserID == nil || *sub.ParentUserID == "" {
 		return errors.New("No eres un invitado en un plan Duo, eres el pagador principal o tienes un plan individual.")
 	}
-	
+
 	parentSub := repo.GetUserSubscription(*sub.ParentUserID)
 	if parentSub.SeatsUsed > 0 {
 		parentSub.SeatsUsed -= 1
 		repo.SaveUserSubscriptionFull(parentSub)
 	}
-	
+
 	// Downgrade the user to free immediately
 	user, ok := repo.GetUser(userID)
 	if ok {
@@ -6183,7 +6350,7 @@ func (s *PlatformService) LeaveDuoPlan(userID string) error {
 		user.PlanExpiresAt = nil
 		repo.SaveUser(user)
 	}
-	
+
 	// Delete their subscription record (or remove the parent_user_id and set to empty)
 	sub.Plan = ""
 	sub.ParentUserID = nil
@@ -6194,6 +6361,24 @@ func (s *PlatformService) LeaveDuoPlan(userID string) error {
 	sub.SeatsTotal = 1
 	sub.SeatsUsed = 1
 	repo.SaveUserSubscriptionFull(sub)
-	
+
 	return nil
+}
+
+// --- Koko Lab ---
+
+func (s *PlatformService) GetLabCatalog() []domain.LabChallenge {
+	return s.repo.GetLabCatalog()
+}
+
+func (s *PlatformService) SaveLabCatalog(catalog []domain.LabChallenge) error {
+	return s.repo.SaveLabCatalog(catalog)
+}
+
+func (s *PlatformService) GetUserLabUnlocks(userID string) []domain.UserLabUnlock {
+	return s.repo.GetUserLabUnlocks(userID)
+}
+
+func (s *PlatformService) SaveUserLabUnlock(unlock domain.UserLabUnlock) error {
+	return s.repo.SaveUserLabUnlock(unlock)
 }

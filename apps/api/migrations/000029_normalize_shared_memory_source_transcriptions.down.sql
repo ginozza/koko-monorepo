@@ -1,0 +1,1 @@
+-- Source-faithful normalizations intentionally remain in place on rollback.

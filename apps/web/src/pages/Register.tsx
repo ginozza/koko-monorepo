@@ -10,6 +10,7 @@ import { clearBillingState, setBillingRequired } from "@/lib/billing";
 import { STRONG_PASSWORD_HINT, validateStrongPassword } from "@/lib/password";
 import { translateApiError } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
+import { legalDocumentByType, type LegalDocument } from "@/lib/legal";
 
 declare global {
   interface Window {
@@ -44,6 +45,10 @@ const Register = () => {
   const [birthYear, setBirthYear] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
+  const [legalDocuments, setLegalDocuments] = useState<LegalDocument[]>([]);
+  const [legalDocumentsLoading, setLegalDocumentsLoading] = useState(true);
+  const termsDocument = legalDocumentByType(legalDocuments, "terms");
+  const privacyDocument = legalDocumentByType(legalDocuments, "privacy");
 
   useEffect(() => {
     const checkSession = async () => {
@@ -65,11 +70,39 @@ const Register = () => {
   }, [navigate]);
 
   useEffect(() => {
+    const loadLegalDocuments = async () => {
+      try {
+        const response = await fetch(API_URL + "/legal/documents");
+        if (!response.ok) throw new Error("No se pudieron cargar los documentos legales.");
+        const payload = await response.json() as { documents?: LegalDocument[] };
+        const documents = payload.documents || [];
+        if (!legalDocumentByType(documents, "terms") || !legalDocumentByType(documents, "privacy")) {
+          throw new Error("Faltan documentos legales vigentes.");
+        }
+        setLegalDocuments(documents);
+      } catch {
+        setError("No se pudieron cargar los documentos legales. Recarga la página para continuar.");
+      } finally {
+        setLegalDocumentsLoading(false);
+      }
+    };
+    void loadLegalDocuments();
+  }, []);
+
+  useEffect(() => {
     if (!GOOGLE_CLIENT_ID) {
       return;
     }
 
     const onGoogleCredential = async (credential: string) => {
+      if (!birthDay || !birthMonth || !birthYear) {
+        setError("Ingresa tu fecha de nacimiento antes de registrarte con Google.");
+        return;
+      }
+      if (!acceptedTerms || !acceptedPrivacy || !termsDocument || !privacyDocument) {
+        setError("Debes aceptar los Términos y Condiciones y la Política de Tratamiento de Datos Personales.");
+        return;
+      }
       setGoogleLoading(true);
       setError("");
 
@@ -78,7 +111,14 @@ const Register = () => {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ idToken: credential }),
+          body: JSON.stringify({
+            idToken: credential,
+            birthDate: `${birthYear.toString().padStart(4, "0")}-${birthMonth.toString().padStart(2, "0")}-${birthDay.toString().padStart(2, "0")}`,
+            acceptedTerms,
+            acceptedPrivacy,
+            termsVersion: termsDocument.version,
+            privacyVersion: privacyDocument.version,
+          }),
         });
 
         if (!response.ok) {
@@ -163,7 +203,7 @@ const Register = () => {
       cancelled = true;
       script.remove();
     };
-  }, [navigate]);
+  }, [navigate, birthDay, birthMonth, birthYear, acceptedTerms, acceptedPrivacy, termsDocument, privacyDocument]);
 
   useEffect(() => {
     if (googleReady || googleFailed || !GOOGLE_CLIENT_ID) return;
@@ -199,6 +239,10 @@ const Register = () => {
       setError("Debes aceptar los Términos y Condiciones y la Política de Tratamiento de Datos Personales.");
       return;
     }
+    if (!termsDocument || !privacyDocument) {
+      setError("No se pudieron validar las versiones vigentes de los documentos legales.");
+      return;
+    }
 
     const birthDate = `${year.toString().padStart(4, "0")}-${month.toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`;
 
@@ -222,6 +266,8 @@ const Register = () => {
           birthDate,
           acceptedTerms,
           acceptedPrivacy,
+          termsVersion: termsDocument?.version,
+          privacyVersion: privacyDocument?.version,
         }),
       });
 
@@ -358,7 +404,7 @@ const Register = () => {
                   <Link to="/terms" target="_blank" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">
                     Términos y Condiciones
                   </Link>{" "}
-                  de Koko.
+                  (versión {termsDocument?.version || "cargando"}).
                 </span>
               </label>
               <label className="flex items-start gap-2 cursor-pointer">
@@ -368,14 +414,15 @@ const Register = () => {
                   Autorizo el tratamiento de mis datos personales conforme a la{" "}
                   <Link to="/privacy" target="_blank" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">
                     Política de Tratamiento de Datos Personales
-                  </Link>.
+                  </Link>{" "}
+                  (versión {privacyDocument?.version || "cargando"}).
                 </span>
               </label>
             </div>
 
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
-            <Button type="submit" className="h-11 w-full" disabled={loading || googleLoading}>
+            <Button type="submit" className="h-11 w-full" disabled={loading || googleLoading || legalDocumentsLoading}>
               {loading ? (
                 <span className="inline-flex items-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" />

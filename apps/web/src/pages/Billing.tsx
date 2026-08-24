@@ -61,7 +61,7 @@ const plans: PlanInfo[] = [
     features: [
       "Todo lo de Base",
       "Monitorías grupales incluidas",
-      "Laboratorios y sandbox ilimitados",
+      "Hasta 10 parciales de Koko Lab por día",
       "Videos y materiales exclusivos",
       "Revisión automática de ejercicios",
       "Feedback y preparación para parciales",
@@ -77,6 +77,7 @@ const plans: PlanInfo[] = [
     description: "La experiencia más completa, con atención prioritaria.",
     features: [
       "Todo lo de Pro",
+      "Koko Lab sin límite",
       "Asesorías en grupos reducidos (máx. 5 personas)",
       "Revisión de código prioritaria por monitores",
       "Acompañamiento en proyectos de curso",

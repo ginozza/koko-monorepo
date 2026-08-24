@@ -1,0 +1,417 @@
+{
+  "id": "os-gestion-procesos-a1b2c3",
+  "title": "Gestión y Planificación de Procesos",
+  "subtitle": "Gestión avanzada de procesos, su ciclo de vida, algoritmos de planificación y mecanismos de comunicación interprocesos.",
+  "domain": "os",
+  "tier": "base",
+  "status": "draft",
+  "level": "intermediate",
+  "whatYouWillLearn": [
+    "Crear procesos usando la llamada al sistema fork() y manejar su terminación.",
+    "Entender los algoritmos de planificación de CPU (Round Robin, FIFO, etc.).",
+    "Comunicar múltiples procesos en C utilizando Pipes y Señales.",
+    "Reconocer los estados de un proceso y el funcionamiento del Context Switch."
+  ],
+  "skills": [
+    "Gestión de Procesos",
+    "Llamadas al Sistema",
+    "Planificación de CPU",
+    "IPC (Inter-Process Communication)",
+    "UNIX Internals"
+  ],
+  "classes": [
+    {
+      "id": "class-1-gestion",
+      "title": "El Proceso como Unidad de Trabajo",
+      "summary": "Un programa en disco no hace nada; un proceso sí. Esta clase explica cómo el SO construye la imagen de memoria y el BCP.",
+      "activities": [
+        {
+          "id": "act-c1-r1-gestion",
+          "title": "Proceso vs. Programa",
+          "type": "reading",
+          "readingContent": "Un **programa** es un archivo estático en disco: código compilado que no hace nada por sí solo. Un **proceso** es ese mismo programa mientras se ejecuta: una entidad activa con su propio espacio de memoria, sus propios valores de registros y un identificador único. El SO es el responsable de construir esa entidad, mantener la información necesaria para gestionarla, y destruirla cuando termina.\n \nLa distinción importa porque el mismo programa puede originar varios procesos simultáneos (un navegador que abre varias pestañas, por ejemplo), y cada proceso vive de forma independiente: tiene su propia copia de las variables y su propio contador de programa.\n \n\n## La imagen de memoria de un proceso (core image)\n \n![Imagen de Memoria](http://localhost:9000/koko-media/e73b3db2-4fd6-49f0-aaf1-2182c9e412a8.png)\n\n<p align=\"center\"><i>Imagen de Memoria</i></p>\n\nLa **imagen de memoria** de un proceso es el conjunto de espacios de memoria que el SO le ha autorizado a usar. Tiene tres segmentos principales:\n \n- **Segmento de texto (código):** las instrucciones compiladas del programa. Normalmente de solo lectura durante la ejecución.\n- **Segmento de datos:** las variables globales e inicializadas. Se divide en zona inicializada (con valores definidos en el código) y zona no inicializada (puesta a cero por el SO al crear el proceso).\n- **Segmento de pila (stack):** variables locales, parámetros de función y la dirección de retorno de cada llamada. Crece y decrece durante la ejecución.\n- **Heap (montón):** memoria que el proceso solicita dinámicamente durante la ejecución. No tiene tamaño fijo de antemano.\nEl proceso **solo puede acceder a las direcciones que pertenecen a su imagen de memoria**. Si intenta leer o escribir una dirección fuera de ella, el hardware de protección lo detecta y genera una excepción que activa al SO, quien normalmente termina el proceso (el familiar \"Segmentation fault\" en Linux).\n \nLos procesos suelen necesitar **asignación dinámica** de espacio (por ejemplo, para el heap o la pila cuando crece). La imagen debe poder crecer o decrecer durante la ejecución.\n \n\n## El estado del procesador\n \nEl SO no puede dejar de llevar la cuenta de dónde estaba cada proceso cuando le quitó la CPU. El **estado del procesador** de un proceso es el contenido de todos sus registros en el momento en que fue suspendido:\n \n- **PC (Contador de programa):** dirección de la próxima instrucción a ejecutar.\n- **Puntero de pila (SP):** apunta al tope actual de la pila del proceso.\n- **Registros generales:** valores intermedios de cálculo.\n- **Registro de estado:** banderas de la ALU (carry, overflow, zero, negativo) y bit de modo (usuario/núcleo).\n- **RIED (Registro Identificador del Espacio de Direcciones):** apunta a la tabla de páginas del proceso; le indica al hardware de memoria qué mapa de traducción usar.\nCuando un proceso está **ejecutándose**, este estado reside directamente en los registros físicos del procesador. Cuando el proceso deja de ejecutarse (porque se bloquea o porque el planificador lo desaloja), el SO **salva** todo este estado en una estructura de datos persistente: el BCP.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c1-mcq1-gestion",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "En un laboratorio se te pide crear un arreglo dinámico para procesar datos estadísticos. ¿En qué segmento de memoria se alojará este arreglo?",
+          "options": [
+            "Segmento de texto",
+            "Heap",
+            "Pila (Stack)",
+            "Segmento de datos inicializados"
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "El texto es para código.",
+            "Correcto. El heap es para memoria dinámica (malloc).",
+            "La pila es para variables locales estáticas.",
+            "Los datos son para variables globales."
+          ],
+          "estimatedMinutes": 3
+        },
+        {
+          "id": "act-c1-r2-gestion",
+          "title": "El Bloque de Control de Proceso (BCP)",
+          "type": "reading",
+          "readingContent": "## El Bloque de Control de Proceso (BCP)\n \nEl **BCP** (*Bloque de Control de Proceso*, o PCB en inglés) es la ficha completa que el SO mantiene para cada proceso. Contiene todo lo necesario para suspender un proceso y reanudarlo más tarde como si nunca hubiera parado:\n \n| Campo | Contenido |\n|---|---|\n| Identificador (PID) | Entero único que distingue este proceso de todos los demás |\n| Estado | Listo, ejecutando, bloqueado, suspendido, etc. |\n| Prioridad | Nivel de prioridad relativo a otros procesos |\n| Contador de programa | Dirección de la próxima instrucción al reanudar |\n| Datos de contexto | Valores de todos los registros del procesador |\n| Punteros de memoria | Límites de los segmentos asignados; puntero a tabla de páginas |\n| Estado de E/S | Archivos abiertos, dispositivos asignados, operaciones pendientes |\n| Información de contabilidad | Tiempo de CPU consumido, límites, número de cuenta de usuario |\n \nEl SO mantiene una **tabla de procesos**: un arreglo de BCPs, uno por cada proceso activo en el sistema. Cuando ocurre una interrupción, lo primero que hace la rutina de servicio es guardar el estado del procesador en el BCP del proceso que se estaba ejecutando.\n \n\n## Las tablas del SO\n \nAdemás de la tabla de procesos, el SO mantiene otras tablas internas que completan el cuadro de gestión:\n \n- **Tablas de memoria:** registran qué regiones de la memoria física están asignadas a qué proceso, cuáles están libres y cuáles pertenecen al propio SO.\n- **Tablas de E/S:** asocian cada dispositivo (disco, teclado, red) con el proceso que lo tiene asignado y las operaciones pendientes sobre él.\n- **Tablas de archivos:** mantienen la lista de archivos abiertos del sistema y los descriptores que cada proceso tiene activos.\nEstas tablas están protegidas: solo el SO en modo núcleo puede modificarlas. Un proceso de usuario que intente acceder directamente a ellas provoca una excepción de protección.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c1-tf1-gestion",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "Al igual que el proceso 'root' en nuestro ejercicio de sumador, el sistema operativo necesita guardar el contexto (BCP) en un archivo accesible por los hijos para que puedan ver su PID.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "El BCP es estructurado y mantenido exclusivamente por el SO en espacio del kernel. Los procesos se comunican por IPC, no leyendo el BCP mutuamente.",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-c1-r3-gestion",
+          "title": "Formación de un Proceso",
+          "type": "reading",
+          "readingContent": "## Formación de un proceso: los pasos\n \nCuando el SO debe crear un proceso nuevo (porque el usuario lanzó un programa, porque otro proceso lo solicitó, o porque llega un trabajo del lote), sigue esta secuencia:\n \n1. **Asignar espacio de memoria:** reservar espacio virtual para los segmentos de texto, datos y pila (normalmente en forma de páginas o segmentos virtuales).\n2. **Seleccionar un BCP libre** en la tabla de procesos.\n3. **Rellenar el BCP:** asignar un PID único, registrar los límites de la memoria asignada, establecer los valores iniciales de los registros.\n4. **Cargar el segmento de texto:** leer el código del archivo ejecutable y copiarlo al segmento de texto.\n5. **Cargar los datos iniciales:** leer la zona de datos inicializados del ejecutable; poner a cero la zona no inicializada.\n6. **Inicializar la pila:** colocar en la pila el entorno del proceso (variables de entorno) y los parámetros con que fue invocado.\n7. **Marcar el proceso como listo:** el BCP se coloca en la cola de procesos listos para que el planificador pueda asignarlo a la CPU.\n\n## Jerarquía, entorno y grupos de procesos\n \nEn sistemas UNIX/Linux, los procesos forman una **jerarquía estricta**: todo proceso (hijo) fue creado por otro proceso (padre). Los términos padre, hijo, hermano y nieto describen las relaciones de esta jerarquía. La relación padre-hijo es relevante para la gestión de recursos: cuando el padre termina, el SO debe decidir qué hacer con sus hijos todavía activos.\n \nEl **entorno de un proceso** es un conjunto de pares NOMBRE=VALOR que se le pasan en el momento de su creación. Ejemplos habituales son `PATH` (dónde buscar ejecutables), `HOME` (directorio personal del usuario), `TERM` (tipo de terminal) y `PWD` (directorio de trabajo actual). El hijo hereda el entorno de su padre en el momento de la creación.\n \nLos procesos también pueden organizarse en **grupos**. Un grupo es un conjunto de procesos relacionados (por ejemplo, todos los lanzados desde un mismo shell, o todos los asociados a un usuario concreto). El SO puede enviar señales o aplicar políticas a todos los miembros de un grupo en una sola operación.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c1-code1-gestion",
+          "title": "Ejercicio 3: Multi-fork (inspirado en buscador en paralelo)",
+          "type": "code",
+          "language": "c",
+          "prompt": "Inspirado en el laboratorio de procesar un archivo en 'chunks', escribe un programa que reciba un número N = 3 y cree 3 procesos hijos mediante un bucle for. El padre debe esperar a los 3 hijos. Cada hijo imprime 'Hijo listo'. El padre imprime 'Trabajo terminado'.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <sys/wait.h>\n\nint main() {\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Hijo listo\nHijo listo\nHijo listo\nTrabajo terminado",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/student_bin /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\nstrace -f -e trace=clone,wait4,pipe,execve,shmget,mmap,shmat -o /tmp/strace.log /tmp/student_bin > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución (código $EXIT_CODE).\\e[0m\"\n    cat /tmp/output\n    exit 1\nfi\n\necho -e \"\\e[1;32mCompilación exitosa.\\e[0m\"\necho -e \"\\nOutput del programa:\"\ncat /tmp/output\necho -e \"\\n---\"\n\nif grep -qE \"clone\\(|pipe\\(|shmget\\(\" /tmp/strace.log; then\n    echo \"✅ Llamadas al sistema principales detectadas (procesos/IPC).\"\nelse\n    echo \"❌ No se detectaron las llamadas al sistema esperadas (fork, pipe, o shmget).\"\n    exit 1\nfi\n\nexit 0\n",
+          "estimatedMinutes": 5
+        }
+      ],
+      "estimatedMinutes": 58
+    },
+    {
+      "id": "class-fork-gestion",
+      "title": "Bifurcación de Procesos: fork()",
+      "summary": "Aprende cómo nace un proceso en UNIX utilizando la llamada al sistema fork() y los problemas asociados con árboles de procesos.",
+      "activities": [
+        {
+          "id": "act-fork-r1-gestion",
+          "title": "Creación de procesos con fork()",
+          "type": "reading",
+          "readingContent": "## La llamada al sistema fork()\\n\\nEn sistemas UNIX, todos los procesos se crean mediante la llamada al sistema `fork()`. Cuando un proceso llama a `fork()`, el sistema operativo crea una **copia exacta** del proceso original.\\n\\n- El proceso original se denomina **padre**.\\n- El nuevo proceso se denomina **hijo**.\\n\\nEl hijo obtiene una copia idéntica del espacio de memoria del padre (variables, código, estado de los archivos abiertos, etc.). Sin embargo, operan en espacios de memoria separados. Un cambio en una variable del hijo no afecta a la del padre.\\n\\n```c\\n#include <sys/types.h>\\n#include <unistd.h>\\n\\npid_t fork(void);\\n```\\n\\nLa característica más fascinante de `fork()` es que **se llama una vez, pero retorna dos veces**:\\n\\n1. En el proceso **padre**, `fork()` retorna el PID (Process ID) del hijo recién creado.\\n2. En el proceso **hijo**, `fork()` retorna `0`.\\n3. Si ocurre un error, retorna `-1` (por ejemplo, si se alcanzó el límite de procesos del sistema).",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-fork-mcq1-gestion",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "Si fork() se ejecuta correctamente, ¿qué retorna en el proceso hijo?",
+          "options": [
+            "El PID del padre",
+            "El PID del hijo",
+            "0",
+            "-1"
+          ],
+          "correctIndexes": [
+            2
+          ],
+          "optionExplanations": [
+            "Para obtener el PID del padre se usa getppid().",
+            "El PID del hijo se retorna en el padre.",
+            "Correcto. fork() retorna 0 en el contexto del proceso hijo.",
+            "Retorna -1 en caso de error."
+          ],
+          "estimatedMinutes": 3
+        },
+        {
+          "id": "act-fork-r2-gestion",
+          "title": "Árboles de Procesos y Problemas Comunes",
+          "type": "reading",
+          "readingContent": "## Árboles de Procesos\\n\\nDado que cada proceso puede llamar a `fork()` múltiples veces, los procesos en UNIX forman una estructura de **árbol jerárquico**.\\n\\n![Árbol de Procesos](http://localhost:9000/koko-media/4ed2aaeb-3d28-406b-ae54-512d9febff0f.png)\n<p align=\"center\"><i>Árbol de Procesos</i></p>\\n\\n### Procesos Huérfanos\\n\\n¿Qué sucede si un proceso padre termina antes que su hijo? El hijo sigue ejecutándose, pero se convierte en un **proceso huérfano**. En UNIX, el proceso especial `init` (PID 1) o `systemd` adopta automáticamente a todos los procesos huérfanos y se encarga de recoger su estado cuando terminan.\\n\\n### Procesos Zombi\\n\\nCuando un hijo termina su ejecución, el sistema operativo no elimina completamente su BCP. Mantiene cierta información (como el código de salida) por si el padre quiere leerla llamando a `wait()`. Mientras el padre no llame a `wait()`, el hijo terminado se denomina **proceso zombi**.\\n\\nUn zombi no consume memoria ni CPU, pero sí ocupa una entrada en la tabla de procesos. Si un programa genera demasiados zombis, podría agotar la tabla y evitar que se creen nuevos procesos en el sistema.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-fork-tf1-gestion",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "Un proceso zombi es aquel que sigue consumiendo grandes cantidades de CPU indefinidamente hasta que el padre llama a wait().",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "Los procesos zombis están terminados y no consumen CPU ni memoria, pero ocupan una entrada en la tabla de procesos del SO.",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-fork-r3-gestion",
+          "title": "Sincronización con wait()",
+          "type": "reading",
+          "readingContent": "## Sincronización Padre-Hijo\\n\\nPara evitar procesos zombis y coordinar la ejecución, el proceso padre debe utilizar las funciones `wait()` o `waitpid()`.\\n\\n```c\\n#include <sys/wait.h>\\n\\npid_t wait(int *wstatus);\\n```\\n\\nAl llamar a `wait()`, el proceso padre se **bloquea** hasta que cualquiera de sus hijos termine. Si el hijo ya había terminado (era un zombi), `wait()` retorna inmediatamente, limpiando al zombi de la tabla de procesos y devolviendo su código de salida a través del puntero `wstatus`.\\n\\n### Ejecutando Programas Distintos (exec)\\n\\nGeneralmente, `fork()` se usa en combinación con la familia de funciones `exec()`. Mientras `fork()` crea un nuevo proceso idéntico, `exec()` reemplaza completamente el programa actual (su memoria, código y datos) por un programa nuevo cargado desde el disco. Así es como un shell ejecuta comandos como `ls` o `cat`.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-fork-code1-gestion",
+          "title": "Ejercicio 3: Tu primer fork",
+          "type": "code",
+          "language": "c",
+          "prompt": "Escribe un programa donde el padre cree un hijo usando fork(). El hijo debe imprimir 'Soy el hijo' y retornar 0. El padre debe llamar a wait(NULL) para esperar al hijo y luego imprimir 'Soy el padre'.",
+          "starterCode": "#include <stdio.h>\\n#include <unistd.h>\\n#include <sys/wait.h>\\n\\nint main() {\\n  // tu codigo aqui\\n  return 0;\\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Soy el hijo\\nSoy el padre",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/student_bin /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\nstrace -f -e trace=clone,wait4,pipe,execve,shmget,mmap,shmat -o /tmp/strace.log /tmp/student_bin > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución (código $EXIT_CODE).\\e[0m\"\n    cat /tmp/output\n    exit 1\nfi\n\necho -e \"\\e[1;32mCompilación exitosa.\\e[0m\"\necho -e \"\\nOutput del programa:\"\ncat /tmp/output\necho -e \"\\n---\"\n\nif grep -qE \"clone\\(|pipe\\(|shmget\\(\" /tmp/strace.log; then\n    echo \"✅ Llamadas al sistema principales detectadas (procesos/IPC).\"\nelse\n    echo \"❌ No se detectaron las llamadas al sistema esperadas (fork, pipe, o shmget).\"\n    exit 1\nfi\n\nexit 0\n",
+          "estimatedMinutes": 5
+        }
+      ],
+      "estimatedMinutes": 58
+    },
+    {
+      "id": "class-2-gestion",
+      "title": "Multitarea y el Ciclo de Vida",
+      "summary": "Estados de un proceso, planificador, activador y el cambio de contexto en sistemas multitarea.",
+      "activities": [
+        {
+          "id": "act-c2-r1-gestion",
+          "title": "Los Estados Básicos",
+          "type": "reading",
+          "readingContent": "## Clasificación de los sistemas operativos\n\nDependiendo de cuántos procesos y usuarios pueden ejecutar simultáneamente, un SO puede clasificarse en:\n\n- **Monotarea (monoproceso):** solo un proceso puede estar activo en cada instante. DOS es el ejemplo clásico. Simple de implementar, pero desaprovecha la CPU cuando ese único proceso espera E/S.\n- **Multitarea (multiproceso):** varios procesos están activos al mismo tiempo, alternando el uso de la CPU.\n- **Monousuario:** solo un usuario interactúa con el sistema.\n- **Multiusuario (tiempo compartido):** varios usuarios trabajan simultáneamente con la ilusión de tener la máquina para ellos solos; el SO les reparte la CPU tan rápidamente que cada uno percibe respuesta inmediata.\n\nLa multitarea y el multiusuario son características ortogonales: puede existir multitarea monousuario (un PC moderno con un solo usuario pero muchos procesos) o multiproceso multiusuario (un servidor de empresa).\n\n## La base técnica de la multitarea\n\nPara que la multitarea funcione, el hardware y el SO deben proveer tres condiciones:\n\n**a) Memoria principal capaz de alojar varios procesos.** Varios programas deben residir en memoria de forma simultánea. Sin memoria suficiente para más de uno, la multitarea no es posible (o degrada dramáticamente porque cada cambio de proceso requiere cargar todo el programa desde disco).\n\n**b) Paralelismo real entre operaciones de E/S y uso del procesador.** Cuando un proceso solicita una operación de E/S (leer un bloque de disco, recibir datos de red), el dispositivo trabaja de forma autónoma mientras la CPU queda libre. Si el SO aprovecha ese tiempo asignando la CPU a otro proceso listo, se obtiene paralelismo real: el disco y la CPU trabajan al mismo tiempo.\n\n**c) Alternancia entre fases de E/S y procesamiento.** Los programas reales alternan fases de cómputo intensivo (CPU activa) y fases de espera de E/S (CPU ociosa). La multitarea aprovecha esas fases de espera de unos procesos para ejecutar las fases de cómputo de otros.\n\n```\nProceso A: [CPU]─────────[E/S en curso]─────────[CPU]──\nProceso B:          [CPU]────────[E/S]────[CPU]────────\nCPU:        [  A  ][  B  ][  A  ][  B  ][  A  ][  B  ]\n```\n\n## Ventajas de la multitarea\n\nLas cuatro ventajas principales:\n\n**a) Facilita la programación.** Las aplicaciones pueden descomponerse en varios procesos cooperantes, cada uno con una tarea específica. Esto favorece la modularidad y simplifica el diseño de sistemas complejos.\n\n**b) Permite atender a múltiples usuarios de forma eficiente, interactiva y simultánea.** Sin multitarea, un servidor solo podría atender a un usuario a la vez.\n\n**c) Aprovecha los tiempos muertos de espera de E/S.** En lugar de dejar la CPU ociosa mientras un proceso espera que el disco responda, el SO la asigna a otro proceso listo.\n\n**d) Aumenta el uso de la CPU.** Al cubrir los tiempos de bloqueo de unos procesos con la ejecución de otros, la utilización efectiva del procesador se incrementa significativamente.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c2-mcq1-gestion",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "Durante la ejecución del problema 'hermandad', un hijo hace un read() de un pipe vacío. ¿A qué estado pasa este proceso?",
+          "options": [
+            "Ejecución",
+            "Listo",
+            "Terminado",
+            "Bloqueado"
+          ],
+          "correctIndexes": [
+            3
+          ],
+          "optionExplanations": [
+            "Ya no puede seguir ejecutando.",
+            "No está listo porque espera un evento (datos).",
+            "No ha finalizado.",
+            "Correcto. Pasa a Bloqueado esperando I/O (datos en el pipe)."
+          ],
+          "estimatedMinutes": 3
+        },
+        {
+          "id": "act-c2-r2-gestion",
+          "title": "Planificador y Activador",
+          "type": "reading",
+          "readingContent": "## Los tres estados básicos de un proceso\n\nNo todos los procesos activos están en la misma situación en cada instante:\n\n- **Ejecución:** el proceso tiene actualmente la CPU. En un procesador de un solo núcleo, solo un proceso puede estar en este estado en cada instante. Su estado (registros) reside directamente en los registros físicos del procesador.\n- **Listo:** el proceso está preparado para ejecutarse, pero espera a que el planificador le asigne la CPU. Puede haber muchos procesos listos simultáneamente; se organizan en una cola de listos. Su estado reside en su BCP.\n- **Bloqueado:** el proceso no puede continuar porque espera un evento externo, típicamente la finalización de una operación de E/S. No tiene sentido darle la CPU porque no puede avanzar. Su estado reside en su BCP.\n\nLas transiciones entre estados siguen un patrón definido:\n\n``![Diagrama de Estados](http://localhost:9000/koko-media/4eb1e846-d0ff-43d7-ac49-54d161b1f664.png)\n\n<p align=\"center\"><i>Diagrama de Estados</i></p>``\n\n**Regla importante:** un proceso bloqueado nunca pasa directamente a ejecución. Cuando termina el evento que esperaba, pasa a *listo* y debe esperar su turno en la cola.\n\n## El planificador y el activador: dos componentes distintos\n\nEl SO tiene dos componentes distintos para gestionar el acceso a la CPU:\n\n**Planificador (Scheduler):** forma parte del núcleo. Se activa cada vez que el SO recupera el control (por una interrupción o por una llamada al sistema). Su misión es **seleccionar** cuál de los procesos en la cola de listos recibirá la CPU a continuación, aplicando el algoritmo de planificación configurado.\n\n**Activador (Dispatcher):** también forma parte del núcleo. Su misión es **poner en ejecución** el proceso seleccionado por el planificador. Para ello realiza el cambio de contexto: guarda el estado del proceso saliente en su BCP, carga el estado del proceso entrante desde su BCP, y transfiere el control al nuevo proceso.\n\n```\nCola de listos ──► [Planificador] ──selecciona──► [Activador] ──► CPU\n                      (¿quién?)                    (hazlo correr)\n```\n\nLa diferencia es conceptual pero relevante: el planificador toma la decisión de política (quién); el activador la ejecuta mecánicamente (cómo). El tiempo que tarda el activador en realizar el cambio de contexto es **sobrecarga pura**: durante ese tiempo no se ejecuta trabajo útil de ningún proceso.\n\n## El proceso nulo (idle)\n\n¿Qué hace la CPU cuando no hay ningún proceso listo? En lugar de dejar el procesador detenido, el SO mantiene un **proceso nulo** (*idle process* o *proceso ocioso*), que siempre está en estado listo y tiene la prioridad más baja posible. El planificador lo elige únicamente cuando ningún otro proceso está disponible. Este proceso ejecuta un bucle vacío (o una instrucción especial de bajo consumo) y garantiza que la CPU siempre tenga algo que hacer.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c2-fill1-gestion",
+          "title": "Ejercicio 2",
+          "type": "fill_blank",
+          "prompt": "En la práctica del buscador, cuando el planificador decide que otro proceso asuma el control, el encargado de cargar físicamente sus registros es el ___.",
+          "blankAnswer": "activador",
+          "explicitExplanation": "El activador (dispatcher) realiza el cambio de contexto.",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-c2-r3-gestion",
+          "title": "Grado de multiprogramación y Swapping",
+          "type": "reading",
+          "readingContent": "## El cambio de contexto\n\nEl **cambio de contexto** es la operación por la que el SO quita la CPU a un proceso y se la da a otro. Consiste en:\n\n1. Salvar el estado del procesador (todos los registros) del proceso saliente en su BCP.\n2. Actualizar el estado del proceso saliente en su BCP (de \"ejecución\" a \"listo\" o \"bloqueado\").\n3. Seleccionar el siguiente proceso (tarea del planificador).\n4. Cargar el estado del proceso entrante desde su BCP en los registros del procesador.\n5. Actualizar el estado del proceso entrante a \"ejecución\".\n6. Transferir el control al proceso entrante.\n\nEl cambio de contexto tiene un costo en tiempo (típicamente microsegundos); sistemas con quantums de Round Robin muy cortos gastan una proporción significativa del tiempo total en cambios de contexto.\n\n## El grado de multiprogramación y los estados extendidos\n\nEl **grado de multiprogramación** es el número de procesos activos mantenidos en memoria. A mayor grado, mayor probabilidad de que siempre haya un proceso listo cuando la CPU queda libre, y por tanto mayor utilización del procesador. Pero a mayor grado, mayor necesidad de memoria.\n\nEn sistemas con **memoria virtual**, cuando el grado crece demasiado, cada proceso recibe tan pocos marcos de página que genera fallos de página constantemente: el sistema dedica más tiempo a mover páginas del disco a la RAM que a ejecutar trabajo útil. Este colapso se llama **hiperpaginación** (*thrashing*).\n\nPara mitigarlo, el SO introduce dos **estados extendidos**:\n\n- **Suspendido:** el SO retira al proceso de la memoria principal y mueve todas sus páginas al disco (zona de intercambio o *swap*). Reduce el grado de multiprogramación efectivo y libera marcos para los procesos que permanecen activos. Un proceso suspendido puede estar esperando E/S (Bloqueado y suspendido) o listo para ejecutar pero sin memoria (Listo y suspendido).\n- **En espera:** procesos que han sido enviados al sistema para su ejecución futura (trabajos por lotes, *batch*) pero que aún no han sido admitidos. El SO analiza la cola de espera y admite procesos a medida que dispone de recursos.\n\n```\n                ┌──────────── Memoria ─────────────┐\nNuevo ──►  Listo ──► Ejecución ──► Bloqueado        │\n                ▲                      │             │\n                │    fin E/S           │ expulsado   │\n                │                      ▼             │\n                │               Bloqueado            │\n                │               suspendido           │ Zona de\n                │                      │ fin E/S     │ intercambio\n                │                      ▼             │ (disco)\n                └──────────── Listo suspendido ──────┘\nEn espera ──────────────────────► Listo (cuando hay recursos)\n```",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c2-code1-gestion",
+          "title": "Ejercicio 3: Comportamiento de espera",
+          "type": "code",
+          "language": "c",
+          "prompt": "Imprime 'Proceso suspendido' simulando un estado en el que se ha hecho swapping a disco.",
+          "starterCode": "#include <stdio.h>\n\nint main() {\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Proceso suspendido",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/student_bin /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\nstrace -f -e trace=clone,wait4,pipe,execve,shmget,mmap,shmat -o /tmp/strace.log /tmp/student_bin > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución (código $EXIT_CODE).\\e[0m\"\n    cat /tmp/output\n    exit 1\nfi\n\necho -e \"\\e[1;32mCompilación exitosa.\\e[0m\"\necho -e \"\\nOutput del programa:\"\ncat /tmp/output\necho -e \"\\n---\"\n\nif grep -qE \"clone\\(|pipe\\(|shmget\\(\" /tmp/strace.log; then\n    echo \"✅ Llamadas al sistema principales detectadas (procesos/IPC).\"\nelse\n    echo \"❌ No se detectaron las llamadas al sistema esperadas (fork, pipe, o shmget).\"\n    exit 1\nfi\n\nexit 0\n",
+          "estimatedMinutes": 5
+        }
+      ],
+      "estimatedMinutes": 58
+    },
+    {
+      "id": "class-observabilidad-gestion",
+      "title": "Observabilidad y Estados Anómalos",
+      "summary": "Estudio profundo del estado de los procesos usando las herramientas del sistema y simulación de fallos de jerarquía (zombies y huérfanos).",
+      "activities": [
+        {
+          "id": "act-obs-r1-gestion",
+          "title": "Explorando /proc y el estado del sistema",
+          "type": "reading",
+          "readingContent": "## El sistema de archivos virtual /proc\n\nEn sistemas UNIX/Linux, `/proc` no es un directorio real en el disco, sino un **sistema de archivos virtual** (pseudo-filesystem) creado dinámicamente por el kernel en memoria. Sirve como una ventana de cristal hacia las entrañas del sistema operativo.\n\nCada proceso en ejecución tiene su propio subdirectorio en `/proc` nombrado con su PID (Process ID). Por ejemplo, si un proceso tiene el PID `1234`, puedes explorar `/proc/1234/`.\n\n### Archivos clave dentro de `/proc/[pid]/`:\n- `status`: Muestra información legible por humanos sobre el proceso (estado, uso de memoria, señales, credenciales).\n- `cmdline`: El comando exacto con el que se invocó el proceso.\n- `fd/`: Un directorio que contiene enlaces simbólicos a todos los descriptores de archivo abiertos por el proceso.\n- `maps`: El mapa de memoria del proceso (qué bibliotecas están cargadas y en qué direcciones).\n\n```mermaid\ngraph LR\n    A(Directorio /proc) --> B(1/)\n    A --> C(1234/)\n    A --> D(cpuinfo)\n    A --> E(meminfo)\n    \n    C --> F(status)\n    C --> G(cmdline)\n    C --> H(fd/)\n    \n    H --> I(0 -> /dev/pts/0)\n    H --> J(1 -> /dev/pts/0)\n    H --> K(2 -> /dev/pts/0)\n    H --> L(3 -> /var/log/app.log)\n```\n\nEl comando `ps` que usas a diario no es más que un programa que lee el directorio `/proc` y formatea la información para ti en una tabla ordenada.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-obs-code1-gestion",
+          "title": "Ejercicio 1: Leyendo mi propio estado",
+          "type": "code",
+          "language": "c",
+          "prompt": "Escribe un programa en C que obtenga su propio PID usando `getpid()`, construya la ruta al archivo `/proc/[pid]/status` usando `sprintf`, y lea las primeras 3 líneas de ese archivo imprimiéndolas en la consola. Esto te mostrará el Nombre, Umask y Estado (State) de tu propio proceso en ejecución.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <stdlib.h>\n\nint main() {\n    // 1. Obtener PID\n    pid_t pid = getpid();\n    \n    // 2. Construir la ruta: /proc/PID/status\n    char path[256];\n    sprintf(path, \"/proc/%d/status\", pid);\n    \n    // 3. Abrir el archivo y leer las primeras 3 lineas\n    \n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Name:",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/student_bin /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\n/tmp/student_bin > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución (código $EXIT_CODE).\\e[0m\"\n    cat /tmp/output\n    exit 1\nfi\n\nif grep -qE \"^Name:.*student_bin\" /tmp/output && grep -qE \"^State:\" /tmp/output; then\n    echo -e \"\\e[1;32m¡Correcto! Leíste el estado de tu proceso exitosamente.\\e[0m\"\n    cat /tmp/output\n    exit 0\nelse\n    echo -e \"\\e[1;31mLa salida no contiene las líneas Name: y State: esperadas de /proc/[pid]/status.\\e[0m\"\n    echo \"Tu salida:\"\n    cat /tmp/output\n    exit 1\nfi\n",
+          "estimatedMinutes": 20
+        },
+        {
+          "id": "act-obs-r2-gestion",
+          "title": "Procesos Zombies y Huérfanos",
+          "type": "reading",
+          "readingContent": "## Estados Anómalos: El precio de la herencia\n\nCuando usas `fork()`, creas una jerarquía estricta Padre-Hijo. El sistema operativo espera que el Padre siempre supervise la muerte de su Hijo (usando `wait()`). ¿Pero qué pasa cuando esta regla se rompe?\n\n### Procesos Zombie (Estado 'Z')\nCuando un hijo termina (llama a `exit()`), no desaparece completamente. Libera su memoria y archivos abiertos, pero el SO mantiene una \"tumba\" pequeña (su BCP) con su código de salida.\n¿Por qué? Porque el padre podría querer saber si terminó bien o mal.\n\nSi el padre **olvida** llamar a `wait()`, esta \"tumba\" se queda en el sistema ocupando un espacio en la tabla de procesos. A esto se le llama un **Zombie**. Si un servidor mal programado genera muchos zombies, puede agotar los PIDs disponibles y colapsar el sistema.\n\n### Procesos Huérfanos\n¿Qué pasa si ocurre lo contrario? El padre muere **antes** que el hijo. \nEl SO no permite que existan procesos sin padre en el árbol. Cuando un padre muere, todos sus hijos vivos se vuelven **Huérfanos**.\n\nInmediatamente, el proceso raíz del sistema (`init` con PID 1, o `systemd`) **adopta** a los huérfanos. `init` tiene un solo trabajo respecto a sus hijos adoptivos: hacer un ciclo infinito llamando a `wait()` para limpiar sus tumbas cuando mueran, evitando así que se vuelvan zombies.\n\n```mermaid\nstateDiagram-v2\n    [*] --> HijoCreado: fork()\n    HijoCreado --> Terminado: exit()\n    Terminado --> Zombie: El padre no ha hecho wait()\n    Zombie --> [*]: El padre hace wait()\n    \n    HijoCreado --> Huerfano: El padre muere\n    Huerfano --> HuerfanoAdoptado: Adoptado por init (PID 1)\n    HuerfanoAdoptado --> TerminadoPorInit: exit()\n    TerminadoPorInit --> [*]: init hace wait() automaticamente\n```",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-obs-code2-gestion",
+          "title": "Ejercicio 2: Fabricando un Zombie",
+          "type": "code",
+          "language": "c",
+          "prompt": "Crea un proceso Zombie intencionalmente. El hijo debe terminar de inmediato (exit), mientras que el padre debe quedarse dormido (sleep) por 2 segundos SIN llamar a wait(). Nuestro script de validación inspeccionará el sistema con `ps` mientras el padre duerme para atrapar al zombie infraganti.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <stdlib.h>\n\nint main() {\n    pid_t pid = fork();\n    \n    if (pid == 0) {\n        // Soy el hijo. Termino de inmediato.\n        \n    } else if (pid > 0) {\n        // Soy el padre. No hago wait, solo duermo.\n        \n    }\n    \n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/zombie /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\n# Ejecutar en background\n/tmp/zombie &\nZ_PID=$!\n\n# Dar tiempo al hijo a terminar (0.5s)\nsleep 0.5\n\n# Revisar tabla de procesos\nif ps -l | grep -E \"\\s+Z\\s+.*zombie\"; then\n    echo -e \"\\e[1;32m¡Zombie detectado exitosamente!\\e[0m\"\n    # Limpiar matar al padre\n    kill -9 $Z_PID 2>/dev/null\n    exit 0\nelse\n    echo -e \"\\e[1;31mNo se detectó el estado Z (Zombie) en la tabla de procesos.\\e[0m\"\n    echo \"Salida de ps -l:\"\n    ps -l\n    kill -9 $Z_PID 2>/dev/null\n    exit 1\nfi\n",
+          "estimatedMinutes": 15
+        }
+      ],
+      "estimatedMinutes": 65
+    },
+    {
+      "id": "class-planificacion-gestion",
+      "title": "Mecanismos de Planificación (Scheduling)",
+      "summary": "Exploración de políticas de planificación, impacto del cambio de contexto y la diferencia entre cargas limitadas por CPU e I/O.",
+      "activities": [
+        {
+          "id": "act-plan-r1-gestion",
+          "title": "Políticas de Planificación y el Quantum",
+          "type": "reading",
+          "readingContent": "## ¿Quién decide quién se ejecuta?\n\nEl **Planificador (Scheduler)** es el componente del kernel que decide qué proceso de la cola de 'Listos' obtiene la CPU a continuación. Su objetivo es maximizar la eficiencia y dar una ilusión de concurrencia perfecta.\n\n### FCFS (First Come, First Served)\nEl algoritmo más simple: el primero que llega es el primero que se ejecuta. Si un proceso tarda 1 hora, el proceso que llegó 1 milisegundo después tendrá que esperar 1 hora. Produce el **Efecto Convoy** y es terrible para sistemas interactivos.\n\n### Round Robin (RR)\nA cada proceso se le asigna un tiempo máximo de ejecución ininterrumpida llamado **Quantum** (o time slice, típicamente de 10 a 100 milisegundos).\nSi el proceso no termina su trabajo antes de que expire el quantum, un temporizador de hardware (Timer Interrupt) detiene al procesador. El kernel toma el control, expulsa al proceso, lo pone al final de la cola, y hace un cambio de contexto hacia el siguiente proceso.\n\n```mermaid\ngraph TD\n    A[Cola de Listos] -->|Asignar CPU| B(Proceso P1 en Ejecución)\n    B -->|Llama a E/S| C[Bloqueado]\n    B -->|Quantum Expira| D[Cambio de Contexto]\n    D --> A\n    C -->|E/S Finaliza| A\n```\n\nEl tamaño del quantum es un dilema de diseño:\n- **Quantum muy grande:** El sistema se siente lento y poco reactivo. Se parece a FCFS.\n- **Quantum muy pequeño:** La ilusión de multitarea es perfecta, pero el procesador pasa más tiempo haciendo **cambios de contexto** que trabajo útil. El overhead destruye el rendimiento.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-plan-mcq1-gestion",
+          "title": "Ejercicio 1: Impacto del Quantum",
+          "type": "mcq",
+          "prompt": "Imagina un sistema donde el cambio de contexto tarda 1 milisegundo (ms). Si configuramos el Quantum de Round Robin en 1 ms, ¿cuál es el porcentaje de CPU desperdiciado en sobrecarga (overhead)?",
+          "options": [
+            "0%",
+            "10%",
+            "50%",
+            "100%"
+          ],
+          "correctIndexes": [
+            2
+          ],
+          "optionExplanations": [
+            "El cambio de contexto consume tiempo físico.",
+            "1 ms de trabajo por cada 1 ms de cambio de contexto.",
+            "Correcto. El procesador pasa 1 ms cambiando de contexto y 1 ms ejecutando. Mitad y mitad (50% desperdicio).",
+            "El procesador sí ejecuta procesos, no está 100% en overhead."
+          ],
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-plan-r2-gestion",
+          "title": "CPU-Bound vs I/O-Bound",
+          "type": "reading",
+          "readingContent": "## El comportamiento de los procesos\n\nLos procesos no usan la CPU de la misma manera, y los planificadores modernos los clasifican en dos grandes categorías:\n\n### 1. Limitados por CPU (CPU-Bound)\nProcesos que pasan casi todo su tiempo haciendo cálculos intensivos en la CPU (ej. codificación de video, entrenamiento de IA, minería de criptomonedas). Rara vez piden operaciones de E/S. Estos procesos suelen agotar su Quantum completo y son expulsados forzosamente.\n\n### 2. Limitados por E/S (I/O-Bound)\nProcesos que pasan casi todo su tiempo bloqueados esperando a la red, al disco o al usuario (ej. servidores web, editores de texto). Cuando despiertan, hacen un procesamiento muy rápido y vuelven a bloquearse. Rara vez agotan su Quantum completo; se bloquean voluntariamente antes de que expire.\n\nPara que un sistema sea ágil, los planificadores modernos (como CFS en Linux) suelen **premiar** a los procesos I/O-Bound dándoles mayor prioridad dinámica, ya que no monopolizan la CPU y necesitan responder rápido al usuario.",
+          "estimatedMinutes": 10
+        }
+      ],
+      "estimatedMinutes": 30
+    },
+    {
+      "id": "class-5-gestion",
+      "title": "Evaluación: Gestión de Procesos",
+      "summary": "Evaluación final de los conceptos de Procesos y Comunicación (IPC).",
+      "activities": [
+        {
+          "id": "act-c5-e1-gestion",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "Al dividir el análisis de un arreglo de 1000 elementos entre 4 hijos, ¿qué estructura usa el SO para recordar dónde iba ejecutando cada hijo en su propio bucle for?",
+          "options": [
+            "Tabla de Inodos",
+            "Segmento de texto",
+            "BCP",
+            "Descriptor de pipe"
+          ],
+          "correctIndexes": [
+            2
+          ],
+          "optionExplanations": [
+            "Sistema de archivos.",
+            "El código no cambia ni guarda estado.",
+            "Correcto. El BCP guarda el contador de programa (PC) y registros.",
+            "El pipe es para comunicación, no guarda estado de ejecución."
+          ],
+          "estimatedMinutes": 3
+        },
+        {
+          "id": "act-c5-e5-gestion",
+          "title": "Ejercicio 5",
+          "type": "matching",
+          "prompt": "Asocia los elementos de la práctica 'hermandad' y 'adn' con su concepto.",
+          "matchingPairs": [
+            {
+              "id": "m1",
+              "left": "pause()",
+              "right": "Bloquearse a la espera de una señal (ej. SIGUSR1)"
+            },
+            {
+              "id": "m2",
+              "left": "struct Stats",
+              "right": "Tipo de dato transferido como bytes crudos por el pipe"
+            },
+            {
+              "id": "m3",
+              "left": "close(pipes[i][0])",
+              "right": "Cierre del extremo de lectura de un pipe en el proceso escritor"
+            }
+          ],
+          "estimatedMinutes": 5
+        }
+      ],
+      "estimatedMinutes": 8
+    }
+  ],
+  "description": "Descubre cómo el sistema operativo crea, planifica y destruye los procesos. Incluye el estudio profundo de fork() y el ciclo de vida.",
+  "slug": "os-gestion-procesos",
+  "estimatedMinutes": 277
+}

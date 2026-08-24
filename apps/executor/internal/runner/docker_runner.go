@@ -46,12 +46,12 @@ func NewDockerRunner(defaultTimeoutSeconds, maxOutputBytes, memoryMB int, cpus f
 	}
 }
 
-func (r *DockerRunner) Run(parent context.Context, language, runtimeProfile string, libraries []string, code, stdin string, timeoutSeconds int) (string, string, int, error) {
+func (r *DockerRunner) Run(parent context.Context, language, runtimeProfile string, libraries []string, code, stdin string, timeoutSeconds int, validationScript string) (string, string, int, error) {
 	if timeoutSeconds <= 0 {
 		timeoutSeconds = r.defaultTimeoutSeconds
 	}
 
-	image, script, err := buildExecutionPlan(strings.ToLower(language), runtimeProfile, libraries, code)
+	image, script, err := buildExecutionPlan(strings.ToLower(language), runtimeProfile, libraries, code, validationScript)
 	if err != nil {
 		return "", "", -1, err
 	}
@@ -70,11 +70,18 @@ func (r *DockerRunner) Run(parent context.Context, language, runtimeProfile stri
 		"--tmpfs", "/tmp:rw,exec,nosuid,size=64m",
 		"--ulimit", "nofile=128:128",
 		"--ulimit", "nproc=128:128",
-		"--user", "1000:1000",
-		"-i",
-		image,
-		"sh", "-lc", script,
 	}
+
+	// strace needs SYS_PTRACE; only grant it when we have a validation script
+	if validationScript != "" {
+		args = append(args, "--cap-add", "SYS_PTRACE")
+		args = append(args, "--user", "0:0") // strace needs root
+	} else {
+		args = append(args, "--user", "1000:1000")
+	}
+
+	args = append(args, "-i", image, "sh", "-lc", script)
+
 
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdin = strings.NewReader(stdin)
@@ -134,7 +141,7 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func buildExecutionPlan(language, runtimeProfile string, libraries []string, code string) (string, string, error) {
+func buildExecutionPlan(language, runtimeProfile string, libraries []string, code, validationScript string) (string, string, error) {
 	encoded := base64.StdEncoding.EncodeToString([]byte(code))
 	profile := strings.ToLower(strings.TrimSpace(runtimeProfile))
 	if profile == "" {
@@ -152,6 +159,10 @@ func buildExecutionPlan(language, runtimeProfile string, libraries []string, cod
 	case "c":
 		img := "gcc:14"
 		if needsFullRuntime { img = "gcc:14" }
+		if validationScript != "" {
+			valEncoded := base64.StdEncoding.EncodeToString([]byte(validationScript))
+			return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && printf '%%s' '%s' | base64 -d > /tmp/test.sh && chmod +x /tmp/test.sh && apt-get update -qq && apt-get install -y -qq strace 2>/dev/null && /tmp/test.sh", installPrefix, encoded, valEncoded), nil
+		}
 		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && gcc /tmp/main.c -O2 -std=c11 -o /tmp/main && /tmp/main", installPrefix, encoded), nil
 	case "cpp", "c++":
 		img := "gcc:14"

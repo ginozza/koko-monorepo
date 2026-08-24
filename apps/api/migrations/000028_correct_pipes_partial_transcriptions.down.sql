@@ -1,0 +1,1 @@
+-- The source-faithful corrections intentionally remain in place on rollback.

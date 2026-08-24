@@ -3,6 +3,7 @@ import LandingHeader from "@/components/landing/LandingHeader";
 import HeroSection from "@/components/landing/HeroSection";
 import PathsSection from "@/components/landing/PathsSection";
 import HowItWorksSection from "@/components/landing/HowItWorksSection";
+import KokoLabSection from "@/components/landing/KokoLabSection";
 import CommunitySection from "@/components/landing/CommunitySection";
 import FAQSection from "@/components/landing/FAQSection";
 import PricingSection from "@/components/landing/PricingSection";
@@ -30,6 +31,7 @@ const Index = () => {
             ]} 
           />
 
+          <KokoLabSection />
           <CommunitySection />
           <PricingSection />
           <FAQSection />

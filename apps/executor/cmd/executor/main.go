@@ -60,7 +60,7 @@ func startWorkers(count int, q *queue.RedisQueue, runner *runner.DockerRunner) {
 
 				_ = q.SetResult(context.Background(), queue.JobResult{JobID: job.ID, Status: "running", ExitCode: -1})
 
-				stdout, stderr, exitCode, runErr := runner.Run(context.Background(), job.Language, job.RuntimeProfile, job.Libraries, job.Code, job.Stdin, job.TimeoutSeconds)
+				stdout, stderr, exitCode, runErr := runner.Run(context.Background(), job.Language, job.RuntimeProfile, job.Libraries, job.Code, job.Stdin, job.TimeoutSeconds, job.ValidationScript)
 				result := queue.JobResult{
 					JobID:    job.ID,
 					Stdout:   stdout,

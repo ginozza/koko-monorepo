@@ -9,7 +9,7 @@ const Privacy = () => {
         <div className="mb-10 rounded-2xl border border-cream-border bg-ivory px-6 py-8 shadow-sm md:px-8">
           <p className="mb-3 text-sm font-semibold uppercase tracking-[0.2em] text-terracotta">POLÍTICA DE PRIVACIDAD</p>
           <h1 className="text-4xl font-serif font-bold text-foreground">POLÍTICA DE TRATAMIENTO DE DATOS PERSONALES DE KOKO</h1>
-          <p className="mt-4 text-sm text-warm-gray">Última actualización: 9 de agosto de 2026</p>
+          <p className="mt-4 text-sm text-warm-gray">Versión 2026-08-v1 · Última actualización: 9 de agosto de 2026</p>
         </div>
 
         <div className="prose prose-slate max-w-none text-warm-gray space-y-6">

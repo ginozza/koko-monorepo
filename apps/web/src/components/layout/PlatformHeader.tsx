@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import KokoLogo from "@/components/ui/KokoLogo";
 import { Link, NavLink } from "react-router-dom";
-import { Compass, Layers3, ShieldCheck, ShoppingBag, Terminal, Trophy, Video, Moon, Sun } from "lucide-react";
+import { Compass, FlaskConical, Layers3, ShieldCheck, ShoppingBag, Terminal, Trophy, Video, Moon, Sun } from "lucide-react";
 import ProfileButton from "@/components/profile/ProfileButton";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -17,6 +17,7 @@ type HeaderUser = {
 const learnerNavItems = [
   { to: "/dashboard", label: "Inicio", icon: Compass },
   { to: "/courses", label: "Rutas", icon: Layers3 },
+  { to: "/lab", label: "Koko Lab", icon: FlaskConical },
   { to: "/community", label: "Comunidad", icon: Terminal },
   { to: "/rankings", label: "Rankings", icon: Trophy },
   { to: "/shop", label: "Tienda", icon: ShoppingBag },

@@ -53,10 +53,21 @@ func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "no autorizado"})
 			return
 		}
+		if !legalAcceptanceExemptPath(r.URL.Path) && h.service.RequiresLegalReacceptance(user.ID) {
+			writeJSON(w, http.StatusPreconditionRequired, map[string]string{"error": "debes aceptar los documentos legales vigentes"})
+			return
+		}
 
 		ctx := context.WithValue(r.Context(), userContextKey, user)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func legalAcceptanceExemptPath(path string) bool {
+	return path == "/auth/me" ||
+		path == "/auth/logout" ||
+		path == "/legal/acceptance-status" ||
+		path == "/legal/acceptances"
 }
 
 func (h *Handler) OptionalAuth(r *http.Request) (domain.User, bool) {

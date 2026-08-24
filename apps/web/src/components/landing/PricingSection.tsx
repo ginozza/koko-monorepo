@@ -10,7 +10,7 @@ const SHARED_FEATURES = [
   { icon: "check", text: "Ejercicios interactivos y quizzes" },
   { icon: "check", text: "Exámenes y proyectos evaluados" },
   { icon: "check", text: "Certificados de completación" },
-  { icon: "check", text: "Ejecución real de código en sandbox" },
+  { icon: "check", text: "Ejecuta código desde el navegador" },
   { icon: "check", text: "Preparación para parciales" },
   { icon: "whatsapp", text: "Comunidad de WhatsApp" },
 ];
@@ -30,6 +30,7 @@ type Plan = {
   sharedFeatures: PlanFeature[];
   exclusiveFeatures: PlanFeature[];
   labQuota: string;
+  labQuotaDetail: string;
   mentoring: string;
   cta: string;
   variant: "outline" | "default";
@@ -47,10 +48,10 @@ const plans: Plan[] = [
     description: "Aprende a tu ritmo con contenido técnico de calidad.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
-      { icon: "check", text: "Laboratorios: hasta 9 créditos (se recargan 2 cada 12 h)" },
       { icon: "check", text: "Monitorías académicas disponibles por sesión (tarifa adicional)" },
     ],
-    labQuota: "9 créditos de lab",
+    labQuota: "1 parcial cada 24 h",
+    labQuotaDetail: "Desbloqueos nuevos de Koko Lab",
     mentoring: "Por sesión (tarifa adicional)",
     cta: "Suscríbete a Base",
     variant: "outline",
@@ -65,10 +66,10 @@ const plans: Plan[] = [
     description: "Todo lo de Base más monitorías académicas incluidas.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
-      { icon: "check", text: "Laboratorios ilimitados" },
       { icon: "check", text: "Monitorías académicas incluidas (~3/mes, 2 h c/u)" },
     ],
-    labQuota: "Ilimitados",
+    labQuota: "10 por día",
+    labQuotaDetail: "Desbloqueos nuevos de Koko Lab",
     mentoring: "Incluidas (~3/mes)",
     cta: "Suscríbete a Pro",
     variant: "default",
@@ -83,11 +84,11 @@ const plans: Plan[] = [
     description: "Todo lo de Pro más cursos en video con mayor detalle.",
     sharedFeatures: SHARED_FEATURES,
     exclusiveFeatures: [
-      { icon: "check", text: "Laboratorios ilimitados" },
       { icon: "check", text: "Monitorías académicas incluidas (≈3/mes, 2 h c/u)" },
       { icon: "check", text: "Cursos en formato de video con mayor detalle" },
     ],
     labQuota: "Ilimitados",
+    labQuotaDetail: "Desbloqueos nuevos de Koko Lab",
     mentoring: "Incluidas (~3/mes)",
     cta: "Próximamente",
     variant: "outline",
@@ -251,6 +252,12 @@ const PricingSection = ({ hideHeading = false }: { hideHeading?: boolean }) => {
                     {getSavings(plan)}
                   </div>
                 )}
+              </div>
+
+              <div className={`mb-6 rounded-lg border px-4 py-3 ${plan.highlighted ? "border-terracotta/25 bg-terracotta/5" : "border-cream-border bg-card/60"}`}>
+                <p className="text-xs font-medium text-muted-foreground">Koko Lab</p>
+                <p className="mt-1 text-lg font-semibold tracking-tight text-foreground">{plan.labQuota}</p>
+                <p className="mt-1 text-xs leading-5 text-warm-gray">{plan.labQuotaDetail}</p>
               </div>
 
               {/* Características compartidas */}

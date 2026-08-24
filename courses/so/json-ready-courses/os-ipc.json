@@ -1,0 +1,372 @@
+{
+  "id": "os-ipc-v2-x7k9m2",
+  "title": "Comunicación entre Procesos (IPC)",
+  "subtitle": "Gestión avanzada de procesos, su ciclo de vida, algoritmos de planificación y mecanismos de comunicación interprocesos.",
+  "domain": "os",
+  "tier": "base",
+  "status": "draft",
+  "level": "intermediate",
+  "whatYouWillLearn": [
+    "Crear procesos usando la llamada al sistema fork() y manejar su terminación.",
+    "Entender los algoritmos de planificación de CPU (Round Robin, FIFO, etc.).",
+    "Comunicar múltiples procesos en C utilizando Pipes y Señales.",
+    "Reconocer los estados de un proceso y el funcionamiento del Context Switch."
+  ],
+  "skills": [
+    "Gestión de Procesos",
+    "Llamadas al Sistema",
+    "Planificación de CPU",
+    "IPC (Inter-Process Communication)",
+    "UNIX Internals"
+  ],
+  "classes": [
+    {
+      "id": "class-3-ipc",
+      "title": "Introducción a IPC y Señales",
+      "summary": "Conceptos fundamentales de comunicación entre procesos y manejo de señales en UNIX.",
+      "activities": [
+        {
+          "id": "act-c3-r1-ipc",
+          "title": "La Necesidad de IPC",
+          "type": "reading",
+          "readingContent": "## Comunicación entre Procesos (IPC)\n\nEn los sistemas operativos modernos, los procesos se ejecutan en espacios de memoria **aislados** entre sí. Por defecto, un proceso no puede leer ni modificar la memoria de otro proceso. Esta separación es una medida de seguridad y estabilidad: si un proceso falla, los demás no se ven afectados.\n\nSin embargo, los procesos a menudo **necesitan comunicarse**:\n\n- Un shell ejecuta un comando y necesita recibir su salida.\n- Un servidor web delega trabajo a procesos hijos y debe coordinarse con ellos.\n- Un proceso padre debe saber cuándo su hijo ha terminado.\n\nLa **Comunicación entre Procesos (IPC)** es el conjunto de mecanismos que permite a los procesos intercambiar datos y sincronizarse.\n\n### Mecanismos de IPC en UNIX\n\nUNIX/Linux ofrece múltiples mecanismos de IPC, cada uno con diferentes características:\n\n| Mecanismo | Dirección | Velocidad | Uso típico |\n|-----------|-----------|-----------|------------|\n| **Señales** | Unidireccional | Muy rápida | Notificaciones asíncronas |\n| **Tuberías anónimas** | Unidireccional | Rápida | Comunicación padre-hijo |\n| **Tuberías con nombre (FIFO)** | Unidireccional | Rápida | Procesos no relacionados |\n| **Memoria compartida** | Bidireccional | **La más rápida** | Grandes volúmenes de datos |\n| **Colas de mensajes** | Bidireccional | Media | Mensajes estructurados |\n| **Sockets** | Bidireccional | Variable | Comunicación en red |\n\n### ¿Qué veremos en este curso?\n\nNos enfocaremos en cuatro mecanismos fundamentales:\n\n1. **Señales**: notificaciones asíncronas que el kernel o un proceso envía a otro. Son muy simples y rápidas, pero no llevan datos adicionales, solo el número de señal.\n2. **Tuberías (Pipes)**: flujo de datos unidireccional en memoria entre procesos relacionados. Ideales para el esquema productor-consumidor.\n3. **Memoria Compartida**: la forma más eficiente de compartir datos, ya que varios procesos pueden acceder a la misma región de memoria física sin copiar datos a través del kernel.\n4. **Colas de Mensajes**: permiten el intercambio de datos estructurados en forma de mensajes, proporcionando más flexibilidad que las tuberías y permitiendo comunicación asíncrona.\n",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c3-mcq1-ipc",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "En el ejercicio 'bisnieto', se comunican jerarquías de procesos. ¿Cuál mecanismo de IPC se usó para despertar a los procesos en pause()?",
+          "options": [
+            "Tuberías anónimas",
+            "Señales",
+            "Memoria Compartida",
+            "Sockets"
+          ],
+          "correctIndexes": [
+            1
+          ],
+          "optionExplanations": [
+            "No usaron tuberías.",
+            "Correcto. Se usó kill(pid, SIGUSR1).",
+            "No compartieron variables.",
+            "No se usó red."
+          ],
+          "estimatedMinutes": 3
+        },
+        {
+          "id": "act-c3-r2-ipc",
+          "title": "Señales UNIX",
+          "type": "reading",
+          "readingContent": "## Señales en UNIX\n\nUna **señal** es una notificación asíncrona que se envía a un proceso para informarle que ha ocurrido un evento.[reference:3] Las señales pueden ser generadas por:\n\n- **El kernel**: por errores (violación de segmento, instrucción ilegal, error de punto flotante).\n- **El shell o terminal**: al presionar Ctrl+C (SIGINT) o Ctrl+Z (SIGTSTP).\n- **Otro proceso**: mediante la llamada `kill()`.\n\n### Señales comunes\n\n| Señal | Número | Descripción | Acción por defecto |\n|-------|--------|-------------|-------------------|\n| SIGINT | 2 | Interrupción desde teclado (Ctrl+C) | Terminar |\n| SIGKILL | 9 | Matar proceso (no se puede capturar) | Terminar |\n| SIGSEGV | 11 | Violación de segmento de memoria | Terminar + core dump |\n| SIGTERM | 15 | Terminación (se puede capturar) | Terminar |\n| SIGCHLD | 17 | Hijo ha terminado o se ha detenido | Ignorar |\n| SIGUSR1 | 10 | Señal definida por el usuario 1 | Terminar |\n| SIGUSR2 | 12 | Señal definida por el usuario 2 | Terminar |\n| SIGALRM | 14 | Alarma del temporizador | Terminar |\n\nTodas las señales tienen un **comportamiento por defecto**:\n\n1. **Ignorar**: la señal se descarta.\n2. **Terminar**: el proceso finaliza.\n3. **Terminar con core dump**: se genera un archivo con el estado de la memoria.\n4. **Detener**: el proceso se suspende.\n5. **Reanudar**: el proceso detenido continúa.[reference:4]\n\n### Manejadores de señales\n\nUn proceso puede **capturar** una señal y ejecutar su propia función (manejador) en lugar de la acción por defecto. Esto se hace con:\n\n```c\n#include <signal.h>\n\nvoid (*signal(int sig, void (*func)(int)))(int);\n```\n\n`signal()` recibe el número de señal y un puntero a la función manejadora. La función manejadora recibe un entero (el número de señal) y no retorna nada.[reference:5]\n\n**Valores especiales para `func`:**\n\n- `SIG_IGN`: ignora la señal.\n- `SIG_DFL`: restaura el comportamiento por defecto.[reference:6]\n\n### Ejemplo: Capturando SIGINT\n\n```c\n#include <signal.h>\n#include <stdio.h>\n#include <unistd.h>\n\nvoid manejador(int sig) {\n    printf(\"¡Señal %d recibida!\\n\", sig);\n}\n\nint main() {\n    signal(SIGINT, manejador);\n    while(1) {\n        printf(\"Ejecutando... (Ctrl+C para señal)\\n\");\n        sleep(1);\n    }\n    return 0;\n}\n```\n\nCuando el usuario presione Ctrl+C, el programa imprimirá \"¡Señal 2 recibida!\" en lugar de terminar.[reference:7]\n\n### Enviando señales con `kill()`\n\nLa llamada `kill()` permite a un proceso enviar una señal a otro:\n\n```c\nint kill(pid_t pid, int sig);\n```\n\nPara que un proceso pueda enviar una señal a otro, debe tener el mismo usuario efectivo o real, o ser superusuario.[reference:8]\n\n### Temporizadores con `alarm()`\n\nLa llamada `alarm()` programa una señal SIGALRM después de un número de segundos:\n\n```c\nunsigned int alarm(unsigned int seconds);\n```\n\nSi `seconds` es 0, se desactiva cualquier alarma previa.[reference:9]\n        \n### Profundizando en el manejo de señales\n\nAdemás de `signal()`, POSIX define una función más robusta y moderna llamada `sigaction()`. A diferencia de `signal()`, `sigaction()` garantiza que la señal no se reseteará a su acción por defecto después de ser capturada (un problema histórico en sistemas UNIX antiguos).\n\n```c\nstruct sigaction {\n    void     (*sa_handler)(int);\n    void     (*sa_sigaction)(int, siginfo_t *, void *);\n    sigset_t   sa_mask;\n    int        sa_flags;\n    void     (*sa_restorer)(void);\n};\n\nint sigaction(int signum, const struct sigaction *act, struct sigaction *oldact);\n```\n\nUsando `sigaction`, puedes bloquear otras señales mientras tu manejador está ejecutándose (mediante `sa_mask`), lo que previene condiciones de carrera difíciles de depurar en código multihilo o multiproceso.\n",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c3-tf1-ipc",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "Al construir un árbol de procesos, un proceso hijo puede enviar la señal SIGKILL a su padre para obligarlo a ignorarla y continuar.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "SIGKILL no puede ser capturada ni ignorada. Terminaría al padre inmediatamente.",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-c3-r3-ipc",
+          "title": "Envío y Espera de Señales",
+          "type": "reading",
+          "readingContent": "## Esperando señales: pause() y sleep()\n\nA veces un proceso necesita **esperar** hasta que llegue una señal. Para esto existen:\n\n### `pause()`\n\n```c\nint pause(void);\n```\n\n`pause()` suspende la ejecución del proceso hasta que reciba **cualquier señal** no ignorada. No permite especificar qué señal esperar.[reference:10]\n\n### `sleep()`\n\n```c\nunsigned int sleep(unsigned int seconds);\n```\n\n`sleep()` suspende el proceso durante el número de segundos indicado, o hasta que reciba una señal.[reference:11]\n\n### Patrón: sincronización padre-hijo con señales\n\nUn patrón común en exámenes es usar señales para sincronizar procesos:\n\n```c\n#include <stdio.h>\n#include <signal.h>\n#include <unistd.h>\n#include <sys/wait.h>\n\nvoid manejador(int sig) {\n    // No hace nada, solo desbloquea pause()\n}\n\nint main() {\n    signal(SIGUSR1, manejador);\n    \n    pid_t child = fork();\n    \n    if (child == 0) {\n        // Hijo: espera la señal del padre\n        pause();\n        printf(\"Hijo: ¡señal recibida!\\n\");\n    } else {\n        // Padre: hace algo y luego avisa al hijo\n        sleep(2);\n        printf(\"Padre: enviando señal SIGUSR1 al hijo\\n\");\n        kill(child, SIGUSR1);\n        wait(NULL);\n    }\n    return 0;\n}\n```\n\nEn este ejemplo, el hijo se bloquea con `pause()` hasta que el padre le envía SIGUSR1.[reference:12]\n        \n### Sincronización Avanzada con Señales\n\nUn problema común con las señales es que **no se encolan**. Si recibes tres señales SIGUSR1 antes de que tu proceso tenga tiempo de manejarlas, es muy probable que el sistema solo te entregue una de ellas. Las señales son buenas para notificar un cambio de estado (\"hay trabajo por hacer\"), pero no para contar ocurrencias.\n\nPara evitar condiciones de carrera al esperar señales, se recomienda usar `sigsuspend()` en lugar de `pause()`. `sigsuspend()` atómicamente cambia la máscara de señales bloqueadas y suspende el proceso, evitando que una señal llegue en la fracción de segundo entre que decides esperarla y llamas a `pause()`.\n",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c3-code1-ipc",
+          "title": "Ejercicio 3: Comunicación estilo jerarquía",
+          "type": "code",
+          "language": "c",
+          "prompt": "Basado en la práctica de árbol de procesos, escribe un programa donde el padre configura un manejador vacío para SIGUSR1. Luego hace fork(). El hijo duerme 1 segundo, envía SIGUSR1 al padre (usando getppid()) y termina. El padre usa pause() para esperar la señal, y al despertar imprime 'Señal recibida, continuando'.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <signal.h>\n#include <stdlib.h>\n\nvoid handler(int sig) {}\n\nint main() {\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Señal recibida, continuando",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/student_bin /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\nstrace -f -e trace=clone,wait4,pipe,execve,shmget,mmap,shmat -o /tmp/strace.log /tmp/student_bin > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución (código $EXIT_CODE).\\e[0m\"\n    cat /tmp/output\n    exit 1\nfi\n\necho -e \"\\e[1;32mCompilación exitosa.\\e[0m\"\necho -e \"\\nOutput del programa:\"\ncat /tmp/output\necho -e \"\\n---\"\n\nif grep -qE \"clone\\(|pipe\\(|shmget\\(\" /tmp/strace.log; then\n    echo \"✅ Llamadas al sistema principales detectadas (procesos/IPC).\"\nelse\n    echo \"❌ No se detectaron las llamadas al sistema esperadas (fork, pipe, o shmget).\"\n    exit 1\nfi\n\nexit 0\n",
+          "estimatedMinutes": 5
+        }
+      ],
+      "estimatedMinutes": 58
+    },
+    {
+      "id": "class-4-ipc",
+      "title": "Tuberías Anónimas (Pipes)",
+      "summary": "Comunicación unidireccional entre procesos usando el primitivo pipe().",
+      "activities": [
+        {
+          "id": "act-c4-r1-ipc",
+          "title": "Concepto de Pipe",
+          "type": "reading",
+          "readingContent": "## Tuberías Anónimas (Pipes)\n\nUna **tubería** (pipe) es un canal de comunicación unidireccional en memoria que permite a dos procesos intercambiar datos. Fue uno de los primeros mecanismos de IPC en UNIX y sigue siendo ampliamente utilizado.[reference:13]\n\n### Características\n\n- **Unidireccional**: los datos fluyen en una sola dirección (de escritor a lector).\n- **Sin nombre**: solo pueden ser usadas por procesos que heredan los descriptores de archivo (típicamente padre e hijo después de `fork()`).\n- **Basada en buffer**: los datos se almacenan en un buffer del kernel.\n- **Comportamiento tipo FIFO**: el orden de lectura es el mismo que el de escritura.\n\n### La llamada `pipe()`\n\n```c\n#include <unistd.h>\n\nint pipe(int pipefd[2]);\n```\n\n`pipe()` crea una tubería y devuelve dos descriptores de archivo en el arreglo `pipefd`:[reference:14][reference:15]\n\n- `pipefd[0]`: extremo de **lectura**.\n- `pipefd[1]`: extremo de **escritura**.\n\nLos datos escritos en `pipefd[1]` pueden ser leídos desde `pipefd[0]`.\n\n### Flujo de trabajo típico\n\n1. Crear la tubería con `pipe(fd)`.\n2. Llamar a `fork()` para crear un proceso hijo.\n3. **Cerrar el extremo no utilizado** en cada proceso:\n   - El proceso que **escribe** cierra `fd[0]` (lectura).\n   - El proceso que **lee** cierra `fd[1]` (escritura).\n4. Comunicarse mediante `read()` y `write()`.\n5. Cerrar los extremos cuando ya no se necesiten.\n\n### Ejemplo básico: padre escribe, hijo lee\n\n```c\n#include <stdio.h>\n#include <unistd.h>\n#include <string.h>\n#include <sys/wait.h>\n\nint main() {\n    int fd[2];\n    char buffer[100];\n    \n    pipe(fd);  // Crear tubería\n    \n    if (fork() == 0) {\n        // HIJO: lee\n        close(fd[1]);  // Cierra extremo de escritura\n        read(fd[0], buffer, sizeof(buffer));\n        printf(\"Hijo recibió: %s\\n\", buffer);\n        close(fd[0]);\n    } else {\n        // PADRE: escribe\n        close(fd[0]);  // Cierra extremo de lectura\n        char *msg = \"Hola desde el padre\";\n        write(fd[1], msg, strlen(msg) + 1);\n        close(fd[1]);\n        wait(NULL);\n    }\n    return 0;\n}\n```[reference:16]\n\n### Comportamiento con múltiples procesos\n\nUna tubería puede tener múltiples escritores y múltiples lectores, pero el comportamiento se vuelve complejo. En general:\n\n- Si múltiples procesos escriben, los datos se intercalan (pueden mezclarse).\n- Si múltiples procesos leen, cada byte es leído por **uno solo** de ellos.\n\n### Tuberías y `fork()`\n\nLas tuberías son **heredadas** por los hijos mediante `fork()`. Esto permite crear **pipelines** de procesos, como en el shell:\n\n```bash\nls -l | grep .c | wc -l\n```\n\nEsto se implementa con múltiples tuberías y procesos.[reference:17]\n        \n### Detalles Internos del Kernel\n\nEn Linux, un pipe tiene un buffer con un tamaño limitado (usualmente 65536 bytes en sistemas modernos). \n\n1. **Escrituras atómicas**: Si escribes menos de `PIPE_BUF` bytes (usualmente 4096 bytes) en un pipe, POSIX garantiza que la escritura será **atómica**. Es decir, tus bytes no se intercalarán con los de otros procesos que estén escribiendo en el mismo pipe al mismo tiempo.\n2. **Pipe lleno**: Si el buffer del pipe se llena, cualquier intento de escribir (`write()`) se bloqueará hasta que algún proceso lector extraiga datos (a menos que el descriptor esté en modo no bloqueante `O_NONBLOCK`).\n3. **Pipe roto (Broken Pipe)**: Si intentas escribir en un pipe donde todos los extremos de lectura han sido cerrados, el kernel enviará la señal `SIGPIPE` a tu proceso, lo cual por defecto mata el proceso.\n",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c4-mcq1-ipc",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "En el laboratorio de secuencias genéticas, se pasan estructuras de estadísticas (struct) a través del pipe. Para leer esta estructura del pipe, ¿qué descriptor usamos asumiendo 'int fd[2]'?",
+          "options": [
+            "fd[0]",
+            "fd[1]",
+            "fd[2]",
+            "No se puede pasar un struct, solo strings"
+          ],
+          "correctIndexes": [
+            0
+          ],
+          "optionExplanations": [
+            "Correcto. fd[0] es el extremo de lectura.",
+            "fd[1] es para escribir.",
+            "El arreglo solo tiene 2 elementos.",
+            "Un pipe maneja bytes crudos, se puede pasar cualquier struct enviando su tamaño."
+          ],
+          "estimatedMinutes": 3
+        },
+        {
+          "id": "act-c4-r2-ipc",
+          "title": "Flujo de trabajo de Pipe",
+          "type": "reading",
+          "readingContent": "## Pipelines con múltiples procesos\n\nUn **pipeline** es una cadena de procesos donde la salida de uno es la entrada del siguiente. Esto se logra con múltiples tuberías.\n\n### Ejemplo: pipeline de 3 procesos\n\nEl siguiente ejemplo (adaptado de un ejercicio de parcial[reference:19]) crea tres procesos que forman un pipeline:\n\n- **Proceso 0**: lee un archivo y escribe en la tubería 1.\n- **Proceso 1**: lee de la tubería 1 y escribe en la tubería 2.\n- **Proceso 2**: lee de la tubería 2 e imprime.\n\n```c\n#include <stdio.h>\n#include <unistd.h>\n#include <stdlib.h>\n#include <sys/wait.h>\n\nint main() {\n    int p1[2], p2[2];\n    pipe(p1);\n    pipe(p2);\n    \n    for (int i = 0; i < 3; i++) {\n        pid_t pid = fork();\n        if (pid == 0) {\n            if (i == 0) {\n                // Proceso 0: lee archivo → escribe en p1\n                close(p1[0]);\n                close(p2[0]); close(p2[1]);\n                // ... leer archivo y escribir en p1[1]\n                close(p1[1]);\n                exit(0);\n            } else if (i == 1) {\n                // Proceso 1: lee de p1 → escribe en p2\n                close(p1[1]);\n                close(p2[0]);\n                // ... read(p1[0]) → write(p2[1])\n                close(p1[0]);\n                close(p2[1]);\n                exit(0);\n            } else if (i == 2) {\n                // Proceso 2: lee de p2 e imprime\n                close(p1[0]); close(p1[1]);\n                close(p2[1]);\n                // ... read(p2[0]) → printf\n                close(p2[0]);\n                exit(0);\n            }\n        }\n    }\n    // Padre: cierra todo y espera\n    close(p1[0]); close(p1[1]);\n    close(p2[0]); close(p2[1]);\n    while (wait(NULL) > 0);\n    return 0;\n}\n```[reference:20]\n\n### Pipeline con N procesos\n\nUn ejercicio común de parcial es crear un pipeline con **N procesos** donde el mensaje viaja desde el proceso 0 hasta el proceso N-1, y cada proceso imprime lo que recibe.[reference:21]\n\n```c\nint pipes[N][2];\nfor (int i = 0; i < N; i++) {\n    pipe(pipes[i]);\n}\n\nfor (int i = 0; i < N; i++) {\n    pid_t pid = fork();\n    if (pid == 0) {\n        // Proceso i\n        if (i == 0) {\n            // Escribe el mensaje inicial\n            write(pipes[0][1], mensaje, strlen(mensaje));\n        } else {\n            // Lee de pipes[i-1][0], escribe en pipes[i][1]\n            read(pipes[i-1][0], buffer, sizeof(buffer));\n            write(pipes[i][1], buffer, strlen(buffer));\n        }\n        printf(\"Proceso %d recibió: %s\\n\", i+1, buffer);\n        exit(0);\n    }\n}\n// El padre lee el resultado final\nread(pipes[N-1][0], buffer, sizeof(buffer));\n```[reference:22]\n\n### Tuberías Bidireccionales\n\nPor defecto, los pipes son unidireccionales. Si necesitas comunicación bidireccional entre dos procesos, **debes crear dos pipes**: uno para que A le hable a B, y otro para que B le hable a A.\n\n```c\nint pipe_ab[2]; // Pipe A -> B\nint pipe_ba[2]; // Pipe B -> A\npipe(pipe_ab);\npipe(pipe_ba);\n```\nUn error muy común es intentar usar un solo pipe para leer y escribir en ambos procesos, lo cual resulta en condiciones de carrera (¡un proceso podría terminar leyendo lo que él mismo acaba de escribir!).\n",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c4-fill1-ipc",
+          "title": "Ejercicio 2",
+          "type": "fill_blank",
+          "prompt": "En el diseño de 'cadena de mando' (similar a hermandad), para evitar bloqueos infinitos, un proceso que solo va a leer debe cerrar su extremo de ___ del pipe.",
+          "blankAnswer": "escritura",
+          "explicitExplanation": "Si no cierra el extremo de escritura, el SO piensa que aún hay un posible escritor y el read() nunca retornará EOF (0).",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-c4-r3-ipc",
+          "title": "Pipelines y shell",
+          "type": "reading",
+          "readingContent": "## Sincronización usando tuberías\n\nLas tuberías también pueden usarse para **sincronizar** procesos, no solo para transferir datos. Un proceso puede esperar a que otro escriba algo en la tubería, usando `read()` que se bloquea hasta que haya datos disponibles.\n\n### Ejemplo: control de ejecución\n\nEl siguiente ejemplo (adaptado de un ejercicio de parcial[reference:23]) muestra cómo usar una tubería para controlar el orden de ejecución de múltiples procesos:\n\n```c\n#include <stdio.h>\n#include <unistd.h>\n#include <stdlib.h>\n#include <sys/wait.h>\n\nint main(int argc, char *argv[]) {\n    // n_proc: número de procesos, n_rep: iteraciones por proceso\n    int n_proc = 4, n_rep = 3;\n    int pipes[n_proc][2];\n    \n    for (int i = 0; i < n_proc; i++) {\n        pipe(pipes[i]);\n    }\n    \n    for (int i = 0; i < n_proc; i++) {\n        pid_t pid = fork();\n        if (pid == 0) {\n            // Proceso i: espera una señal por su tubería para cada iteración\n            close(pipes[i][1]);\n            for (int rep = 0; rep < n_rep; rep++) {\n                char c;\n                read(pipes[i][0], &c, 1);  // Bloquea hasta recibir 'e'\n                printf(\"Proceso %d: iteración %d (pid=%d)\\n\", i+1, rep+1, getpid());\n                fflush(stdout);\n            }\n            close(pipes[i][0]);\n            exit(0);\n        } else {\n            close(pipes[i][0]);\n        }\n    }\n    \n    // El padre controla el orden de ejecución\n    int orden[] = {1, 2, 3, 4, 1, 3, 2, 4, 4, 1, 3, 2};  // secuencia de procesos\n    for (int i = 0; i < n_proc * n_rep; i++) {\n        int id = orden[i] - 1;\n        write(pipes[id][1], \"e\", 1);  // Activa el proceso id\n        usleep(10000);\n    }\n    \n    for (int i = 0; i < n_proc; i++) {\n        close(pipes[i][1]);\n    }\n    while (wait(NULL) > 0);\n    return 0;\n}\n```[reference:24]\n\nEste patrón es muy útil para **orquestar** la ejecución de procesos en un orden específico.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-c4-code1-ipc",
+          "title": "Ejercicio 3: Cadena de mensajes",
+          "type": "code",
+          "language": "c",
+          "prompt": "Imitando el laboratorio 'hermandad', crea un padre y un hijo unidos por un pipe. El padre envía un struct Data { int id; } con id = 101 a través del pipe. El hijo lee el struct e imprime 'Recibí ID: 101'.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <sys/wait.h>\n\nstruct Data { int id; };\n\nint main() {\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Recibí ID: 101",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/student_bin /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\nstrace -f -e trace=clone,wait4,pipe,execve,shmget,mmap,shmat -o /tmp/strace.log /tmp/student_bin > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución (código $EXIT_CODE).\\e[0m\"\n    cat /tmp/output\n    exit 1\nfi\n\necho -e \"\\e[1;32mCompilación exitosa.\\e[0m\"\necho -e \"\\nOutput del programa:\"\ncat /tmp/output\necho -e \"\\n---\"\n\nif grep -qE \"clone\\(|pipe\\(|shmget\\(\" /tmp/strace.log; then\n    echo \"✅ Llamadas al sistema principales detectadas (procesos/IPC).\"\nelse\n    echo \"❌ No se detectaron las llamadas al sistema esperadas (fork, pipe, o shmget).\"\n    exit 1\nfi\n\nexit 0\n",
+          "estimatedMinutes": 5
+        }
+      ],
+      "estimatedMinutes": 58
+    },
+    {
+      "id": "class-shm-ipc",
+      "title": "Memoria Compartida",
+      "summary": "Descubre la forma más rápida de IPC: compartir segmentos de memoria física entre múltiples procesos usando shmget y shmat.",
+      "activities": [
+        {
+          "id": "act-shm-r1-ipc",
+          "title": "Concepto de Memoria Compartida",
+          "type": "reading",
+          "readingContent": "## Memoria Compartida (Shared Memory)\\n\\nLa **memoria compartida** permite a múltiples procesos acceder concurrentemente al mismo segmento de memoria física. Es el mecanismo de Comunicación Interprocesos (IPC) **más rápido disponible**, ya que evita que el sistema operativo tenga que copiar datos entre los buffers del kernel y el espacio de usuario (como ocurre con los pipes o sockets).\\n\\nUna vez que la memoria está mapeada en el espacio de direcciones de un proceso, el proceso puede leer y escribir en ella como si fuera un arreglo normal usando punteros en C.\\n\\n### ¿Cómo funciona?\\n\\n1. **Solicitud**: Un proceso solicita al SO crear un segmento de memoria compartida.\\n2. **Asociación (Attach)**: Los procesos interesados 'enganchan' este segmento a su propio espacio de direcciones virtuales.\\n3. **Uso**: Los procesos leen/escriben directamente.\\n4. **Desasociación (Detach)**: Los procesos se desenganchan cuando terminan.\\n5. **Destrucción**: El segmento se destruye (elimina del SO).",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-shm-mcq1-ipc",
+          "title": "Ejercicio 1",
+          "type": "mcq",
+          "prompt": "¿Cuál es la principal ventaja de la memoria compartida frente a los Pipes?",
+          "options": [
+            "Es bidireccional.",
+            "No requiere sincronización.",
+            "Es la más rápida porque evita la copia de datos a través del kernel.",
+            "Funciona a través de la red (sockets)."
+          ],
+          "correctIndexes": [
+            2
+          ],
+          "optionExplanations": [
+            "Aunque permite lectura/escritura, esa no es su principal ventaja de diseño frente al rendimiento.",
+            "Falso, requiere mucha sincronización (ej. semáforos) justamente porque es concurrente.",
+            "Correcto. Los procesos leen y escriben en la misma RAM física.",
+            "No funciona en red, solo en la misma máquina."
+          ],
+          "estimatedMinutes": 3
+        },
+        {
+          "id": "act-shm-r2-ipc",
+          "title": "API System V: shmget y shmat",
+          "type": "reading",
+          "readingContent": "## Funciones principales (System V)\\n\\nPara usar memoria compartida en C tradicional (System V), usamos las funciones de `<sys/shm.h>`.\\n\\n### 1. `shmget` (Shared Memory Get)\\n\\nCrea un nuevo segmento o localiza uno existente.\\n\\n```c\\nint shm_id = shmget(key, size, IPC_CREAT | 0666);\\n```\\n- `key`: Identificador único (suele generarse con `ftok()`). Se puede usar `IPC_PRIVATE` para forzar la creación de uno nuevo.\\n- `size`: Tamaño en bytes.\\n- Retorna el ID del segmento (`shm_id`) o `-1` en error.\\n\\n### 2. `shmat` (Shared Memory Attach)\\n\\nEngancha el segmento al espacio de direcciones del proceso.\\n\\n```c\\nvoid *shared_memory = shmat(shm_id, NULL, 0);\\n```\\n- Retorna un puntero al inicio del segmento de memoria, que puedes castear (ej. a `char*` o `int*`).",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-shm-tf1-ipc",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "Al utilizar memoria compartida, el kernel garantiza automáticamente que dos procesos no escriban en la misma variable al mismo tiempo, evitando condiciones de carrera.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "La memoria compartida no provee sincronización inherente. Debes usar semáforos o mutex para evitar condiciones de carrera al acceder a los datos compartidos.",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-shm-r3-ipc",
+          "title": "Desconexión y Limpieza",
+          "type": "reading",
+          "readingContent": "## Desconexión (shmdt) y Destrucción (shmctl)\\n\\nEs crucial limpiar los recursos del SO cuando ya no se necesitan, ya que la memoria compartida System V es persistente (sobrevive incluso a que terminen los procesos que la crearon, hasta que se reinicie el sistema).\\n\\n### 3. `shmdt` (Shared Memory Detach)\\n\\nDesengancha el segmento del proceso actual.\\n\\n```c\\nshmdt(shared_memory);\\n```\\n\\n### 4. `shmctl` (Shared Memory Control)\\n\\nPermite destruir el segmento (marcarlo para ser borrado cuando todos se desconecten).\\n\\n```c\\nshmctl(shm_id, IPC_RMID, NULL);\\n```\\nEl comando `IPC_RMID` solicita eliminar el ID del segmento y destruirlo físicamente.\\n\\n**Advertencia de sincronización:** Dado que múltiples procesos acceden a los mismos bytes libremente, un proceso puede sobreescribir lo que otro está escribiendo. En aplicaciones reales, la memoria compartida siempre se acompaña de **Semáforos** para asegurar exclusión mutua.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-shm-code1-ipc",
+          "title": "Ejercicio 3: Uso básico de memoria compartida",
+          "type": "code",
+          "language": "c",
+          "prompt": "Completa el código para crear un segmento privado (IPC_PRIVATE) de 1024 bytes, escribir el string 'Hola SHM' en él y luego imprimirlo. Asume que los includes necesarios ya están. (Usa strcpy).",
+          "starterCode": "#include <stdio.h>\\n#include <string.h>\\n#include <sys/ipc.h>\\n#include <sys/shm.h>\\n\\nint main() {\\n  // 1. Crear memoria con shmget\\n  \\n  // 2. Adjuntar con shmat (castea a char*)\\n  \\n  // 3. Copiar 'Hola SHM' a la memoria\\n  \\n  // 4. Imprimir la memoria\\n  printf(\\\"%s\\\\n\\\", (char*)mem);\\n  return 0;\\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Hola SHM",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/student_bin /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\nstrace -f -e trace=clone,wait4,pipe,execve,shmget,mmap,shmat -o /tmp/strace.log /tmp/student_bin > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución (código $EXIT_CODE).\\e[0m\"\n    cat /tmp/output\n    exit 1\nfi\n\necho -e \"\\e[1;32mCompilación exitosa.\\e[0m\"\necho -e \"\\nOutput del programa:\"\ncat /tmp/output\necho -e \"\\n---\"\n\nif grep -qE \"clone\\(|pipe\\(|shmget\\(\" /tmp/strace.log; then\n    echo \"✅ Llamadas al sistema principales detectadas (procesos/IPC).\"\nelse\n    echo \"❌ No se detectaron las llamadas al sistema esperadas (fork, pipe, o shmget).\"\n    exit 1\nfi\n\nexit 0\n",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-shm-r4-ipc",
+          "title": "El peligro de la Memoria Compartida: Race Conditions",
+          "type": "reading",
+          "readingContent": "## Velocidad a cambio de Peligro\n\nLa memoria compartida es el mecanismo de IPC más rápido porque, una vez mapeada, los procesos se comunican leyendo y escribiendo directamente en la RAM. El kernel no interviene. No hay llamadas al sistema costosas.\n\nPero esta libertad tiene un costo gigantesco: **Condiciones de Carrera (Race Conditions)**.\n\n### La ilusión de la atomicidad\nImagina que dos procesos (P1 y P2) comparten una variable `contador` que vale 0. Ambos ejecutan el código `contador++` al mismo tiempo.\n\nUn humano piensa que `contador++` es una sola operación (atómica). Pero el procesador la ejecuta en 3 pasos:\n1. **Leer** el valor de memoria a un registro de CPU.\n2. **Incrementar** el registro en 1.\n3. **Escribir** el registro de vuelta a la memoria.\n\n```mermaid\nsequenceDiagram\n    participant Memoria\n    participant Proceso 1\n    participant Proceso 2\n    \n    Note over Memoria: contador = 0\n    Proceso 1->>Memoria: Leer (obtiene 0)\n    Proceso 2->>Memoria: Leer (obtiene 0)\n    Proceso 1->>Proceso 1: Incrementar 0 a 1\n    Proceso 2->>Proceso 2: Incrementar 0 a 1\n    Proceso 1->>Memoria: Escribir 1\n    Proceso 2->>Memoria: Escribir 1\n    Note over Memoria: contador = 1 (¡ERROR! Debería ser 2)\n```\n\nComo el planificador del SO puede interrumpir (cambio de contexto) a un proceso entre cualquiera de estos pasos, las escrituras se solapan de formas impredecibles. Esto requiere mecanismos de **sincronización** (como Semáforos o Mutexes) para proteger las *secciones críticas*, lo cual estudiarás a fondo en el curso de Sincronización de Hilos.",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-shm-code4-ipc",
+          "title": "Ejercicio 4: Experimentando el caos",
+          "type": "code",
+          "language": "c",
+          "prompt": "Vamos a demostrar que un race condition es real. El código base crea un segmento de memoria compartida con un contador entero. Modifica el código para crear un fork. Ambos (padre e hijo) deben ejecutar un bucle for de 10,000,000 iteraciones sumando +1 al contador compartido. Imprime el valor final en el padre (después de hacer wait). Observarás que casi nunca llega a 20,000,000.",
+          "starterCode": "#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n#include <sys/shm.h>\n#include <sys/wait.h>\n\nint main() {\n    int shmid = shmget(IPC_PRIVATE, sizeof(int), IPC_CREAT | 0666);\n    int *contador = (int *)shmat(shmid, NULL, 0);\n    *contador = 0;\n\n    pid_t pid = fork();\n\n    if (pid == 0) {\n        // Hijo: sumar 10,000,000 veces\n        \n        shmdt(contador);\n        exit(0);\n    } else {\n        // Padre: sumar 10,000,000 veces\n        \n        wait(NULL);\n        printf(\"Valor final: %d\\n\", *contador);\n        shmdt(contador);\n        shmctl(shmid, IPC_RMID, NULL);\n    }\n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/race /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\n/tmp/race > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución.\\e[0m\"\n    exit 1\nfi\n\nVAL=$(cat /tmp/output | grep -oE \"[0-9]+\")\nif [ -z \"$VAL\" ]; then\n    echo -e \"\\e[1;31mNo se imprimió ningún número.\\e[0m\"\n    exit 1\nfi\n\nif [ \"$VAL\" -lt 20000000 ] && [ \"$VAL\" -gt 10000000 ]; then\n    echo -e \"\\e[1;32m¡Correcto! El valor es $VAL (menor a 20,000,000). Has demostrado una Race Condition.\\e[0m\"\n    exit 0\nelse\n    echo -e \"\\e[1;31mEl valor fue $VAL. O iteraste muy poco, o por un milagro atómico no hubo colisión (improbable en 10 millones).\\e[0m\"\n    exit 1\nfi\n",
+          "estimatedMinutes": 20
+        }
+      ],
+      "estimatedMinutes": 93
+    },
+    {
+      "id": "class-pipes-avanzados-ipc",
+      "title": "Pipes Avanzados y Redirección Estándar",
+      "summary": "Implementación de pipelines estilo Unix utilizando duplicación de descriptores de archivo (dup2) y el uso de tuberías nombradas (FIFOs).",
+      "activities": [
+        {
+          "id": "act-pipes-r1-ipc",
+          "title": "Descriptores de archivo y dup2",
+          "type": "reading",
+          "readingContent": "## Redireccionando el flujo\n\nTodo proceso en UNIX arranca con tres descriptores de archivo (FD) abiertos por defecto:\n- **0:** Entrada estándar (stdin)\n- **1:** Salida estándar (stdout)\n- **2:** Error estándar (stderr)\n\nCuando usas la terminal y escribes `ls | wc -l`, la terminal no le pasa mágicamente los datos de un proceso a otro. Lo que hace es usar la llamada al sistema `dup2(oldfd, newfd)`.\n\n`dup2` cierra el descriptor de archivo `newfd` (si estaba abierto) y hace que apunte exactamente al mismo lugar que `oldfd`.\n\n```mermaid\nflowchart LR\n    subgraph Proceso ls\n        FD1_LS[FD 1: stdout] -. dup2 .-> PIPE_W[Extremo de escritura del pipe]\n    end\n    \n    subgraph Proceso wc\n        PIPE_R[Extremo de lectura del pipe] -. dup2 .-> FD0_WC[FD 0: stdin]\n    end\n    \n    FD1_LS ==> PIPE_W\n    PIPE_W ==> PIPE_R\n    PIPE_R ==> FD0_WC\n```\n\nAl conectar el extremo de escritura de un pipe al `stdout` del proceso escritor, y el extremo de lectura al `stdin` del proceso lector, logramos que los procesos se comuniquen de forma transparente usando funciones normales como `printf` o `scanf`, ¡sin siquiera saber que están escribiendo en un pipe!",
+          "estimatedMinutes": 15
+        },
+        {
+          "id": "act-pipes-code1-ipc",
+          "title": "Ejercicio 1: Simulando un Pipeline",
+          "type": "code",
+          "language": "c",
+          "prompt": "Completa el programa para que ejecute el equivalente a `ls | wc -l`. Crea un pipe, haz un fork. En el hijo, conecta el extremo de escritura del pipe a STDOUT (1) usando `dup2` y ejecuta `ls`. En el padre, conecta el extremo de lectura del pipe a STDIN (0) usando `dup2` y ejecuta `wc -l`. IMPORTANTE: No olvides cerrar los descriptores de pipe sobrantes antes de llamar a execvp.",
+          "starterCode": "#include <stdio.h>\n#include <stdlib.h>\n#include <unistd.h>\n\nint main() {\n    int fd[2];\n    if (pipe(fd) == -1) {\n        perror(\"pipe\"); return 1;\n    }\n\n    pid_t pid = fork();\n    if (pid == -1) { perror(\"fork\"); return 1; }\n\n    if (pid == 0) {\n        // Hijo: ejecuta 'ls'\n        // 1. Redirigir stdout al pipe\n        \n        // 2. Cerrar FDs sobrantes\n        \n        // 3. Exec\n        char *args[] = {\"ls\", NULL};\n        execvp(args[0], args);\n    } else {\n        // Padre: ejecuta 'wc -l'\n        // 1. Redirigir stdin al pipe\n        \n        // 2. Cerrar FDs sobrantes\n        \n        // 3. Exec\n        char *args[] = {\"wc\", \"-l\", NULL};\n        execvp(args[0], args);\n    }\n    return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/pipeline /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\nstrace -f -e trace=clone,wait4,pipe,execve,dup2 -o /tmp/strace.log /tmp/pipeline > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución.\\e[0m\"\n    exit 1\nfi\n\nif ! grep -q \"dup2\" /tmp/strace.log; then\n    echo -e \"\\e[1;31mNo usaste dup2 para la redirección.\\e[0m\"\n    exit 1\nfi\n\nif grep -q \"wc -l\" /tmp/strace.log && grep -q \"ls\" /tmp/strace.log; then\n    echo -e \"\\e[1;32m¡Pipeline ejecutado correctamente con execvp y dup2!\\e[0m\"\n    exit 0\nelse\n    echo -e \"\\e[1;31mFaltaron las llamadas a execvp esperadas.\\e[0m\"\n    exit 1\nfi\n",
+          "estimatedMinutes": 30
+        }
+      ],
+      "estimatedMinutes": 45
+    },
+    {
+      "id": "class-5-ipc",
+      "title": "Evaluación: IPC",
+      "summary": "Evaluación final de los conceptos de Procesos y Comunicación (IPC).",
+      "activities": [
+        {
+          "id": "act-c5-e2-ipc",
+          "title": "Ejercicio 2",
+          "type": "true_false",
+          "prompt": "En la práctica del buscador de subcadenas, si múltiples hijos escriben structs 'Found' simultáneamente en un solo pipe sin sincronización adicional y los mensajes son menores a PIPE_BUF, los datos se corromperán y mezclarán.",
+          "trueFalseAnswer": false,
+          "explicitExplanation": "Las escrituras en pipes menores a PIPE_BUF son atómicas según POSIX. Los mensajes no se entrelazarán.",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-c5-e3-ipc",
+          "title": "Ejercicio 3",
+          "type": "fill_blank",
+          "prompt": "En un pipeline `proc1 | proc2`, si proc1 termina, el read() de proc2 sobre el pipe retornará ___ indicando el fin de los datos.",
+          "blankAnswer": "0",
+          "explicitExplanation": "Cuando todos los descriptores de escritura de un pipe se cierran, read() devuelve 0 (EOF).",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-c5-e4-ipc",
+          "title": "Ejercicio 4",
+          "type": "short_answer",
+          "prompt": "¿Qué función de C se utiliza para sustituir la acción por defecto de una señal (como SIGUSR1) por una función propia, como se hizo en el taller de jerarquía de procesos?",
+          "shortAnswer": "signal",
+          "explicitExplanation": "La función signal() o sigaction() permite registrar manejadores de señales.",
+          "estimatedMinutes": 5
+        },
+        {
+          "id": "act-c5-e6-ipc",
+          "title": "Ejercicio 6: Patrón de búsqueda",
+          "type": "code",
+          "language": "c",
+          "prompt": "Simulando el buscador, un padre crea un hijo y un pipe. El hijo busca el máximo en un arreglo [4, 9, 2, 8] y envía ese entero al padre. El padre lo lee y muestra 'Máximo encontrado: 9'.",
+          "starterCode": "#include <stdio.h>\n#include <unistd.h>\n#include <sys/wait.h>\n\nint main() {\n  int arr[] = {4, 9, 2, 8};\n  // tu codigo aqui\n  return 0;\n}",
+          "testCases": [
+            {
+              "id": "tc1",
+              "input": "",
+              "expectedOutput": "Máximo encontrado: 9",
+              "hidden": false
+            }
+          ],
+          "validationScript": "#!/bin/bash\ngcc -o /tmp/student_bin /tmp/main.c 2> /tmp/compile_err\nif [ $? -ne 0 ]; then\n    echo -e \"\\e[1;31mError de Compilación:\\e[0m\"\n    cat /tmp/compile_err\n    exit 1\nfi\n\nstrace -f -e trace=clone,wait4,pipe,execve,shmget,mmap,shmat -o /tmp/strace.log /tmp/student_bin > /tmp/output\nEXIT_CODE=$?\n\nif [ $EXIT_CODE -ne 0 ]; then\n    echo -e \"\\e[1;31mTu programa falló durante la ejecución (código $EXIT_CODE).\\e[0m\"\n    cat /tmp/output\n    exit 1\nfi\n\necho -e \"\\e[1;32mCompilación exitosa.\\e[0m\"\necho -e \"\\nOutput del programa:\"\ncat /tmp/output\necho -e \"\\n---\"\n\nif grep -qE \"clone\\(|pipe\\(|shmget\\(\" /tmp/strace.log; then\n    echo \"✅ Llamadas al sistema principales detectadas (procesos/IPC).\"\nelse\n    echo \"❌ No se detectaron las llamadas al sistema esperadas (fork, pipe, o shmget).\"\n    exit 1\nfi\n\nexit 0\n",
+          "estimatedMinutes": 5
+        }
+      ],
+      "estimatedMinutes": 20
+    }
+  ],
+  "description": "Domina los mecanismos de comunicación entre procesos en UNIX: Señales, Tuberías y Memoria Compartida.",
+  "slug": "ipc-unix-intro",
+  "estimatedMinutes": 274
+}

@@ -11,9 +11,9 @@ const steps = [
   {
     num: "02",
     icon: Terminal,
-    title: "Ejecución real en Sandbox aislado.",
+    title: "Ejecuta tu código desde el navegador.",
     description:
-      "Apenas terminas de leer, escribes código. Tu solución de C, C++ o Python compila y corre en la nube contra nuestros tests ocultos.",
+      "Cuando terminas de leer, escribes código. Tu solución de C, C++ o Python compila y se evalúa sin salir de Koko.",
   },
   {
     num: "03",

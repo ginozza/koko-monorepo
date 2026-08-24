@@ -1,0 +1,2 @@
+-- Validator improvements are intentionally irreversible: restoring permissive
+-- graders would make already-published partials less rigorous.

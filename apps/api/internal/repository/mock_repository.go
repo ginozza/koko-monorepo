@@ -9,36 +9,38 @@ import (
 )
 
 type MockRepository struct {
-	Users              map[string]domain.User
-	Posts              map[string]domain.CommunityPost
-	Replies            map[string]domain.CommunityReply
-	Sessions           map[string]domain.MentoringSession
-	Catalog            []byte
-	AuditLogs          []domain.AuditLog
-	Blacklist          map[string]bool
-	RateLimits         map[string]int
-	AuthConfig         domain.AuthRateLimitConfig
-	PaymentEvents      map[string]domain.PaymentEvent
-	IdempotencyResults map[string]string
-	ShopItems          []domain.ShopItem
-	CourseProgress     map[string]domain.CourseProgress
-	CatalogVersions    []domain.ContentCatalogVersion
-	CatalogState       domain.ContentCatalogState
-	Polls              map[string]domain.SessionPoll
-	PollOptions        map[string][]domain.SessionPollOption
-	PollVotes          map[string][]domain.SessionPollVote
-	BadgeClasses       map[string]domain.BadgeClass
-	BadgeAssertions    map[string]domain.BadgeAssertion
-	LearningPaths      map[string]domain.LearningPath
-	GuidedCourses      map[string]domain.GuidedCourse
-	Enrollments        map[string]domain.CourseEnrollment
-	CourseReviews      map[string]domain.CourseReview
-	PostReports        map[string][]domain.CommunityReport
-	ProgressStore      map[string]domain.Progress
-	XPConfig           domain.XPConfig
-	Proposals          map[string]domain.ContentProposal
-	passwordChanged    map[string]int64
+	Users               map[string]domain.User
+	Posts               map[string]domain.CommunityPost
+	Replies             map[string]domain.CommunityReply
+	Sessions            map[string]domain.MentoringSession
+	Catalog             []byte
+	AuditLogs           []domain.AuditLog
+	Blacklist           map[string]bool
+	RateLimits          map[string]int
+	AuthConfig          domain.AuthRateLimitConfig
+	PaymentEvents       map[string]domain.PaymentEvent
+	IdempotencyResults  map[string]string
+	ShopItems           []domain.ShopItem
+	CourseProgress      map[string]domain.CourseProgress
+	CatalogVersions     []domain.ContentCatalogVersion
+	CatalogState        domain.ContentCatalogState
+	Polls               map[string]domain.SessionPoll
+	PollOptions         map[string][]domain.SessionPollOption
+	PollVotes           map[string][]domain.SessionPollVote
+	BadgeClasses        map[string]domain.BadgeClass
+	BadgeAssertions     map[string]domain.BadgeAssertion
+	LearningPaths       map[string]domain.LearningPath
+	GuidedCourses       map[string]domain.GuidedCourse
+	Enrollments         map[string]domain.CourseEnrollment
+	CourseReviews       map[string]domain.CourseReview
+	PostReports         map[string][]domain.CommunityReport
+	ProgressStore       map[string]domain.Progress
+	XPConfig            domain.XPConfig
+	Proposals           map[string]domain.ContentProposal
+	passwordChanged     map[string]int64
 	passwordResetTokens map[string]passwordResetEntry
+	LegalDocuments      map[string]domain.LegalDocument
+	LegalAcceptances    []domain.LegalAcceptance
 }
 
 type passwordResetEntry struct {
@@ -47,40 +49,85 @@ type passwordResetEntry struct {
 }
 
 func NewMockRepository() *MockRepository {
-		return &MockRepository{
-			Users:              make(map[string]domain.User),
-			Posts:              make(map[string]domain.CommunityPost),
-			Replies:            make(map[string]domain.CommunityReply),
-			Sessions:           make(map[string]domain.MentoringSession),
-			Blacklist:          make(map[string]bool),
-			RateLimits:         make(map[string]int),
-			PaymentEvents:      make(map[string]domain.PaymentEvent),
-			IdempotencyResults: make(map[string]string),
-			CourseProgress:     make(map[string]domain.CourseProgress),
-			Polls:              make(map[string]domain.SessionPoll),
-			PollOptions:        make(map[string][]domain.SessionPollOption),
-			PollVotes:          make(map[string][]domain.SessionPollVote),
-			BadgeClasses:       make(map[string]domain.BadgeClass),
-			BadgeAssertions:    make(map[string]domain.BadgeAssertion),
-			LearningPaths:      make(map[string]domain.LearningPath),
-			GuidedCourses:      make(map[string]domain.GuidedCourse),
-			Enrollments:        make(map[string]domain.CourseEnrollment),
-			Proposals:          make(map[string]domain.ContentProposal),
-			passwordResetTokens: make(map[string]passwordResetEntry),
-			passwordChanged:    make(map[string]int64),
+	return &MockRepository{
+		Users:               make(map[string]domain.User),
+		Posts:               make(map[string]domain.CommunityPost),
+		Replies:             make(map[string]domain.CommunityReply),
+		Sessions:            make(map[string]domain.MentoringSession),
+		Blacklist:           make(map[string]bool),
+		RateLimits:          make(map[string]int),
+		PaymentEvents:       make(map[string]domain.PaymentEvent),
+		IdempotencyResults:  make(map[string]string),
+		CourseProgress:      make(map[string]domain.CourseProgress),
+		Polls:               make(map[string]domain.SessionPoll),
+		PollOptions:         make(map[string][]domain.SessionPollOption),
+		PollVotes:           make(map[string][]domain.SessionPollVote),
+		BadgeClasses:        make(map[string]domain.BadgeClass),
+		BadgeAssertions:     make(map[string]domain.BadgeAssertion),
+		LearningPaths:       make(map[string]domain.LearningPath),
+		GuidedCourses:       make(map[string]domain.GuidedCourse),
+		Enrollments:         make(map[string]domain.CourseEnrollment),
+		Proposals:           make(map[string]domain.ContentProposal),
+		passwordResetTokens: make(map[string]passwordResetEntry),
+		passwordChanged:     make(map[string]int64),
+		LegalDocuments: map[string]domain.LegalDocument{
+			"terms:2026-08-v1": {
+				DocumentType: domain.LegalDocumentTerms, Version: "2026-08-v1", Title: "Términos y Condiciones de Uso de Koko", DocumentURL: "/terms", ContentHash: "386a3bb9ba171861c11f4ffe5aacb19e9fcd0927ae9d37f6400090a80fdfc5b6", EffectiveAt: time.Date(2026, 8, 9, 0, 0, 0, 0, time.UTC),
+			},
+			"privacy:2026-08-v1": {
+				DocumentType: domain.LegalDocumentPrivacy, Version: "2026-08-v1", Title: "Política de Tratamiento de Datos Personales", DocumentURL: "/privacy", ContentHash: "d2bcfa5cc2ffdc0b89a9f144b574768701e316ee1dd2e62e21713d25a2e527f0", EffectiveAt: time.Date(2026, 8, 9, 0, 0, 0, 0, time.UTC),
+			},
+		},
+	}
+}
+
+func legalDocumentKey(documentType domain.LegalDocumentType, version string) string {
+	return string(documentType) + ":" + version
+}
+
+func (m *MockRepository) ListPublishedLegalDocuments() []domain.LegalDocument {
+	documents := make([]domain.LegalDocument, 0, len(m.LegalDocuments))
+	for _, document := range m.LegalDocuments {
+		documents = append(documents, document)
+	}
+	sort.Slice(documents, func(i, j int) bool { return documents[i].DocumentType < documents[j].DocumentType })
+	return documents
+}
+
+func (m *MockRepository) GetLegalDocument(documentType domain.LegalDocumentType, version string) (domain.LegalDocument, bool) {
+	document, ok := m.LegalDocuments[legalDocumentKey(documentType, version)]
+	return document, ok
+}
+
+func (m *MockRepository) SaveLegalAcceptance(acceptance domain.LegalAcceptance) error {
+	m.LegalAcceptances = append(m.LegalAcceptances, acceptance)
+	return nil
+}
+
+func (m *MockRepository) ListUserLegalAcceptances(userID string) []domain.LegalAcceptance {
+	acceptances := make([]domain.LegalAcceptance, 0)
+	for _, acceptance := range m.LegalAcceptances {
+		if acceptance.UserID == userID {
+			acceptances = append(acceptances, acceptance)
 		}
 	}
+	return acceptances
+}
 
 func (m *MockRepository) GetUser(id string) (domain.User, bool) { u, ok := m.Users[id]; return u, ok }
 func (m *MockRepository) GetUserByEmail(email string) (domain.User, bool) {
 	for _, u := range m.Users {
-		if u.Email == email { return u, true }
+		if u.Email == email {
+			return u, true
+		}
 	}
 	return domain.User{}, false
 }
 func (m *MockRepository) GetUserByUsername(username string) (domain.User, bool) {
 	for _, u := range m.Users {
-		if u.Username == username { return u, true }
+		if u.Username == username {
+			return u, true
+		}
 	}
 	return domain.User{}, false
 }
@@ -103,15 +150,21 @@ func (m *MockRepository) SetUserPassword(userID, hashedPassword string) bool {
 }
 func (m *MockRepository) ListUsers() []domain.User {
 	var list []domain.User
-	for _, u := range m.Users { list = append(list, u) }
+	for _, u := range m.Users {
+		list = append(list, u)
+	}
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
 	return list
 }
 func (m *MockRepository) ListRankings(limit int) []domain.RankingEntry {
-	if limit <= 0 { limit = 20 }
+	if limit <= 0 {
+		limit = 20
+	}
 	var entries []domain.RankingEntry
 	for _, u := range m.Users {
-		if !u.IsActive { continue }
+		if !u.IsActive {
+			continue
+		}
 		entries = append(entries, domain.RankingEntry{
 			UserID: u.ID, Name: u.Name, Username: u.Username,
 			AvatarPreset: u.AvatarPreset, Level: u.Level,
@@ -119,8 +172,12 @@ func (m *MockRepository) ListRankings(limit int) []domain.RankingEntry {
 		})
 	}
 	sort.Slice(entries, func(i, j int) bool { return entries[i].GlobalXP > entries[j].GlobalXP })
-	for i := range entries { entries[i].Rank = i + 1 }
-	if limit < len(entries) { entries = entries[:limit] }
+	for i := range entries {
+		entries[i].Rank = i + 1
+	}
+	if limit < len(entries) {
+		entries = entries[:limit]
+	}
 	return entries
 }
 func (m *MockRepository) HardDeleteUser(id string) bool { delete(m.Users, id); return true }
@@ -140,26 +197,49 @@ func (m *MockRepository) ConsumePasswordResetToken(token string) (string, bool) 
 	delete(m.passwordResetTokens, token)
 	return entry.userID, true
 }
-func (m *MockRepository) RegisterExecutionAttempt(userID string, now time.Time, window time.Duration, maxEvents int) (bool, time.Duration, int) { return true, 0, 0 }
-func (m *MockRepository) ConsumeExecutionCredit(userID string, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool) { return m.Users[userID], true, true }
-func (m *MockRepository) CheckRateLimit(key string, limit int, window time.Duration) (bool, time.Duration, error) { return true, 0, nil }
-func (m *MockRepository) BlacklistToken(tokenID string, duration time.Duration) { m.Blacklist[tokenID] = true }
-func (m *MockRepository) IsTokenBlacklisted(tokenID string) bool { return m.Blacklist[tokenID] }
+func (m *MockRepository) RegisterExecutionAttempt(userID string, now time.Time, window time.Duration, maxEvents int) (bool, time.Duration, int) {
+	return true, 0, 0
+}
+func (m *MockRepository) ConsumeExecutionCredit(userID string, maxCredits, refillAmount int, refillEvery time.Duration) (domain.User, bool, bool) {
+	return m.Users[userID], true, true
+}
+func (m *MockRepository) CheckRateLimit(key string, limit int, window time.Duration) (bool, time.Duration, error) {
+	return true, 0, nil
+}
+func (m *MockRepository) BlacklistToken(tokenID string, duration time.Duration) {
+	m.Blacklist[tokenID] = true
+}
+func (m *MockRepository) IsTokenBlacklisted(tokenID string) bool             { return m.Blacklist[tokenID] }
 func (m *MockRepository) GetAuthRateLimitConfig() domain.AuthRateLimitConfig { return m.AuthConfig }
-func (m *MockRepository) SetAuthRateLimitConfig(config domain.AuthRateLimitConfig) { m.AuthConfig = config }
-func (m *MockRepository) RecordPasswordChanged(userID string) { m.passwordChanged[userID] = time.Now().Unix() }
-func (m *MockRepository) GetPasswordChangedUnix(userID string) int64 { return m.passwordChanged[userID] }
+func (m *MockRepository) SetAuthRateLimitConfig(config domain.AuthRateLimitConfig) {
+	m.AuthConfig = config
+}
+func (m *MockRepository) RecordPasswordChanged(userID string) {
+	m.passwordChanged[userID] = time.Now().Unix()
+}
+func (m *MockRepository) GetPasswordChangedUnix(userID string) int64 {
+	return m.passwordChanged[userID]
+}
 
 func (m *MockRepository) ListLearningPaths(offset, limit int) ([]domain.LearningPath, int) {
 	var all []domain.LearningPath
-	for _, lp := range m.LearningPaths { all = append(all, lp) }
+	for _, lp := range m.LearningPaths {
+		all = append(all, lp)
+	}
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
-	if offset >= len(all) { return nil, len(all) }
+	if offset >= len(all) {
+		return nil, len(all)
+	}
 	end := offset + limit
-	if end > len(all) { end = len(all) }
+	if end > len(all) {
+		end = len(all)
+	}
 	return all[offset:end], len(all)
 }
-func (m *MockRepository) GetLearningPath(id string) (domain.LearningPath, bool) { lp, ok := m.LearningPaths[id]; return lp, ok }
+func (m *MockRepository) GetLearningPath(id string) (domain.LearningPath, bool) {
+	lp, ok := m.LearningPaths[id]
+	return lp, ok
+}
 func (m *MockRepository) UpsertLearningPath(lp domain.LearningPath) { m.LearningPaths[lp.ID] = lp }
 func (m *MockRepository) DeleteLearningPath(id string) error {
 	_, ok := m.LearningPaths[id]
@@ -171,30 +251,43 @@ func (m *MockRepository) DeleteLearningPath(id string) error {
 }
 func (m *MockRepository) ListGuidedCourses(offset, limit int) ([]domain.GuidedCourse, int) {
 	var all []domain.GuidedCourse
-	for _, gc := range m.GuidedCourses { all = append(all, gc) }
+	for _, gc := range m.GuidedCourses {
+		all = append(all, gc)
+	}
 	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
-	if offset >= len(all) { return nil, len(all) }
+	if offset >= len(all) {
+		return nil, len(all)
+	}
 	end := offset + limit
-	if end > len(all) { end = len(all) }
+	if end > len(all) {
+		end = len(all)
+	}
 	return all[offset:end], len(all)
 }
-func (m *MockRepository) GetGuidedCourse(id string) (domain.GuidedCourse, bool) { gc, ok := m.GuidedCourses[id]; return gc, ok }
+func (m *MockRepository) GetGuidedCourse(id string) (domain.GuidedCourse, bool) {
+	gc, ok := m.GuidedCourses[id]
+	return gc, ok
+}
 func (m *MockRepository) UpsertGuidedCourse(gc domain.GuidedCourse) { m.GuidedCourses[gc.ID] = gc }
-func (m *MockRepository) SyncApprovedCourse(lp domain.LearningPath, gc domain.GuidedCourse, modules []domain.Module, lessons []domain.Lesson, contents []domain.ContentItem) error { return nil }
-func (m *MockRepository) DeleteGuidedCourse(id string) bool { return true }
-func (m *MockRepository) GetModule(id string) (domain.Module, bool) { return domain.Module{}, false }
+func (m *MockRepository) SyncApprovedCourse(lp domain.LearningPath, gc domain.GuidedCourse, modules []domain.Module, lessons []domain.Lesson, contents []domain.ContentItem) error {
+	return nil
+}
+func (m *MockRepository) DeleteGuidedCourse(id string) bool                     { return true }
+func (m *MockRepository) GetModule(id string) (domain.Module, bool)             { return domain.Module{}, false }
 func (m *MockRepository) ListModulesByLearningPath(lpID string) []domain.Module { return nil }
-func (m *MockRepository) UpsertModule(mod domain.Module) {}
-func (m *MockRepository) DeleteModule(id string) bool { return true }
-func (m *MockRepository) GetLesson(id string) (domain.Lesson, bool) { return domain.Lesson{}, false }
-func (m *MockRepository) UpsertLesson(l domain.Lesson) {}
-func (m *MockRepository) DeleteLesson(id string) bool { return true }
-func (m *MockRepository) GetContent(id string) (domain.ContentItem, bool) { return domain.ContentItem{}, false }
-func (m *MockRepository) UpsertContent(c domain.ContentItem) {}
-func (m *MockRepository) DeleteContent(id string) bool { return true }
-func (m *MockRepository) GetXPConfig() domain.XPConfig { return m.XPConfig }
-func (m *MockRepository) UpdateXPConfig(config domain.XPConfig) {}
-func (m *MockRepository) SetXPConfig(config domain.XPConfig) {}
+func (m *MockRepository) UpsertModule(mod domain.Module)                        {}
+func (m *MockRepository) DeleteModule(id string) bool                           { return true }
+func (m *MockRepository) GetLesson(id string) (domain.Lesson, bool)             { return domain.Lesson{}, false }
+func (m *MockRepository) UpsertLesson(l domain.Lesson)                          {}
+func (m *MockRepository) DeleteLesson(id string) bool                           { return true }
+func (m *MockRepository) GetContent(id string) (domain.ContentItem, bool) {
+	return domain.ContentItem{}, false
+}
+func (m *MockRepository) UpsertContent(c domain.ContentItem)                 {}
+func (m *MockRepository) DeleteContent(id string) bool                       { return true }
+func (m *MockRepository) GetXPConfig() domain.XPConfig                       { return m.XPConfig }
+func (m *MockRepository) UpdateXPConfig(config domain.XPConfig)              {}
+func (m *MockRepository) SetXPConfig(config domain.XPConfig)                 {}
 func (m *MockRepository) ResolvePathDomainByContent(contentID string) string { return "compilers" }
 
 func (m *MockRepository) GetProgress(userID string) domain.Progress {
@@ -213,10 +306,27 @@ func (m *MockRepository) SaveProgress(progress domain.Progress) {
 	}
 	m.ProgressStore[progress.UserID] = progress
 }
-func (m *MockRepository) GetCourseProgress(userID, courseID string) (domain.CourseProgress, bool) { key := userID + ":" + courseID; p, ok := m.CourseProgress[key]; return p, ok }
-func (m *MockRepository) SaveCourseProgress(progress domain.CourseProgress) { key := progress.UserID + ":" + progress.CourseID; m.CourseProgress[key] = progress }
-func (m *MockRepository) ListCourseProgressByUser(userID string) []domain.CourseProgress { var list []domain.CourseProgress; for _, p := range m.CourseProgress { if p.UserID == userID { list = append(list, p) } }; return list }
-func (m *MockRepository) GetLearningProfileRaw(userID string) domain.LearningProfileRaw { return domain.LearningProfileRaw{} }
+func (m *MockRepository) GetCourseProgress(userID, courseID string) (domain.CourseProgress, bool) {
+	key := userID + ":" + courseID
+	p, ok := m.CourseProgress[key]
+	return p, ok
+}
+func (m *MockRepository) SaveCourseProgress(progress domain.CourseProgress) {
+	key := progress.UserID + ":" + progress.CourseID
+	m.CourseProgress[key] = progress
+}
+func (m *MockRepository) ListCourseProgressByUser(userID string) []domain.CourseProgress {
+	var list []domain.CourseProgress
+	for _, p := range m.CourseProgress {
+		if p.UserID == userID {
+			list = append(list, p)
+		}
+	}
+	return list
+}
+func (m *MockRepository) GetLearningProfileRaw(userID string) domain.LearningProfileRaw {
+	return domain.LearningProfileRaw{}
+}
 func (m *MockRepository) GetCourseEnrollment(userID, courseID string) (domain.CourseEnrollment, bool) {
 	e, ok := m.Enrollments[userID+":"+courseID]
 	return e, ok
@@ -228,28 +338,107 @@ func (m *MockRepository) EnrollInCourse(userID, courseID string) domain.CourseEn
 }
 func (m *MockRepository) MarkCourseCompleted(userID, courseID string) (domain.CourseEnrollment, bool) {
 	e, ok := m.Enrollments[userID+":"+courseID]
-	if !ok { return domain.CourseEnrollment{}, false }
+	if !ok {
+		return domain.CourseEnrollment{}, false
+	}
 	e.Status = "completed"
 	m.Enrollments[userID+":"+courseID] = e
 	return e, true
 }
 
-func (m *MockRepository) ListPosts(includeHidden bool, search string) []domain.CommunityPost { return nil }
-func (m *MockRepository) GetPost(id string) (domain.CommunityPost, bool) { p, ok := m.Posts[id]; return p, ok }
-func (m *MockRepository) AddPost(post domain.CommunityPost) domain.CommunityPost { m.Posts[post.ID] = post; return post }
-func (m *MockRepository) HidePost(id string) bool { if p, ok := m.Posts[id]; ok { p.Hidden = true; m.Posts[id] = p; return true }; return false }
+func (m *MockRepository) ListPosts(includeHidden bool, search string) []domain.CommunityPost {
+	return nil
+}
+func (m *MockRepository) GetPost(id string) (domain.CommunityPost, bool) {
+	p, ok := m.Posts[id]
+	return p, ok
+}
+func (m *MockRepository) AddPost(post domain.CommunityPost) domain.CommunityPost {
+	m.Posts[post.ID] = post
+	return post
+}
+func (m *MockRepository) HidePost(id string) bool {
+	if p, ok := m.Posts[id]; ok {
+		p.Hidden = true
+		m.Posts[id] = p
+		return true
+	}
+	return false
+}
 func (m *MockRepository) ListPostReplies(postID string) []domain.CommunityReply { return nil }
-func (m *MockRepository) AddPostReply(reply domain.CommunityReply) (domain.CommunityReply, bool) { if reply.ID == "" { reply.ID = fmt.Sprintf("reply-%d", len(m.Replies)+1) }; m.Replies[reply.ID] = reply; return reply, true }
-func (m *MockRepository) GetReply(id string) (domain.CommunityReply, bool) { r, ok := m.Replies[id]; return r, ok }
-func (m *MockRepository) UpdatePostReply(reply domain.CommunityReply) bool { if _, ok := m.Replies[reply.ID]; ok { m.Replies[reply.ID] = reply; return true }; return false }
-func (m *MockRepository) AddPostReport(report domain.CommunityReport) (domain.CommunityReport, bool) { if m.PostReports == nil { m.PostReports = make(map[string][]domain.CommunityReport) }; if report.ID == "" { report.ID = report.PostID + "-" + report.ReporterID }; m.PostReports[report.PostID] = append(m.PostReports[report.PostID], report); return report, true }
-func (m *MockRepository) ListPostReports(status string) []domain.CommunityReport { var result []domain.CommunityReport; for _, reports := range m.PostReports { for _, r := range reports { if status == "" || status == "all" || r.Status == status { result = append(result, r) } } }; return result }
-func (m *MockRepository) GetPostReport(id string) (domain.CommunityReport, bool) { for _, reports := range m.PostReports { for _, r := range reports { if r.ID == id { return r, true } } }; return domain.CommunityReport{}, false }
-func (m *MockRepository) UpdatePostReport(report domain.CommunityReport) bool { for postID, reports := range m.PostReports { for i, r := range reports { if r.ID == report.ID { m.PostReports[postID][i] = report; return true } } }; return false }
+func (m *MockRepository) AddPostReply(reply domain.CommunityReply) (domain.CommunityReply, bool) {
+	if reply.ID == "" {
+		reply.ID = fmt.Sprintf("reply-%d", len(m.Replies)+1)
+	}
+	m.Replies[reply.ID] = reply
+	return reply, true
+}
+func (m *MockRepository) GetReply(id string) (domain.CommunityReply, bool) {
+	r, ok := m.Replies[id]
+	return r, ok
+}
+func (m *MockRepository) UpdatePostReply(reply domain.CommunityReply) bool {
+	if _, ok := m.Replies[reply.ID]; ok {
+		m.Replies[reply.ID] = reply
+		return true
+	}
+	return false
+}
+func (m *MockRepository) AddPostReport(report domain.CommunityReport) (domain.CommunityReport, bool) {
+	if m.PostReports == nil {
+		m.PostReports = make(map[string][]domain.CommunityReport)
+	}
+	if report.ID == "" {
+		report.ID = report.PostID + "-" + report.ReporterID
+	}
+	m.PostReports[report.PostID] = append(m.PostReports[report.PostID], report)
+	return report, true
+}
+func (m *MockRepository) ListPostReports(status string) []domain.CommunityReport {
+	var result []domain.CommunityReport
+	for _, reports := range m.PostReports {
+		for _, r := range reports {
+			if status == "" || status == "all" || r.Status == status {
+				result = append(result, r)
+			}
+		}
+	}
+	return result
+}
+func (m *MockRepository) GetPostReport(id string) (domain.CommunityReport, bool) {
+	for _, reports := range m.PostReports {
+		for _, r := range reports {
+			if r.ID == id {
+				return r, true
+			}
+		}
+	}
+	return domain.CommunityReport{}, false
+}
+func (m *MockRepository) UpdatePostReport(report domain.CommunityReport) bool {
+	for postID, reports := range m.PostReports {
+		for i, r := range reports {
+			if r.ID == report.ID {
+				m.PostReports[postID][i] = report
+				return true
+			}
+		}
+	}
+	return false
+}
 
-func (m *MockRepository) ListShopItems() []domain.ShopItem { if m.ShopItems == nil { return []domain.ShopItem{{ID: "badge-bootcamp", Kind: "badge", Name: "Bootcamp", XPPrice: 0}} }; return m.ShopItems }
-func (m *MockRepository) UnlockShopItem(userID, itemID string) (domain.User, error) { return m.Users[userID], nil }
-func (m *MockRepository) EquipShopItem(userID, itemID string) (domain.User, error) { return m.Users[userID], nil }
+func (m *MockRepository) ListShopItems() []domain.ShopItem {
+	if m.ShopItems == nil {
+		return []domain.ShopItem{{ID: "badge-bootcamp", Kind: "badge", Name: "Bootcamp", XPPrice: 0}}
+	}
+	return m.ShopItems
+}
+func (m *MockRepository) UnlockShopItem(userID, itemID string) (domain.User, error) {
+	return m.Users[userID], nil
+}
+func (m *MockRepository) EquipShopItem(userID, itemID string) (domain.User, error) {
+	return m.Users[userID], nil
+}
 
 func (m *MockRepository) ListSessions(courseID, status string) []domain.MentoringSession {
 	var result []domain.MentoringSession
@@ -260,17 +449,24 @@ func (m *MockRepository) ListSessions(courseID, status string) []domain.Mentorin
 	}
 	return result
 }
-func (m *MockRepository) GetSession(id string) (domain.MentoringSession, bool) { s, ok := m.Sessions[id]; return s, ok }
-func (m *MockRepository) UpsertSession(session domain.MentoringSession) { m.Sessions[session.ID] = session }
+func (m *MockRepository) GetSession(id string) (domain.MentoringSession, bool) {
+	s, ok := m.Sessions[id]
+	return s, ok
+}
+func (m *MockRepository) UpsertSession(session domain.MentoringSession) {
+	m.Sessions[session.ID] = session
+}
 func (m *MockRepository) DeleteSession(id string) bool {
 	_, ok := m.Sessions[id]
 	delete(m.Sessions, id)
 	return ok
 }
-func (m *MockRepository) BookSession(userID, sessionID string) error { return nil }
+func (m *MockRepository) BookSession(userID, sessionID string) error               { return nil }
 func (m *MockRepository) ListUserBookings(userID string) []domain.MentoringSession { return nil }
 
-func (m *MockRepository) GetCourseMetadata(courseID string) (domain.CourseMetadata, bool) { return domain.CourseMetadata{}, false }
+func (m *MockRepository) GetCourseMetadata(courseID string) (domain.CourseMetadata, bool) {
+	return domain.CourseMetadata{}, false
+}
 func (m *MockRepository) UpsertCourseMetadata(metadata domain.CourseMetadata) {}
 func (m *MockRepository) ListCourseReviews(courseID string, limit int) []domain.CourseReview {
 	var result []domain.CourseReview
@@ -300,14 +496,22 @@ func (m *MockRepository) UpsertCourseReview(review domain.CourseReview) domain.C
 	m.CourseReviews[key] = review
 	return review
 }
-func (m *MockRepository) AddAuditLog(log domain.AuditLog) { m.AuditLogs = append(m.AuditLogs, log) }
+func (m *MockRepository) AddAuditLog(log domain.AuditLog)  { m.AuditLogs = append(m.AuditLogs, log) }
 func (m *MockRepository) ListAuditLogs() []domain.AuditLog { return m.AuditLogs }
 func (m *MockRepository) ExistsAuditAction(userID, action, entity, entityID string) bool {
 	for _, l := range m.AuditLogs {
-		if l.ActorID != userID { continue }
-		if l.Action != action { continue }
-		if entity != "" && l.Entity != entity { continue }
-		if entityID != "" && l.EntityID != entityID { continue }
+		if l.ActorID != userID {
+			continue
+		}
+		if l.Action != action {
+			continue
+		}
+		if entity != "" && l.Entity != entity {
+			continue
+		}
+		if entityID != "" && l.EntityID != entityID {
+			continue
+		}
 		return true
 	}
 	return false
@@ -326,39 +530,72 @@ func (m *MockRepository) InvalidateRankingsCache() {}
 func (m *MockRepository) CountAuditActions(userID, action, entity, entityID string, since time.Time) int {
 	count := 0
 	for _, l := range m.AuditLogs {
-		if l.ActorID != userID { continue }
-		if l.Action != action { continue }
-		if entity != "" && l.Entity != entity { continue }
-		if entityID != "" && l.EntityID != entityID { continue }
-		if !since.IsZero() && l.CreatedAt.Before(since) { continue }
+		if l.ActorID != userID {
+			continue
+		}
+		if l.Action != action {
+			continue
+		}
+		if entity != "" && l.Entity != entity {
+			continue
+		}
+		if entityID != "" && l.EntityID != entityID {
+			continue
+		}
+		if !since.IsZero() && l.CreatedAt.Before(since) {
+			continue
+		}
 		count++
 	}
 	return count
 }
 func (m *MockRepository) CountMetrics() map[string]int { return nil }
 
-func (m *MockRepository) GetContentCatalog() ([]byte, bool) { return m.Catalog, true }
+func (m *MockRepository) GetContentCatalog() ([]byte, bool)    { return m.Catalog, true }
 func (m *MockRepository) ReplaceContentCatalog(payload []byte) { m.Catalog = payload }
-func (m *MockRepository) AppendContentCatalogVersion(actorID string, payload []byte) { v := domain.ContentCatalogVersion{Version: len(m.CatalogVersions) + 1, ActorID: actorID, CreatedAt: time.Now(), Payload: payload}; m.CatalogVersions = append(m.CatalogVersions, v); m.CatalogState.LatestVersion = v.Version }
+func (m *MockRepository) AppendContentCatalogVersion(actorID string, payload []byte) {
+	v := domain.ContentCatalogVersion{Version: len(m.CatalogVersions) + 1, ActorID: actorID, CreatedAt: time.Now(), Payload: payload}
+	m.CatalogVersions = append(m.CatalogVersions, v)
+	m.CatalogState.LatestVersion = v.Version
+}
 func (m *MockRepository) GetContentCatalogState() domain.ContentCatalogState { return m.CatalogState }
-func (m *MockRepository) SetPublishedContentCatalogVersion(version int) bool { m.CatalogState.PublishedVersion = version; return true }
-func (m *MockRepository) ListContentCatalogVersions(limit int) []domain.ContentCatalogVersion { return nil }
-func (m *MockRepository) GetContentCatalogVersion(version int) (domain.ContentCatalogVersion, bool) { for _, v := range m.CatalogVersions { if v.Version == version { return v, true } }; return domain.ContentCatalogVersion{}, false }
+func (m *MockRepository) SetPublishedContentCatalogVersion(version int) bool {
+	m.CatalogState.PublishedVersion = version
+	return true
+}
+func (m *MockRepository) ListContentCatalogVersions(limit int) []domain.ContentCatalogVersion {
+	return nil
+}
+func (m *MockRepository) GetContentCatalogVersion(version int) (domain.ContentCatalogVersion, bool) {
+	for _, v := range m.CatalogVersions {
+		if v.Version == version {
+			return v, true
+		}
+	}
+	return domain.ContentCatalogVersion{}, false
+}
 
 func (m *MockRepository) CreateProposal(p domain.ContentProposal) domain.ContentProposal {
 	m.Proposals[p.ID] = p
 	return p
 }
-func (m *MockRepository) GetProposal(id string) (domain.ContentProposal, bool) { p, ok := m.Proposals[id]; return p, ok }
+func (m *MockRepository) GetProposal(id string) (domain.ContentProposal, bool) {
+	p, ok := m.Proposals[id]
+	return p, ok
+}
 func (m *MockRepository) UpdateProposal(proposal domain.ContentProposal) bool {
-	if _, ok := m.Proposals[proposal.ID]; !ok { return false }
+	if _, ok := m.Proposals[proposal.ID]; !ok {
+		return false
+	}
 	m.Proposals[proposal.ID] = proposal
 	return true
 }
 func (m *MockRepository) ListProposals(status string) []domain.ContentProposal {
 	var result []domain.ContentProposal
 	for _, p := range m.Proposals {
-		if status == "all" || string(p.Status) == status { result = append(result, p) }
+		if status == "all" || string(p.Status) == status {
+			result = append(result, p)
+		}
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].CreatedAt.Before(result[j].CreatedAt) })
 	return result
@@ -366,8 +603,12 @@ func (m *MockRepository) ListProposals(status string) []domain.ContentProposal {
 func (m *MockRepository) ListProposalsByAuthor(authorID, status string) []domain.ContentProposal {
 	var result []domain.ContentProposal
 	for _, p := range m.Proposals {
-		if p.AuthorID != authorID { continue }
-		if status == "all" || string(p.Status) == status { result = append(result, p) }
+		if p.AuthorID != authorID {
+			continue
+		}
+		if status == "all" || string(p.Status) == status {
+			result = append(result, p)
+		}
 	}
 	return result
 }
@@ -441,26 +682,37 @@ func (m *MockRepository) SetNXWithTTL(key string, value string, ttl time.Duratio
 }
 
 func (m *MockRepository) IncrRefundCount(userID string) (int, error) { return 0, nil }
-func (m *MockRepository) GetRefundCount(userID string) (int, error) { return 0, nil }
-func (m *MockRepository) SetRefundLock(paymentID string) bool { return true }
-func (m *MockRepository) HasRefundLock(paymentID string) bool { return false }
-func (m *MockRepository) SetRefundEligibilityCache(paymentID string, resultJSON string, ttl time.Duration) {}
-func (m *MockRepository) GetRefundEligibilityCache(paymentID string) (string, bool) { return "", false }
-func (m *MockRepository) RecordClientError(userID string, err domain.AuditLog) error { return nil }
-func (m *MockRepository) RecordMonitorLoginAttempt(userID, outcome, reason string) {}
+func (m *MockRepository) GetRefundCount(userID string) (int, error)  { return 0, nil }
+func (m *MockRepository) SetRefundLock(paymentID string) bool        { return true }
+func (m *MockRepository) HasRefundLock(paymentID string) bool        { return false }
+func (m *MockRepository) SetRefundEligibilityCache(paymentID string, resultJSON string, ttl time.Duration) {
+}
+func (m *MockRepository) GetRefundEligibilityCache(paymentID string) (string, bool)     { return "", false }
+func (m *MockRepository) RecordClientError(userID string, err domain.AuditLog) error    { return nil }
+func (m *MockRepository) RecordMonitorLoginAttempt(userID, outcome, reason string)      {}
 func (m *MockRepository) GetMonthlyRevenue(since time.Time) []domain.MonthlyAggregation { return nil }
-func (m *MockRepository) GetMonthlyUserRegistrations(since time.Time) []domain.MonthlyCount { return nil }
-func (m *MockRepository) GetPlanDistribution() map[string]int { return nil }
-func (m *MockRepository) GetPaymentSummaryByStatus() map[string]int { return nil }
+func (m *MockRepository) GetMonthlyUserRegistrations(since time.Time) []domain.MonthlyCount {
+	return nil
+}
+func (m *MockRepository) GetPlanDistribution() map[string]int                        { return nil }
+func (m *MockRepository) GetPaymentSummaryByStatus() map[string]int                  { return nil }
 func (m *MockRepository) GetMentoringSessionStats() (total int, avgFillRate float64) { return 0, 0.0 }
-func (m *MockRepository) ListAuditLogsByAction(action string, since time.Time, limit int) []domain.AuditLog { return nil }
+func (m *MockRepository) ListAuditLogsByAction(action string, since time.Time, limit int) []domain.AuditLog {
+	return nil
+}
 func (m *MockRepository) CountActiveUsers(since time.Time) int { return 0 }
-func (m *MockRepository) CountActiveUsersByPeriod(since time.Time) []domain.DailyActiveUser { return nil }
-func (m *MockRepository) CountExpiredPlans() int { return 0 }
-func (m *MockRepository) CountPaidUsers() int { return 0 }
+func (m *MockRepository) CountActiveUsersByPeriod(since time.Time) []domain.DailyActiveUser {
+	return nil
+}
+func (m *MockRepository) CountExpiredPlans() int                                  { return 0 }
+func (m *MockRepository) CountPaidUsers() int                                     { return 0 }
 func (m *MockRepository) GetCourseEnrollmentStats() []domain.CourseEnrollmentStat { return nil }
-func (m *MockRepository) CountClientErrorsByRoute(since time.Time) []domain.RouteErrorStat { return nil }
-func (m *MockRepository) GetMonthlyCosts() domain.MonthlyCostsConfig { return domain.MonthlyCostsConfig{} }
+func (m *MockRepository) CountClientErrorsByRoute(since time.Time) []domain.RouteErrorStat {
+	return nil
+}
+func (m *MockRepository) GetMonthlyCosts() domain.MonthlyCostsConfig {
+	return domain.MonthlyCostsConfig{}
+}
 func (m *MockRepository) SetMonthlyCosts(config domain.MonthlyCostsConfig) {}
 
 // Session Polls
@@ -643,4 +895,18 @@ func (m *MockRepository) HasBadgeAssertion(userID, badgeClassID string) bool {
 	return false
 }
 
+func (m *MockRepository) GetLabCatalog() []domain.LabChallenge {
+	return nil
+}
 
+func (m *MockRepository) SaveLabCatalog(catalog []domain.LabChallenge) error {
+	return nil
+}
+
+func (m *MockRepository) GetUserLabUnlocks(userID string) []domain.UserLabUnlock {
+	return nil
+}
+
+func (m *MockRepository) SaveUserLabUnlock(unlock domain.UserLabUnlock) error {
+	return nil
+}

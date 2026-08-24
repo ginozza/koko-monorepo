@@ -65,12 +65,13 @@ func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, bodyLimit)
 
 	var req struct {
-		Language       string   `json:"language"`
-		RuntimeProfile string   `json:"runtimeProfile,omitempty"`
-		Libraries      []string `json:"libraries,omitempty"`
-		Code           string   `json:"code"`
-		Stdin          string   `json:"stdin"`
-		TimeoutSeconds int      `json:"timeoutSeconds"`
+		Language         string   `json:"language"`
+		RuntimeProfile   string   `json:"runtimeProfile,omitempty"`
+		Libraries        []string `json:"libraries,omitempty"`
+		Code             string   `json:"code"`
+		Stdin            string   `json:"stdin"`
+		TimeoutSeconds   int      `json:"timeoutSeconds"`
+		ValidationScript string   `json:"validationScript,omitempty"`
 	}
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(&req); err != nil {
@@ -121,13 +122,14 @@ func (h *Handler) EnqueueExecution(w http.ResponseWriter, r *http.Request) {
 	}
 
 	job := queue.Job{
-		ID:             randomID(),
-		Language:       language,
-		RuntimeProfile: runtimeProfile,
-		Libraries:      req.Libraries,
-		Code:           code,
-		Stdin:          stdin,
-		TimeoutSeconds: timeout,
+		ID:               randomID(),
+		Language:         language,
+		RuntimeProfile:   runtimeProfile,
+		Libraries:        req.Libraries,
+		Code:             code,
+		Stdin:            stdin,
+		TimeoutSeconds:   timeout,
+		ValidationScript: req.ValidationScript,
 	}
 
 	if err := h.queue.Enqueue(r.Context(), job); err != nil {

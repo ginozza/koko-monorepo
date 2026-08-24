@@ -1,8 +1,8 @@
 package http
 
 import (
-	"crypto/sha256"
 	crand "crypto/rand"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -137,21 +137,18 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	writeNoStore(w)
 
 	var req struct {
-		Email          string `json:"email"`
-		Password       string `json:"password"`
-		Username       string `json:"username"`
-		BirthDate      string `json:"birthDate"`      // YYYY-MM-DD
-		AcceptedTerms  bool   `json:"acceptedTerms"`
-		AcceptedPrivacy bool  `json:"acceptedPrivacy"`
+		Email           string `json:"email"`
+		Password        string `json:"password"`
+		Username        string `json:"username"`
+		BirthDate       string `json:"birthDate"` // YYYY-MM-DD
+		AcceptedTerms   bool   `json:"acceptedTerms"`
+		AcceptedPrivacy bool   `json:"acceptedPrivacy"`
+		TermsVersion    string `json:"termsVersion"`
+		PrivacyVersion  string `json:"privacyVersion"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
-		return
-	}
-
-	if !req.AcceptedTerms || !req.AcceptedPrivacy {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "debes aceptar los terminos y la politica de privacidad"})
 		return
 	}
 
@@ -201,8 +198,18 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	if !req.AcceptedTerms || !req.AcceptedPrivacy {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "debes aceptar los términos y la política de datos"})
+		return
+	}
 
-	token, user, requiresBilling, err := h.service.Register(username, email, password, req.BirthDate)
+	token, user, requiresBilling, err := h.service.RegisterWithLegalAcceptance(
+		username,
+		email,
+		password,
+		req.BirthDate,
+		legalAcceptanceInput(r, req.TermsVersion, req.PrivacyVersion, req.BirthDate, "register_password"),
+	)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "already") {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "ya existe una cuenta con este correo"})
@@ -307,7 +314,12 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	writeNoStore(w)
 
 	var req struct {
-		IDToken string `json:"idToken"`
+		IDToken         string `json:"idToken"`
+		BirthDate       string `json:"birthDate"`
+		AcceptedTerms   bool   `json:"acceptedTerms"`
+		AcceptedPrivacy bool   `json:"acceptedPrivacy"`
+		TermsVersion    string `json:"termsVersion"`
+		PrivacyVersion  string `json:"privacyVersion"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -315,8 +327,38 @@ func (h *Handler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	token, user, requiresBilling, err := h.service.LoginWithGoogle(strings.TrimSpace(req.IDToken))
+	registeringWithGoogle := strings.TrimSpace(req.BirthDate) != "" ||
+		strings.TrimSpace(req.TermsVersion) != "" ||
+		strings.TrimSpace(req.PrivacyVersion) != ""
+	if registeringWithGoogle {
+		birthDate, err := time.Parse("2006-01-02", strings.TrimSpace(req.BirthDate))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "fecha de nacimiento invalida"})
+			return
+		}
+		age := time.Now().Year() - birthDate.Year()
+		if time.Now().YearDay() < birthDate.YearDay() {
+			age--
+		}
+		if age < 18 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "debes ser mayor de 18 anos para registrarte en Koko"})
+			return
+		}
+		if !req.AcceptedTerms || !req.AcceptedPrivacy {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "debes aceptar los términos y la política de datos"})
+			return
+		}
+	}
+
+	token, user, requiresBilling, err := h.service.LoginWithGoogleWithLegalAcceptance(
+		strings.TrimSpace(req.IDToken),
+		legalAcceptanceInput(r, req.TermsVersion, req.PrivacyVersion, req.BirthDate, "register_google"),
+	)
 	if err != nil {
+		if strings.Contains(err.Error(), "legal acceptance") || strings.Contains(err.Error(), "birth date") {
+			writeJSON(w, http.StatusPreconditionRequired, map[string]string{"error": "para crear una cuenta con Google usa el registro y acepta los documentos legales"})
+			return
+		}
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "credenciales invalidas"})
 		return
 	}
@@ -532,9 +574,15 @@ func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) ListLearningPaths(w http.ResponseWriter, r *http.Request) {
 	page, _ := queryIntDefault(r, "page", 1)
 	pageSize, _ := queryIntDefault(r, "limit", 50)
-	if page < 1 { page = 1 }
-	if pageSize < 1 { pageSize = 1 }
-	if pageSize > 500 { pageSize = 500 }
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 1
+	}
+	if pageSize > 500 {
+		pageSize = 500
+	}
 	offset := (page - 1) * pageSize
 
 	items, total := h.service.ListLearningPaths(offset, pageSize)
@@ -563,9 +611,15 @@ func (h *Handler) ListGuidedCourses(w http.ResponseWriter, r *http.Request) {
 	}
 	page, _ := queryIntDefault(r, "page", 1)
 	pageSize, _ := queryIntDefault(r, "limit", 50)
-	if page < 1 { page = 1 }
-	if pageSize < 1 { pageSize = 1 }
-	if pageSize > 500 { pageSize = 500 }
+	if page < 1 {
+		page = 1
+	}
+	if pageSize < 1 {
+		pageSize = 1
+	}
+	if pageSize > 500 {
+		pageSize = 500
+	}
 	offset := (page - 1) * pageSize
 
 	items, total := h.service.ListGuidedCourses(plan, offset, pageSize)
@@ -2154,7 +2208,7 @@ func (h *Handler) AdminSyncCatalogCourses(w http.ResponseWriter, r *http.Request
 		})
 		return
 	}
-	
+
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"success": true,
 		"synced":  synced,

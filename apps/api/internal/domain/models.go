@@ -26,19 +26,19 @@ const (
 type ContentType string
 
 const (
-	ContentExam            ContentType = "exam"
-	ContentProject         ContentType = "project"
-	ContentLab             ContentType = "lab"
-	ContentReading         ContentType = "reading"
-	ContentMCQ             ContentType = "mcq"
-	ContentVideo           ContentType = "video"
-	ContentTrueFalse       ContentType = "true_false"
-	ContentFillBlank       ContentType = "fill_blank"
-	ContentShortAnswer     ContentType = "short_answer"
+	ContentExam             ContentType = "exam"
+	ContentProject          ContentType = "project"
+	ContentLab              ContentType = "lab"
+	ContentReading          ContentType = "reading"
+	ContentMCQ              ContentType = "mcq"
+	ContentVideo            ContentType = "video"
+	ContentTrueFalse        ContentType = "true_false"
+	ContentFillBlank        ContentType = "fill_blank"
+	ContentShortAnswer      ContentType = "short_answer"
 	ContentOutputPrediction ContentType = "output_prediction"
-	ContentMatching        ContentType = "matching"
-	ContentCode            ContentType = "code"
-	ContentForum           ContentType = "forum"
+	ContentMatching         ContentType = "matching"
+	ContentCode             ContentType = "code"
+	ContentForum            ContentType = "forum"
 )
 
 type RuntimeProfile string
@@ -50,62 +50,99 @@ const (
 	RuntimeProfilePosixLibs RuntimeProfile = "posix-libs"
 )
 
+type LegalDocumentType string
+
+const (
+	LegalDocumentTerms   LegalDocumentType = "terms"
+	LegalDocumentPrivacy LegalDocumentType = "privacy"
+)
+
+type LegalDocument struct {
+	DocumentType         LegalDocumentType `json:"type"`
+	Version              string            `json:"version"`
+	Title                string            `json:"title"`
+	DocumentURL          string            `json:"url"`
+	ContentHash          string            `json:"contentHash"`
+	EffectiveAt          time.Time         `json:"effectiveAt"`
+	RequiresReacceptance bool              `json:"requiresReacceptance"`
+}
+
+type LegalAcceptance struct {
+	UserID       string            `json:"userId"`
+	DocumentType LegalDocumentType `json:"type"`
+	Version      string            `json:"version"`
+	ContentHash  string            `json:"contentHash"`
+	AcceptedAt   time.Time         `json:"acceptedAt"`
+	Source       string            `json:"source"`
+	IPHash       string            `json:"-"`
+	UserAgent    string            `json:"-"`
+}
+
+type LegalAcceptanceInput struct {
+	TermsVersion   string
+	PrivacyVersion string
+	BirthDate      string
+	Source         string
+	IPHash         string
+	UserAgent      string
+}
+
 type User struct {
-	ID                    string         `json:"id"`
-	Name                  string         `json:"name"`
-	Username              string         `json:"username"`
-	University            string         `json:"university"`
-	Bio                   string         `json:"bio"`
-	Links                 []string       `json:"links"`
-	Email                 string         `json:"email"`
-	AvatarPreset          int            `json:"avatarPreset"`
-	Password              string         `json:"-"`
-	Role                  Role           `json:"role"`
-	Plan                  Plan           `json:"plan"`
-	IsActive              bool           `json:"isActive"`
-	MonitorCourseIDs      []string       `json:"monitorCourseIds"`
-	HoursTaught           float64        `json:"hoursTaught"`
-	GlobalXP              int            `json:"globalXp"`
-	DomainXP              map[string]int `json:"-"`
-	Skills                map[string]int `json:"skills"`
-	Level                 int            `json:"level"`
-	Streak                int            `json:"streak"`
-	Achievements          []string       `json:"achievements"`
-	UnlockedItems         []string       `json:"unlockedItems"`
-	EquippedFrame         string         `json:"equippedFrame"`
-	EquippedBadge         string         `json:"equippedBadge"`
-	EquippedBadges        []string       `json:"equippedBadges"`
-	EquippedIcon          string         `json:"equippedIcon"`
-	MentoringSessionsUsed int            `json:"mentoringSessionsUsed"`
-	CreatedAt             time.Time      `json:"createdAt"`
-	PlanExpiresAt         *time.Time     `json:"-"`
-	TrialSandboxCompleted bool           `json:"-"`
-	DeleteRequestedAt     *time.Time     `json:"deleteRequestedAt,omitempty"`
-	BirthDate             string         `json:"birthDate,omitempty"` // YYYY-MM-DD
-	AcceptedTermsVersion  string         `json:"-"`
-	AcceptedPrivacyVersion string        `json:"-"`
-	ConsentTimestamp      *time.Time     `json:"-"`
-	ExecutionCredits      int            `json:"executionCredits"`
-	ExecutionCreditsAt    time.Time      `json:"executionCreditsAt"`
+	ID                     string         `json:"id"`
+	Name                   string         `json:"name"`
+	Username               string         `json:"username"`
+	University             string         `json:"university"`
+	Bio                    string         `json:"bio"`
+	Links                  []string       `json:"links"`
+	Email                  string         `json:"email"`
+	AvatarPreset           int            `json:"avatarPreset"`
+	Password               string         `json:"-"`
+	Role                   Role           `json:"role"`
+	Plan                   Plan           `json:"plan"`
+	IsActive               bool           `json:"isActive"`
+	MonitorCourseIDs       []string       `json:"monitorCourseIds"`
+	HoursTaught            float64        `json:"hoursTaught"`
+	GlobalXP               int            `json:"globalXp"`
+	DomainXP               map[string]int `json:"-"`
+	Skills                 map[string]int `json:"skills"`
+	Level                  int            `json:"level"`
+	Streak                 int            `json:"streak"`
+	Achievements           []string       `json:"achievements"`
+	UnlockedItems          []string       `json:"unlockedItems"`
+	EquippedFrame          string         `json:"equippedFrame"`
+	EquippedBadge          string         `json:"equippedBadge"`
+	EquippedBadges         []string       `json:"equippedBadges"`
+	EquippedIcon           string         `json:"equippedIcon"`
+	MentoringSessionsUsed  int            `json:"mentoringSessionsUsed"`
+	CreatedAt              time.Time      `json:"createdAt"`
+	PlanExpiresAt          *time.Time     `json:"-"`
+	TrialSandboxCompleted  bool           `json:"-"`
+	DeleteRequestedAt      *time.Time     `json:"deleteRequestedAt,omitempty"`
+	BirthDate              string         `json:"birthDate,omitempty"` // YYYY-MM-DD
+	AcceptedTermsVersion   string         `json:"-"`
+	AcceptedPrivacyVersion string         `json:"-"`
+	ConsentTimestamp       *time.Time     `json:"-"`
+	ExecutionCredits       int            `json:"executionCredits"`
+	ExecutionCreditsAt     time.Time      `json:"executionCreditsAt"`
 }
 
 type PublicProfile struct {
-	ID           string   `json:"id"`
-	Name         string   `json:"name"`
-	Username     string   `json:"username"`
-	University   string   `json:"university"`
-	Bio          string   `json:"bio"`
-	Links        []string `json:"links"`
-	AvatarPreset int      `json:"avatarPreset"`
+	ID           string         `json:"id"`
+	Name         string         `json:"name"`
+	Username     string         `json:"username"`
+	University   string         `json:"university"`
+	Bio          string         `json:"bio"`
+	Links        []string       `json:"links"`
+	AvatarPreset int            `json:"avatarPreset"`
 	Level        int            `json:"level"`
 	Streak       int            `json:"streak"`
 	GlobalXP     int            `json:"globalXp"`
 	Skills       map[string]int `json:"skills"`
 	Achievements []string       `json:"achievements"`
-	Badge        string   `json:"badge"`
-	Badges       []string `json:"badges"`
-	Frame        string   `json:"frame"`
-	Icon         string   `json:"icon"`
+	Badge        string         `json:"badge"`
+	Badges       []string       `json:"badges"`
+	Frame        string         `json:"frame"`
+	Icon         string         `json:"icon"`
 }
 
 type ShopItem struct {
@@ -152,25 +189,25 @@ type GuidedCourse struct {
 }
 
 type Module struct {
-	ID             string   `json:"id"`
-	LearningPathID string   `json:"learningPathId"`
-	GuidedCourseID string   `json:"guidedCourseId,omitempty"`
-	Title          string   `json:"title"`
-	Order          int      `json:"order"`
-	LessonIDs      []string `json:"lessonIds"`
+	ID             string    `json:"id"`
+	LearningPathID string    `json:"learningPathId"`
+	GuidedCourseID string    `json:"guidedCourseId,omitempty"`
+	Title          string    `json:"title"`
+	Order          int       `json:"order"`
+	LessonIDs      []string  `json:"lessonIds"`
 	CreatedAt      time.Time `json:"createdAt"`
 	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 type Lesson struct {
-	ID         string   `json:"id"`
-	ModuleID   string   `json:"moduleId"`
-	Title      string   `json:"title"`
-	Summary    string   `json:"summary"`
-	Theory     string   `json:"theory"`
-	VideoURL   string   `json:"videoUrl,omitempty"`
-	MonitorIDs []string `json:"monitorIds"`
-	ContentIDs []string `json:"contentIds"`
+	ID         string    `json:"id"`
+	ModuleID   string    `json:"moduleId"`
+	Title      string    `json:"title"`
+	Summary    string    `json:"summary"`
+	Theory     string    `json:"theory"`
+	VideoURL   string    `json:"videoUrl,omitempty"`
+	MonitorIDs []string  `json:"monitorIds"`
+	ContentIDs []string  `json:"contentIds"`
 	CreatedAt  time.Time `json:"createdAt"`
 	UpdatedAt  time.Time `json:"updatedAt"`
 }
@@ -187,6 +224,7 @@ type ContentItem struct {
 	Title                   string         `json:"title"`
 	Statement               string         `json:"statement"`
 	Language                string         `json:"language"`
+	EstimatedTimeMinutes    int            `json:"estimatedMinutes,omitempty"`
 	RuntimeProfile          RuntimeProfile `json:"runtimeProfile,omitempty"`
 	RequiresPosix           bool           `json:"requiresPosix,omitempty"`
 	RequiresLibraries       bool           `json:"requiresLibraries,omitempty"`
@@ -198,6 +236,7 @@ type ContentItem struct {
 	ExecutionTimeoutSeconds int            `json:"executionTimeoutSeconds,omitempty"`
 	ConsumesExecutionQuota  bool           `json:"consumesExecutionQuota,omitempty"`
 	ReadingContent          string         `json:"readingContent,omitempty"`
+	ValidationScript        string         `json:"validationScript,omitempty"`
 	Options                 []string       `json:"options,omitempty"`
 	CorrectIndexes          []int          `json:"correctIndexes,omitempty"`
 	OptionExplanations      []string       `json:"optionExplanations,omitempty"`
@@ -206,9 +245,23 @@ type ContentItem struct {
 }
 
 func (c *ContentItem) ExtraJSON() json.RawMessage {
+	// Parse type-specific metadata from ReadingContent prefix FIRST
+	// so that fields like estimatedMinutes get populated before we build the extra map.
+	if meta := parseTypeMeta(c.ReadingContent); meta != nil {
+		if est, ok := meta["estimatedMinutes"].(float64); ok {
+			c.EstimatedTimeMinutes = int(est)
+		}
+	}
+
 	extra := map[string]interface{}{}
 	if c.ReadingContent != "" {
 		extra["readingContent"] = c.ReadingContent
+	}
+	if c.ValidationScript != "" {
+		extra["validationScript"] = c.ValidationScript
+	}
+	if c.EstimatedTimeMinutes > 0 {
+		extra["estimatedMinutes"] = c.EstimatedTimeMinutes
 	}
 	if len(c.Options) > 0 {
 		extra["options"] = c.Options
@@ -257,15 +310,19 @@ func (c *ContentItem) SetExtraFromJSON(raw []byte) {
 	}
 	var extra struct {
 		ReadingContent     string   `json:"readingContent"`
+		ValidationScript   string   `json:"validationScript"`
 		Options            []string `json:"options"`
 		CorrectIndexes     []int    `json:"correctIndexes"`
 		OptionExplanations []string `json:"optionExplanations"`
+		EstimatedMinutes   int      `json:"estimatedMinutes"`
 	}
 	if json.Unmarshal(raw, &extra) == nil {
 		c.ReadingContent = extra.ReadingContent
+		c.ValidationScript = extra.ValidationScript
 		c.Options = extra.Options
 		c.CorrectIndexes = extra.CorrectIndexes
 		c.OptionExplanations = extra.OptionExplanations
+		c.EstimatedTimeMinutes = extra.EstimatedMinutes
 	}
 }
 
@@ -295,11 +352,11 @@ const (
 )
 
 type CourseEnrollment struct {
-	UserID    string          `json:"userId"`
-	CourseID  string          `json:"courseId"`
+	UserID    string           `json:"userId"`
+	CourseID  string           `json:"courseId"`
 	Status    EnrollmentStatus `json:"status"`
-	CreatedAt time.Time       `json:"createdAt"`
-	UpdatedAt time.Time       `json:"updatedAt"`
+	CreatedAt time.Time        `json:"createdAt"`
+	UpdatedAt time.Time        `json:"updatedAt"`
 }
 
 type CourseLevel string
@@ -322,14 +379,14 @@ type CourseReview struct {
 }
 
 type CourseMetadata struct {
-	CourseID                string      `json:"courseId"`
-	WhatYouWillLearn        []string    `json:"whatYouWillLearn"`
-	Skills                  []string    `json:"skills"`
-	EstimatedDurationHours  float64     `json:"estimatedDurationHours"`
-	Level                   CourseLevel `json:"level"`
-	RatingAverage           float64     `json:"ratingAverage"`
-	RatingCount             int         `json:"ratingCount"`
-	UpdatedAt               time.Time   `json:"updatedAt"`
+	CourseID               string      `json:"courseId"`
+	WhatYouWillLearn       []string    `json:"whatYouWillLearn"`
+	Skills                 []string    `json:"skills"`
+	EstimatedDurationHours float64     `json:"estimatedDurationHours"`
+	Level                  CourseLevel `json:"level"`
+	RatingAverage          float64     `json:"ratingAverage"`
+	RatingCount            int         `json:"ratingCount"`
+	UpdatedAt              time.Time   `json:"updatedAt"`
 }
 
 type SessionPlatform string
@@ -393,12 +450,12 @@ type SessionPoll struct {
 }
 
 type SessionPollOption struct {
-	OptionID     string    `json:"optionId"`
-	PollID       string    `json:"pollId"`
-	ScheduledAt  time.Time `json:"scheduledAt"`
-	CreatedAt    time.Time `json:"createdAt"`
-	VoteCount    int       `json:"voteCount,omitempty"`
-	WeightedSum  int       `json:"weightedSum,omitempty"`
+	OptionID    string    `json:"optionId"`
+	PollID      string    `json:"pollId"`
+	ScheduledAt time.Time `json:"scheduledAt"`
+	CreatedAt   time.Time `json:"createdAt"`
+	VoteCount   int       `json:"voteCount,omitempty"`
+	WeightedSum int       `json:"weightedSum,omitempty"`
 }
 
 type SessionPollVote struct {
@@ -444,14 +501,14 @@ type BadgeAssertion struct {
 }
 
 type BadgeAssertionLD struct {
-	Context      []string              `json:"@context"`
-	Type         []string              `json:"type"`
-	ID           string                `json:"id"`
-	Recipient    map[string]string     `json:"recipient"`
-	Badge        map[string]any        `json:"badge"`
-	Verification map[string]string     `json:"verification"`
-	IssuedOn     string                `json:"issuedOn"`
-	Evidence     []map[string]string   `json:"evidence,omitempty"`
+	Context      []string            `json:"@context"`
+	Type         []string            `json:"type"`
+	ID           string              `json:"id"`
+	Recipient    map[string]string   `json:"recipient"`
+	Badge        map[string]any      `json:"badge"`
+	Verification map[string]string   `json:"verification"`
+	IssuedOn     string              `json:"issuedOn"`
+	Evidence     []map[string]string `json:"evidence,omitempty"`
 }
 
 type CommunityPost struct {
@@ -565,12 +622,12 @@ const (
 type ProposalTarget string
 
 const (
-	ProposalTargetLearningPath ProposalTarget = "learning_path"
-	ProposalTargetGuidedCourse ProposalTarget = "guided_course"
-	ProposalTargetModule       ProposalTarget = "module"
-	ProposalTargetLesson       ProposalTarget = "lesson"
-	ProposalTargetContent      ProposalTarget = "content"
-	ProposalTargetXPConfig     ProposalTarget = "xp_config"
+	ProposalTargetLearningPath  ProposalTarget = "learning_path"
+	ProposalTargetGuidedCourse  ProposalTarget = "guided_course"
+	ProposalTargetModule        ProposalTarget = "module"
+	ProposalTargetLesson        ProposalTarget = "lesson"
+	ProposalTargetContent       ProposalTarget = "content"
+	ProposalTargetXPConfig      ProposalTarget = "xp_config"
 	ProposalTargetCatalogCourse ProposalTarget = "catalog_course"
 )
 
@@ -644,26 +701,26 @@ type MonthlyCount struct {
 }
 
 type AdminTimeSeries struct {
-	MonthlyRevenue       []MonthlyAggregation `json:"monthlyRevenue"`
-	MonthlyRegistrations []MonthlyCount       `json:"monthlyRegistrations"`
-	PlanDistribution     map[string]int       `json:"planDistribution"`
-	PaymentSummary       map[string]int       `json:"paymentSummary"`
-	TotalSessions        int                  `json:"totalSessions"`
-	AvgSessionFillRate   float64              `json:"avgSessionFillRate"`
-	DAU                  int                  `json:"dau"`
-	MAU                  int                  `json:"mau"`
-	ChurnRate            float64              `json:"churnRate"`
-	CourseCompletionRate float64              `json:"courseCompletionRate"`
-	MRRGrowthRate           float64                `json:"mrrGrowthRate"`
-	ARPU                    int                    `json:"arpu"`
-	TopCourses              []CourseEnrollmentStat `json:"topCourses"`
-	ClientErrorsByRoute     []RouteErrorStat       `json:"clientErrorsByRoute"`
-	MonthlyInfraCost        int                    `json:"monthlyInfraCost"`
-	MonthlyServicesCost     int                    `json:"monthlyServicesCost"`
-	MonthlyMarketingCost    int                    `json:"monthlyMarketingCost"`
-	NetProfit               int                    `json:"netProfit"`
-	ProfitMargin            float64                `json:"profitMargin"`
-	ReinvestmentRecommendation string              `json:"reinvestmentRecommendation"`
+	MonthlyRevenue             []MonthlyAggregation   `json:"monthlyRevenue"`
+	MonthlyRegistrations       []MonthlyCount         `json:"monthlyRegistrations"`
+	PlanDistribution           map[string]int         `json:"planDistribution"`
+	PaymentSummary             map[string]int         `json:"paymentSummary"`
+	TotalSessions              int                    `json:"totalSessions"`
+	AvgSessionFillRate         float64                `json:"avgSessionFillRate"`
+	DAU                        int                    `json:"dau"`
+	MAU                        int                    `json:"mau"`
+	ChurnRate                  float64                `json:"churnRate"`
+	CourseCompletionRate       float64                `json:"courseCompletionRate"`
+	MRRGrowthRate              float64                `json:"mrrGrowthRate"`
+	ARPU                       int                    `json:"arpu"`
+	TopCourses                 []CourseEnrollmentStat `json:"topCourses"`
+	ClientErrorsByRoute        []RouteErrorStat       `json:"clientErrorsByRoute"`
+	MonthlyInfraCost           int                    `json:"monthlyInfraCost"`
+	MonthlyServicesCost        int                    `json:"monthlyServicesCost"`
+	MonthlyMarketingCost       int                    `json:"monthlyMarketingCost"`
+	NetProfit                  int                    `json:"netProfit"`
+	ProfitMargin               float64                `json:"profitMargin"`
+	ReinvestmentRecommendation string                 `json:"reinvestmentRecommendation"`
 }
 
 type CourseEnrollmentStat struct {
@@ -732,7 +789,7 @@ type LearningProfile struct {
 	// Granular detail for tooltips (raw counts, not normalized)
 	CodeAttempts   int     `json:"codeAttempts"`
 	CodePassed     int     `json:"codePassed"`
-	AvgCodeScore   float64 `json:"avgCodeScore"`   // 0-100
+	AvgCodeScore   float64 `json:"avgCodeScore"` // 0-100
 	TheoryAttempts int     `json:"theoryAttempts"`
 	TheoryPassed   int     `json:"theoryPassed"`
 	AvgTheoryScore float64 `json:"avgTheoryScore"` // 0-100
@@ -907,12 +964,12 @@ type UserSubscription struct {
 	PaymentSourceID       *string    `json:"paymentSourceId,omitempty"`
 	SubscriptionStatus    string     `json:"subscriptionStatus"` // active, past_due, canceled
 	UpdatedAt             time.Time  `json:"updatedAt"`
-	
+
 	// Duo fields
-	BillingMode           string     `json:"billingMode"` // monthly, semester, duo
-	ParentUserID          *string    `json:"parentUserId,omitempty"`
-	SeatsTotal            int        `json:"seatsTotal"`
-	SeatsUsed             int        `json:"seatsUsed"`
+	BillingMode  string  `json:"billingMode"` // monthly, semester, duo
+	ParentUserID *string `json:"parentUserId,omitempty"`
+	SeatsTotal   int     `json:"seatsTotal"`
+	SeatsUsed    int     `json:"seatsUsed"`
 }
 
 type SubscriptionInvite struct {
@@ -923,4 +980,33 @@ type SubscriptionInvite struct {
 	RedeemedBy  *string   `json:"redeemedBy,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
+}
+type LabChallenge struct {
+	ID               string         `json:"id"`
+	Title            string         `json:"title"`
+	Topic            string         `json:"topic"`
+	Difficulty       string         `json:"difficulty"`
+	Prompt           string         `json:"prompt"`
+	StarterCode      string         `json:"starter_code"`
+	SolutionCode     string         `json:"solution_code"`
+	ValidationScript string         `json:"validation_script"`
+	EvaluationType   string         `json:"evaluation_type,omitempty"`
+	TestCases        []TestCase     `json:"test_cases,omitempty"`
+	InputFiles       []LabInputFile `json:"input_files,omitempty"`
+}
+
+// LabInputFile is an instructional input fixture. It is deliberately separate
+// from validation scripts so students can inspect the data they work with
+// without receiving private tests or solution material.
+type LabInputFile struct {
+	Name        string `json:"name"`
+	Content     string `json:"content"`
+	Description string `json:"description,omitempty"`
+}
+
+type UserLabUnlock struct {
+	UserID       string `json:"user_id"`
+	ChallengeID  string `json:"challenge_id"`
+	UnlockedAt   time.Time
+	PlanAtUnlock string `json:"unlocked_at"`
 }

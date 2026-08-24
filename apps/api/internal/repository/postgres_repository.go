@@ -55,7 +55,7 @@ func (r *PostgresRepository) GetUser(id string) (domain.User, bool) {
 
 	// Fetch from DB
 	row := r.db.QueryRow(`
-		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at, u.delete_requested_at
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at, u.delete_requested_at, u.birth_date::text, u.accepted_terms_version, u.accepted_privacy_version, u.consent_timestamp
 		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.id = $1`, id)
 	u, ok := r.scanUser(row)
 	if !ok {
@@ -73,14 +73,14 @@ func (r *PostgresRepository) GetUser(id string) (domain.User, bool) {
 
 func (r *PostgresRepository) GetUserByEmail(email string) (domain.User, bool) {
 	row := r.db.QueryRow(`
-		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at, u.delete_requested_at
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at, u.delete_requested_at, u.birth_date::text, u.accepted_terms_version, u.accepted_privacy_version, u.consent_timestamp
 		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.email = $1`, email)
 	return r.scanUser(row)
 }
 
 func (r *PostgresRepository) GetUserByUsername(username string) (domain.User, bool) {
 	row := r.db.QueryRow(`
-		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at, u.delete_requested_at
+		SELECT u.id, u.name, u.username, u.university, u.bio, u.links, u.email, u.avatar_preset, u.password_hash, u.role, COALESCE(s.plan, ''), u.is_active, u.monitor_course_ids, u.hours_taught, u.global_xp, u.domain_xp, u.skills, u.level, u.streak, u.achievements, u.unlocked_items, u.equipped_frame, u.equipped_badge, u.equipped_badges, u.equipped_icon, u.mentoring_sessions_used, s.plan_expires_at, s.trial_sandbox_completed, u.execution_credits, u.execution_credits_at, u.delete_requested_at, u.birth_date::text, u.accepted_terms_version, u.accepted_privacy_version, u.consent_timestamp
 		FROM users u LEFT JOIN user_subscriptions s ON u.id = s.user_id WHERE u.username = $1`, username)
 	return r.scanUser(row)
 }
@@ -91,8 +91,10 @@ func (r *PostgresRepository) scanUser(row *sql.Row) (domain.User, bool) {
 	var planExpiresAt sql.NullTime
 	var trialSandboxCompleted sql.NullBool
 	var deleteRequestedAt sql.NullTime
+	var birthDate, acceptedTermsVersion, acceptedPrivacyVersion sql.NullString
+	var consentTimestamp sql.NullTime
 	err := row.Scan(
-		&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted, &u.ExecutionCredits, &u.ExecutionCreditsAt, &deleteRequestedAt,
+		&u.ID, &u.Name, &u.Username, &u.University, &u.Bio, &links, &u.Email, &u.AvatarPreset, &u.Password, &u.Role, &u.Plan, &u.IsActive, &monitorCourseIDs, &u.HoursTaught, &u.GlobalXP, &domainXP, &skillsXP, &u.Level, &u.Streak, &achievements, &unlockedItems, &u.EquippedFrame, &u.EquippedBadge, &equippedBadges, &u.EquippedIcon, &u.MentoringSessionsUsed, &planExpiresAt, &trialSandboxCompleted, &u.ExecutionCredits, &u.ExecutionCreditsAt, &deleteRequestedAt, &birthDate, &acceptedTermsVersion, &acceptedPrivacyVersion, &consentTimestamp,
 	)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -108,6 +110,18 @@ func (r *PostgresRepository) scanUser(row *sql.Row) (domain.User, bool) {
 	}
 	if deleteRequestedAt.Valid {
 		u.DeleteRequestedAt = &deleteRequestedAt.Time
+	}
+	if birthDate.Valid {
+		u.BirthDate = birthDate.String
+	}
+	if acceptedTermsVersion.Valid {
+		u.AcceptedTermsVersion = acceptedTermsVersion.String
+	}
+	if acceptedPrivacyVersion.Valid {
+		u.AcceptedPrivacyVersion = acceptedPrivacyVersion.String
+	}
+	if consentTimestamp.Valid {
+		u.ConsentTimestamp = &consentTimestamp.Time
 	}
 	json.Unmarshal(domainXP, &u.DomainXP)
 	json.Unmarshal(links, &u.Links)
@@ -144,12 +158,19 @@ func (r *PostgresRepository) SaveUser(u domain.User) {
 	}
 	defer tx.Rollback()
 
+	var birthDate interface{}
+	if u.BirthDate == "" {
+		birthDate = nil
+	} else {
+		birthDate = u.BirthDate
+	}
+
 	_, err = tx.Exec(`
 		INSERT INTO users (id, name, username, university, bio, links, email, avatar_preset, password_hash, role, is_active, monitor_course_ids, hours_taught, global_xp, domain_xp, skills, level, streak, achievements, unlocked_items, equipped_frame, equipped_badge, equipped_badges, equipped_icon, mentoring_sessions_used, execution_credits, execution_credits_at, delete_requested_at, birth_date, accepted_terms_version, accepted_privacy_version, consent_timestamp, updated_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, NOW())
 		ON CONFLICT (id) DO UPDATE SET
 			name = EXCLUDED.name, username = EXCLUDED.username, university = EXCLUDED.university, bio = EXCLUDED.bio, links = EXCLUDED.links, email = EXCLUDED.email, avatar_preset = EXCLUDED.avatar_preset, password_hash = EXCLUDED.password_hash, role = EXCLUDED.role, is_active = EXCLUDED.is_active, monitor_course_ids = EXCLUDED.monitor_course_ids, hours_taught = EXCLUDED.hours_taught, global_xp = EXCLUDED.global_xp, domain_xp = EXCLUDED.domain_xp, skills = EXCLUDED.skills, level = EXCLUDED.level, streak = EXCLUDED.streak, achievements = EXCLUDED.achievements, unlocked_items = EXCLUDED.unlocked_items, equipped_frame = EXCLUDED.equipped_frame, equipped_badge = EXCLUDED.equipped_badge, equipped_badges = EXCLUDED.equipped_badges, equipped_icon = EXCLUDED.equipped_icon, mentoring_sessions_used = EXCLUDED.mentoring_sessions_used, execution_credits = EXCLUDED.execution_credits, execution_credits_at = EXCLUDED.execution_credits_at, delete_requested_at = EXCLUDED.delete_requested_at, birth_date = EXCLUDED.birth_date, accepted_terms_version = EXCLUDED.accepted_terms_version, accepted_privacy_version = EXCLUDED.accepted_privacy_version, consent_timestamp = EXCLUDED.consent_timestamp, updated_at = NOW()`,
-		u.ID, u.Name, u.Username, u.University, u.Bio, links, u.Email, u.AvatarPreset, u.Password, u.Role, u.IsActive, monitorCourseIDs, u.HoursTaught, u.GlobalXP, domainXP, skillsXP, u.Level, u.Streak, achievements, unlockedItems, u.EquippedFrame, u.EquippedBadge, equippedBadges, u.EquippedIcon, u.MentoringSessionsUsed, credits, creditsAt, u.DeleteRequestedAt, u.BirthDate, u.AcceptedTermsVersion, u.AcceptedPrivacyVersion, u.ConsentTimestamp,
+		u.ID, u.Name, u.Username, u.University, u.Bio, links, u.Email, u.AvatarPreset, u.Password, u.Role, u.IsActive, monitorCourseIDs, u.HoursTaught, u.GlobalXP, domainXP, skillsXP, u.Level, u.Streak, achievements, unlockedItems, u.EquippedFrame, u.EquippedBadge, equippedBadges, u.EquippedIcon, u.MentoringSessionsUsed, credits, creditsAt, u.DeleteRequestedAt, birthDate, u.AcceptedTermsVersion, u.AcceptedPrivacyVersion, u.ConsentTimestamp,
 	)
 	if err != nil {
 		fmt.Printf("Error saving user: %v\n", err)
@@ -1411,7 +1432,9 @@ func (r *PostgresRepository) SetPublishedContentCatalogVersion(version int) bool
 		ON CONFLICT (id) DO UPDATE SET published_version = EXCLUDED.published_version, updated_at = NOW()`,
 		version,
 	)
-	if err != nil { return false }
+	if err != nil {
+		return false
+	}
 	rows, _ := res.RowsAffected()
 	return rows > 0
 }
@@ -1735,7 +1758,7 @@ func (r *PostgresRepository) GetProposal(id string) (domain.ContentProposal, boo
 	if reviewedAt.Valid {
 		p.ReviewedAt = &reviewedAt.Time
 	}
-	
+
 	// Unmarshal payload back into the appropriate struct
 	switch p.Target {
 	case domain.ProposalTargetLearningPath:
@@ -1795,7 +1818,7 @@ func (r *PostgresRepository) ListProposals(status string) []domain.ContentPropos
 		var reviewNote, reviewedBy sql.NullString
 		var reviewedAt sql.NullTime
 		rows.Scan(&p.ID, &p.AuthorID, &p.AuthorName, &p.AuthorRole, &p.Target, &p.Operation, &p.EntityID, &p.Title, &p.Summary, &p.Status, &payload, &reviewNote, &reviewedBy, &reviewedAt, &p.CreatedAt, &p.UpdatedAt)
-		
+
 		p.ReviewNote = reviewNote.String
 		p.ReviewedBy = reviewedBy.String
 		if reviewedAt.Valid {
@@ -1832,7 +1855,7 @@ func (r *PostgresRepository) ListProposalsByAuthor(authorID, status string) []do
 		var reviewNote, reviewedBy sql.NullString
 		var reviewedAt sql.NullTime
 		rows.Scan(&p.ID, &p.AuthorID, &p.AuthorName, &p.AuthorRole, &p.Target, &p.Operation, &p.EntityID, &p.Title, &p.Summary, &p.Status, &payload, &reviewNote, &reviewedBy, &reviewedAt, &p.CreatedAt, &p.UpdatedAt)
-		
+
 		p.ReviewNote = reviewNote.String
 		p.ReviewedBy = reviewedBy.String
 		if reviewedAt.Valid {
@@ -2882,4 +2905,55 @@ func (r *PostgresRepository) HasBadgeAssertion(userID, badgeClassID string) bool
 	var count int
 	row.Scan(&count)
 	return count > 0
+}
+
+// --- KOKO LAB ---
+
+func (r *PostgresRepository) GetLabCatalog() []domain.LabChallenge {
+	var payload []byte
+	err := r.db.QueryRow("SELECT payload FROM lms_lab_catalog WHERE id = 'default'").Scan(&payload)
+	if err != nil {
+		return nil
+	}
+	var catalog []domain.LabChallenge
+	if err := json.Unmarshal(payload, &catalog); err != nil {
+		return nil
+	}
+	return catalog
+}
+
+func (r *PostgresRepository) SaveLabCatalog(catalog []domain.LabChallenge) error {
+	payload, err := json.Marshal(catalog)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Exec(`
+		INSERT INTO lms_lab_catalog (id, payload)
+		VALUES ('default', $1)
+		ON CONFLICT (id) DO UPDATE SET payload = EXCLUDED.payload;
+	`, payload)
+	return err
+}
+
+func (r *PostgresRepository) SaveUserLabUnlock(u domain.UserLabUnlock) error {
+	_, err := r.db.Exec("INSERT INTO lms_lab_unlocks (user_id, challenge_id, unlocked_at, plan_at_unlock) VALUES ($1, $2, $3, $4) ON CONFLICT (user_id, challenge_id) DO NOTHING", u.UserID, u.ChallengeID, u.UnlockedAt, u.PlanAtUnlock)
+	return err
+}
+
+func (r *PostgresRepository) GetUserLabUnlocks(userID string) []domain.UserLabUnlock {
+	rows, err := r.db.Query("SELECT user_id, challenge_id, unlocked_at, plan_at_unlock FROM lms_lab_unlocks WHERE user_id = $1 ORDER BY unlocked_at ASC", userID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+
+	var unlocks []domain.UserLabUnlock
+	for rows.Next() {
+		var u domain.UserLabUnlock
+		if err := rows.Scan(&u.UserID, &u.ChallengeID, &u.UnlockedAt, &u.PlanAtUnlock); err != nil {
+			continue
+		}
+		unlocks = append(unlocks, u)
+	}
+	return unlocks
 }

@@ -26,8 +26,8 @@ Build and maintain an academically rigorous technical learning platform for Comp
 - "Por qué es diferente" must include explicit sandbox-based execution messaging and a skill-tracking value proposition (perfil adaptativo).
 - "Cómo funciona" is a 4-step flow: elegir ruta, aprender teoría/práctica, ejecutar código, evaluar conocimientos (quizes y laboratorios).
 - Pricing distinction must remain explicit:
-  - Plan Base: teoría, ejercicios/exámenes/proyectos, ejecución real, comunidad.
-  - Plan Guiado: everything in Base plus videos, instructores en vivo, monitorías académicas y laboratorios guiados.
+  - Plan Base: teoría, ejercicios/exámenes/proyectos, ejecución real, comunidad. 1 reto de Koko Lab (parcial) cada 24 horas.
+  - Plan Guiado: everything in Base plus videos, instructores en vivo, monitorías académicas y laboratorios guiados. Acceso ilimitado a Koko Lab.
 - Community preview should reflect practical peer help with monitor validation signals.
 
 ## Security and Quality

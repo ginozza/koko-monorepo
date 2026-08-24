@@ -21,6 +21,9 @@ func (h *Handler) Router() http.Handler {
 	r.Use(ETagMiddleware)
 
 	r.Get("/health", h.Health)
+	r.Get("/legal/documents", h.ListLegalDocuments)
+	r.With(h.RequireAuth).Get("/legal/acceptance-status", h.LegalAcceptanceStatus)
+	r.With(h.RequireAuth).Post("/legal/acceptances", h.AcceptLegalDocuments)
 
 	r.Route("/auth", func(r chi.Router) {
 		r.With(h.LoginRateLimit).Post("/forgot-password", h.ForgotPassword)
@@ -79,6 +82,14 @@ func (h *Handler) Router() http.Handler {
 		r.Post("/{courseID}/reviews", h.UpsertCourseReview)
 	})
 
+	r.Route("/lab", func(r chi.Router) {
+		// A previously unlocked partial remains reopenable, but only while the
+		// learner has an active plan. RequirePlan also handles expired plans.
+		r.With(h.RequireAuth, h.RequirePlan).Get("/catalog", h.GetLabCatalog)
+		r.With(h.RequireAuth, h.RequirePlan).Post("/unlock/{id}", h.UnlockLabChallenge)
+		r.With(h.RequireAuth, h.RequirePlan).Post("/execute/{id}", h.ExecuteLabChallenge)
+	})
+
 	r.With(h.RequireAuth, h.RequirePlan).Route("/shop", func(r chi.Router) {
 		r.Get("/items", h.ListShopItems)
 		r.Get("/me", h.GetShopMe)
@@ -131,6 +142,7 @@ func (h *Handler) Router() http.Handler {
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin, domain.RoleInstructor)).Post("/instructor/media/generate", h.AdminGenerateMedia)
 
 	r.With(h.RequireAuth, h.RequireRoles(domain.RoleAdmin)).Route("/admin", func(r chi.Router) {
+		r.Post("/lab/catalog", h.AdminUpdateLabCatalog)
 		r.Post("/learning-paths", h.AdminUpsertLearningPath)
 		r.Delete("/learning-paths/{id}", h.AdminDeleteLearningPath)
 		r.Post("/guided-courses", h.AdminUpsertGuidedCourse)

@@ -92,7 +92,7 @@ const MonitorDashboard = () => {
         </section>
 
         <section className="grid gap-5 lg:grid-cols-12">
-          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-4">
+          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
             <h2 className="mb-3 inline-flex items-center gap-2 text-lg font-bold text-foreground">
               <Video className="h-4 w-4 text-primary" /> Sesiones
             </h2>
@@ -104,7 +104,7 @@ const MonitorDashboard = () => {
             </Button>
           </article>
 
-          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-4">
+          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
             <h2 className="mb-3 inline-flex items-center gap-2 text-lg font-bold text-foreground">
               <ClipboardCheck className="h-4 w-4 text-primary" /> Contenido
             </h2>
@@ -115,8 +115,20 @@ const MonitorDashboard = () => {
               <Link to="/instructor/content">Gestionar contenido</Link>
             </Button>
           </article>
+          
+          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
+            <h2 className="mb-3 inline-flex items-center gap-2 text-lg font-bold text-foreground">
+              <Video className="h-4 w-4 text-primary" /> Medios
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Sube imágenes o genera diagramas con Python y guárdalos en MinIO.
+            </p>
+            <Button asChild variant="secondary" className="mt-4 w-full">
+              <Link to="/instructor/media">Generar Gráficos</Link>
+            </Button>
+          </article>
 
-          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-4">
+          <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-3">
             <h2 className="mb-3 inline-flex items-center gap-2 text-lg font-bold text-foreground">
               <FileWarning className="h-4 w-4 text-primary" /> Moderacion
             </h2>
@@ -124,7 +136,7 @@ const MonitorDashboard = () => {
               Gestiona reportes y tickets de comunidad desde el flujo de moderacion.
             </p>
             <Button variant="outline" className="mt-4 w-full" onClick={() => navigate("/community")}>
-              Abrir moderacion en comunidad
+              Abrir moderacion
             </Button>
           </article>
         </section>

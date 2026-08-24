@@ -4,7 +4,7 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 const faqItems = [
   {
     q: "¿Qué es Koko y cómo funciona?",
-    a: "Koko es una plataforma educativa en línea con teoría rigurosa y ejecución de código real en sandboxes aislados. Empezamos con ciencias de la computación de bajo nivel (compiladores, sistemas operativos, inteligencia artificial) y expandiremos a otras áreas. Puedes inscribirte, elegir una ruta de aprendizaje y empezar a estudiar inmediatamente.",
+    a: "Koko es una plataforma educativa en línea con teoría rigurosa y un espacio para escribir y ejecutar código desde el navegador. Empezamos con ciencias de la computación de bajo nivel (compiladores, sistemas operativos, inteligencia artificial) y expandiremos a otras áreas. Puedes inscribirte, elegir una ruta de aprendizaje y empezar a estudiar inmediatamente.",
   },
   {
     q: "¿Necesito experiencia previa para empezar?",
@@ -12,7 +12,7 @@ const faqItems = [
   },
   {
     q: "¿Cómo funcionan los planes y qué incluye cada uno?",
-    a: "Los tres planes comparten el mismo contenido base: clases textuales, ejercicios interactivos, exámenes, proyectos, certificados de completación, ejecución real de código en sandbox y comunidad de WhatsApp. La diferencia está en los laboratorios y las monitorías. Plan Base ($29.000 COP/mes): laboratorios con cuota de hasta 9 créditos (se recargan 2 cada 12 h), monitorías disponibles pagando por sesión. Plan Pro ($69.000 COP/mes): laboratorios ilimitados y monitorías académicas incluidas (~3 por mes). Plan Plus (próximamente): igual que Pro más cursos en formato de video con mayor detalle.",
+    a: "Los tres planes comparten teoría, ejercicios interactivos, exámenes, proyectos, certificados, ejecución de código desde el navegador y comunidad de WhatsApp. La diferencia está en Koko Lab y las monitorías. Plan Base: 1 parcial nuevo cada 24 horas. Plan Pro: hasta 10 parciales nuevos por día y monitorías académicas incluidas. Plan Plus: acceso ilimitado a Koko Lab más cursos en formato de video.",
   },
   {
     q: "¿Cómo funcionan las monitorías académicas?",
@@ -20,15 +20,15 @@ const faqItems = [
   },
   {
     q: "¿Qué es la cuota de laboratorios?",
-    a: "Los laboratorios son ejercicios que ejecutan tu código contra casos de prueba reales en un sandbox aislado. En el Plan Base tienes hasta 9 créditos de ejecución activos al mismo tiempo, y el sistema recarga 2 créditos cada 12 horas. En el Plan Pro y Plus los laboratorios son ilimitados.",
+    a: "Koko Lab reúne parciales que puedes resolver y ejecutar desde el navegador. En el Plan Base puedes desbloquear 1 parcial nuevo cada 24 horas. En el Plan Pro puedes desbloquear hasta 10 por día y en el Plan Plus el acceso es ilimitado.",
   },
   {
     q: "¿Hay periodo de prueba gratuito?",
-    a: "Sí. Al registrarte obtienes acceso gratuito al primer módulo de cada ruta, con una ejecución en el sandbox incluida. Puedes explorar la plataforma, leer teoría, hacer quizzes y probar el entorno de ejecución sin pagar.",
+    a: "Sí. Al registrarte obtienes acceso gratuito al primer módulo de cada ruta, con una ejecución de código incluida. Puedes explorar la plataforma, leer teoría, hacer quizzes y probar el editor sin pagar.",
   },
   {
-    q: "¿Qué es el sandbox de ejecución?",
-    a: "Es un entorno aislado donde tu código se ejecuta de verdad. Escribes tu solución, el sistema la ejecuta contra casos de prueba predefinidos y te da feedback inmediato: qué pasó, qué falló, qué esperaba el test. No es un simulador ni un editor de texto con resaltado de sintaxis.",
+    q: "¿Cómo se ejecuta el código?",
+    a: "Escribes tu solución y la ejecutas directamente desde el navegador. Koko compila el programa, lo evalúa con los casos del ejercicio y te muestra qué pasó en cada intento. No necesitas instalar compiladores ni herramientas adicionales.",
   },
   {
     q: "¿Cómo funciona la gamificación?",

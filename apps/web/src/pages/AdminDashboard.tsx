@@ -1629,6 +1629,10 @@ const AdminDashboard = () => {
                 </div>
               </div>
             </article>
+            <AdminLabEditor />
+
+            
+
           </section>
         )}
       </main>
@@ -1669,6 +1673,310 @@ const AdminDashboard = () => {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  );
+};
+
+
+
+  const updateChallenge = (index: number, field: string, value: string) => {
+    setChallenges(prev => {
+      const clone = [...prev];
+      clone[index] = { ...clone[index], [field]: value };
+      return clone;
+    });
+  };
+
+  const removeChallenge = (index: number) => {
+    if(!confirm("¿Eliminar este reto?")) return;
+    setChallenges(prev => {
+      const clone = [...prev];
+      clone.splice(index, 1);
+      return clone;
+    });
+  };
+
+  const saveCatalog = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/lab/catalog", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(challenges)
+      });
+      if (!res.ok) throw new Error("Fallo al guardar");
+      alert("Catálogo guardado exitosamente");
+    } catch(err) {
+      alert("Error al guardar: " + err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div>Cargando Koko Lab...</div>;
+
+  return (
+    <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="inline-flex items-center gap-2 text-xl font-bold text-foreground">
+          <Database className="h-5 w-5 text-primary" /> Editor de Koko Lab
+        </h2>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={addChallenge}>Añadir Reto</Button>
+          <Button onClick={saveCatalog} disabled={saving}>{saving ? "Guardando..." : "Guardar Catálogo"}</Button>
+        </div>
+      </div>
+
+      <div className="space-y-6">
+        {challenges.map((c, i) => (
+          <div key={i} className="p-4 border border-border/20 rounded-xl bg-background/50 flex flex-col gap-4">
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold">Reto: {c.title || c.id}</h3>
+              <Button variant="destructive" size="sm" onClick={() => removeChallenge(i)}>Eliminar</Button>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-muted-foreground">ID</label>
+                <input className="w-full bg-background rounded border p-2" value={c.id} onChange={e => updateChallenge(i, 'id', e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Título</label>
+                <input className="w-full bg-background rounded border p-2" value={c.title} onChange={e => updateChallenge(i, 'title', e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Tema</label>
+                <input className="w-full bg-background rounded border p-2" value={c.topic} onChange={e => updateChallenge(i, 'topic', e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Dificultad</label>
+                <input className="w-full bg-background rounded border p-2" value={c.difficulty} onChange={e => updateChallenge(i, 'difficulty', e.target.value)} />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs text-muted-foreground">Prompt (Markdown)</label>
+              <textarea className="w-full h-32 font-mono text-sm bg-background rounded border p-2" value={c.prompt} onChange={e => updateChallenge(i, 'prompt', e.target.value)} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-muted-foreground">Código Base</label>
+                <textarea className="w-full h-40 font-mono text-sm bg-background rounded border p-2" value={c.starter_code} onChange={e => updateChallenge(i, 'starter_code', e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Código Solución</label>
+                <textarea className="w-full h-40 font-mono text-sm bg-background rounded border p-2" value={c.solution_code} onChange={e => updateChallenge(i, 'solution_code', e.target.value)} />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs text-muted-foreground">Validation Script (Bash)</label>
+              <textarea className="w-full h-64 font-mono text-sm bg-background rounded border p-2 text-green-400" value={c.validation_script} onChange={e => updateChallenge(i, 'validation_script', e.target.value)} />
+            </div>
+          </div>
+        ))}
+        {challenges.length === 0 && <p className="text-muted-foreground">No hay retos en el catálogo.</p>}
+      </div>
+    </article>
+  );
+};
+
+
+const AdminLabEditor = () => {
+  const [challenges, setChallenges] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/lab/catalog", { credentials: "include" })
+      .then(res => res.json())
+      .then(data => {
+        setChallenges(data.challenges || []);
+      })
+      .finally(() => setLoading(false));
+  }, []);
+
+  const addChallenge = () => {
+    setChallenges(prev => [...prev, {
+      id: `new-challenge-${Date.now()}`,
+      title: "Nuevo Reto",
+      topic: "Señales e IPC",
+      difficulty: "Normal",
+      prompt: "",
+      starter_code: "",
+      solution_code: "",
+      evaluation_type: "script",
+      validation_script: "",
+      test_cases: []
+    }]);
+  };
+
+  const updateChallenge = (index: number, field: string, value: any) => {
+    setChallenges(prev => {
+      const clone = [...prev];
+      clone[index] = { ...clone[index], [field]: value };
+      return clone;
+    });
+  };
+
+  const removeChallenge = (index: number) => {
+    if(!confirm("¿Eliminar este reto?")) return;
+    setChallenges(prev => {
+      const clone = [...prev];
+      clone.splice(index, 1);
+      return clone;
+    });
+  };
+
+  const addTestCase = (cIndex: number) => {
+    setChallenges(prev => {
+      const clone = [...prev];
+      const tc = clone[cIndex].test_cases || [];
+      clone[cIndex] = { ...clone[cIndex], test_cases: [...tc, { input: "", expectedOutput: "" }] };
+      return clone;
+    });
+  };
+
+  const updateTestCase = (cIndex: number, tcIndex: number, field: string, value: string) => {
+    setChallenges(prev => {
+      const clone = [...prev];
+      const tc = [...(clone[cIndex].test_cases || [])];
+      tc[tcIndex] = { ...tc[tcIndex], [field]: value };
+      clone[cIndex] = { ...clone[cIndex], test_cases: tc };
+      return clone;
+    });
+  };
+
+  const removeTestCase = (cIndex: number, tcIndex: number) => {
+    setChallenges(prev => {
+      const clone = [...prev];
+      const tc = [...(clone[cIndex].test_cases || [])];
+      tc.splice(tcIndex, 1);
+      clone[cIndex] = { ...clone[cIndex], test_cases: tc };
+      return clone;
+    });
+  };
+
+  const saveCatalog = async () => {
+    setSaving(true);
+    try {
+      const res = await fetch("/api/admin/lab/catalog", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(challenges)
+      });
+      if (!res.ok) throw new Error("Fallo al guardar");
+      alert("Catálogo guardado exitosamente");
+    } catch(err) {
+      alert("Error al guardar: " + err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div>Cargando Koko Lab...</div>;
+
+  return (
+    <article className="rounded-2xl border border-border/30 bg-background/35 p-5 lg:col-span-12">
+      <div className="flex justify-between items-center mb-6">
+        <h2 className="inline-flex items-center gap-2 text-xl font-bold text-foreground">
+          <Database className="h-5 w-5 text-primary" /> Editor de Koko Lab
+        </h2>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={addChallenge}>Añadir Reto</Button>
+          <Button onClick={saveCatalog} disabled={saving}>{saving ? "Guardando..." : "Guardar Catálogo"}</Button>
+        </div>
+      </div>
+
+      <div className="space-y-6">
+        {challenges.map((c, i) => (
+          <div key={i} className="p-4 border border-border/20 rounded-xl bg-background/50 flex flex-col gap-4">
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold">Reto: {c.title || c.id}</h3>
+              <Button variant="destructive" size="sm" onClick={() => removeChallenge(i)}>Eliminar</Button>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-muted-foreground">ID</label>
+                <input className="w-full bg-background rounded border p-2" value={c.id} onChange={e => updateChallenge(i, 'id', e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Título</label>
+                <input className="w-full bg-background rounded border p-2" value={c.title} onChange={e => updateChallenge(i, 'title', e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Tema</label>
+                <input className="w-full bg-background rounded border p-2" value={c.topic} onChange={e => updateChallenge(i, 'topic', e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Dificultad</label>
+                <input className="w-full bg-background rounded border p-2" value={c.difficulty} onChange={e => updateChallenge(i, 'difficulty', e.target.value)} />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs text-muted-foreground">Prompt (Markdown)</label>
+              <textarea className="w-full h-32 font-mono text-sm bg-background rounded border p-2" value={c.prompt} onChange={e => updateChallenge(i, 'prompt', e.target.value)} />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs text-muted-foreground">Código Base</label>
+                <textarea className="w-full h-40 font-mono text-sm bg-background rounded border p-2" value={c.starter_code} onChange={e => updateChallenge(i, 'starter_code', e.target.value)} />
+              </div>
+              <div>
+                <label className="text-xs text-muted-foreground">Código Solución</label>
+                <textarea className="w-full h-40 font-mono text-sm bg-background rounded border p-2" value={c.solution_code} onChange={e => updateChallenge(i, 'solution_code', e.target.value)} />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-foreground block mb-2">Modo de Evaluación</label>
+              <select 
+                className="w-full bg-background rounded border p-2 mb-4" 
+                value={c.evaluation_type || 'script'} 
+                onChange={e => updateChallenge(i, 'evaluation_type', e.target.value)}
+              >
+                <option value="script">Script Avanzado (strace, llamadas al sistema)</option>
+                <option value="test_cases">Test Cases (I/O estándar)</option>
+              </select>
+
+              {(c.evaluation_type === 'script' || !c.evaluation_type) ? (
+                <div>
+                  <label className="text-xs text-muted-foreground">Validation Script (Bash)</label>
+                  <textarea className="w-full h-64 font-mono text-sm bg-background rounded border p-2 text-green-400" value={c.validation_script || ''} onChange={e => updateChallenge(i, 'validation_script', e.target.value)} />
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex justify-between">
+                    <label className="text-xs text-muted-foreground">Test Cases</label>
+                    <Button variant="outline" size="sm" onClick={() => addTestCase(i)}>Añadir Test Case</Button>
+                  </div>
+                  {(c.test_cases || []).map((tc: any, tcIdx: number) => (
+                    <div key={tcIdx} className="grid grid-cols-[1fr_1fr_auto] gap-2 items-start border border-border/20 p-2 rounded bg-background/80">
+                      <div>
+                        <label className="text-xs text-muted-foreground">Input</label>
+                        <textarea className="w-full font-mono text-xs bg-background rounded border p-1" rows={3} value={tc.input || ''} onChange={e => updateTestCase(i, tcIdx, 'input', e.target.value)} />
+                      </div>
+                      <div>
+                        <label className="text-xs text-muted-foreground">Expected Output</label>
+                        <textarea className="w-full font-mono text-xs bg-background rounded border p-1" rows={3} value={tc.expectedOutput || ''} onChange={e => updateTestCase(i, tcIdx, 'expectedOutput', e.target.value)} />
+                      </div>
+                      <Button variant="ghost" size="sm" onClick={() => removeTestCase(i, tcIdx)}>X</Button>
+                    </div>
+                  ))}
+                  {(c.test_cases || []).length === 0 && <p className="text-xs text-muted-foreground">No hay test cases. Añade al menos uno.</p>}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+        {challenges.length === 0 && <p className="text-muted-foreground">No hay retos en el catálogo.</p>}
+      </div>
+    </article>
   );
 };
 

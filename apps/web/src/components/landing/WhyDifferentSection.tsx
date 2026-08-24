@@ -4,9 +4,9 @@ import { Zap, GraduationCap, Users } from "lucide-react";
 const features = [
   {
     icon: Zap,
-    title: "Ejecución real en sandbox",
+    title: "Ejecuta desde el navegador",
     description:
-      "Compilas y ejecutas código en servidores reales. Sin instalar nada. El sistema evalúa tu solución contra casos de prueba ocultos al instante.",
+      "Escribe, compila y ejecuta tu código sin instalar nada. Recibe feedback automático sobre cada intento.",
     color: "text-terracotta",
     bg: "bg-terracotta/10",
     image: "/images/screenshots/06_course_workspace.png",

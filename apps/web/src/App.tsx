@@ -10,6 +10,7 @@ import { AppLayout } from "./components/layout/AppLayout";
 import { AppErrorBoundary } from "./components/layout/AppErrorBoundary";
 import { SectionErrorBoundary } from "./components/layout/SectionErrorBoundary";
 import RequireRole from "@/components/auth/RequireRole";
+import { LegalAcceptanceGate } from "@/components/auth/LegalAcceptanceGate";
 import { isBillingRequired } from "@/lib/billing";
 import { ScrollToTop } from "./components/layout/ScrollToTop";
 import { PlausibleAnalytics } from "./components/PlausibleAnalytics";
@@ -31,6 +32,9 @@ const BadgePage = lazy(() => import("./pages/BadgePage.tsx"));
 const CourseInfo = lazy(() => import("./pages/CourseInfo.tsx"));
 const CourseWorkspace = lazy(() => import("./pages/CourseWorkspace.tsx"));
 const LiveMentoring = lazy(() => import("./pages/LiveMentoring.tsx"));
+const LabCatalog = lazy(() => import("./pages/LabCatalog.tsx"));
+const LabChallengePreview = lazy(() => import("./pages/LabChallengePreview.tsx"));
+const LabWorkspace = lazy(() => import("./pages/LabWorkspace.tsx"));
 const Profile = lazy(() => import("./pages/Profile.tsx"));
 const PublicProfilePage = lazy(() => import("./pages/PublicProfile.tsx"));
 const Rankings = lazy(() => import("./pages/Rankings.tsx"));
@@ -146,6 +150,18 @@ const PrivateRoutes = () => (
     <AppLayout>
       <Suspense fallback={<PageLoader />}>
         <Routes>
+          <Route
+            path="/lab/preview/:id"
+            element={<RequireRole roles={["user"]}><LabChallengePreview /></RequireRole>}
+          />
+          <Route
+            path="/lab/workspace/:id"
+            element={<RequireRole roles={["user"]}><LabWorkspace /></RequireRole>}
+          />
+          <Route
+            path="/lab"
+            element={<RequireRole roles={["user"]}><LabCatalog /></RequireRole>}
+          />
           <Route
             path="/dashboard"
             element={<RequireRole roles={["user"]}><Dashboard /></RequireRole>}
@@ -311,6 +327,7 @@ const App = () => (
             <Sonner />
             <ScrollToTop />
             <PlausibleAnalytics />
+            <LegalAcceptanceGate />
             <RouteSwitch />
           </BrowserRouter>
         </AuthProvider>

@@ -1,0 +1,2 @@
+-- This migration intentionally has no down action: collapsing the two source
+-- partials would recreate the access-control ambiguity it removes.

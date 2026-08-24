@@ -1,8 +1,11 @@
 {
   "id": "c-os-fundamentals-2026",
   "title": "Fundamentos del Lenguaje C para Sistemas Operativos",
-  "description": "Un crash course intensivo sobre el lenguaje C. Diseñado como la primera piedra antes de adentrarte en el desarrollo de sistemas operativos. Aprenderás desde la compilación básica hasta la manipulación directa de memoria.",
+  "subtitle": "Un crash course intensivo sobre el lenguaje C. Diseñado como la primera piedra antes de adentrarte en el desarrollo de sistemas operativos. Aprenderás desde la compilación básica hasta la manipulación directa de memoria.",
   "level": "Intermedio",
+  "domain": "operating-systems",
+  "tier": "base",
+  "status": "published",
   "classes": [
     {
       "id": "class-0-1787381885733",
@@ -12,7 +15,8 @@
           "id": "reading-0-0-1787381885733",
           "type": "reading",
           "title": "Un lenguaje diseñado para hablar casi directamente con la máquina",
-          "readingContent": "## Un lenguaje diseñado para hablar casi directamente con la máquina\n\nAntes de escribir una sola línea de código, conviene entender por qué está a punto de aprender C y no, por ejemplo, Python o JavaScript. La respuesta tiene nombre y apellido: **Dennis Ritchie**, quien diseñó C entre 1969 y 1973 en los Laboratorios Bell, con un objetivo muy concreto: reescribir el sistema operativo Unix, que originalmente estaba escrito en ensamblador para un computador PDP-7. El ensamblador es extremadamente rápido pero también extremadamente tedioso y específico de cada arquitectura de procesador: un programa escrito para un PDP-7 no servía para ningún otro computador. Ritchie y su equipo necesitaban un lenguaje que fuera **portable** (que se pudiera recompilar para distintas arquitecturas) pero que, al mismo tiempo, permitiera el mismo nivel de control sobre la memoria y el hardware que ofrecía el ensamblador.\n\nEl resultado fue un lenguaje que hoy describimos como de **\"nivel medio\"**: lo suficientemente abstracto como para que un ser humano pueda leerlo y escribirlo con comodidad (a diferencia del ensamblador), pero lo suficientemente cercano al hardware como para controlar exactamente qué hace la memoria, byte por byte (a diferencia de Python o Java, que ocultan ese control detrás de capas de abstracción). Esta cercanía con la máquina es exactamente lo que un sistema operativo necesita: un kernel debe decidir en qué dirección de memoria física vive cada proceso, debe comunicarse directamente con dispositivos de hardware a través de sus registros, y no puede darse el lujo de que un recolector de basura automático decida, sin avisar, pausar la ejecución para liberar memoria.\n\nEsta decisión de diseño de 1973 tuvo una consecuencia que persiste hasta hoy: Unix se reescribió en C, y ese acto fundacional convirtió a C en el lenguaje \"nativo\" de facto de los sistemas operativos. Linux, escrito por Linus Torvalds a partir de 1991, está mayoritariamente en C. Los núcleos de Windows y macOS, aunque incorporan C++ y otros lenguajes en capas superiores, siguen apoyándose en C en sus componentes más críticos y cercanos al hardware. Incluso lenguajes modernos como Rust, diseñado explícitamente para competir con C en programación de sistemas, definen su propuesta de valor en relación directa con lo que C hace bien (control total de memoria) y lo que hace mal (ausencia de verificaciones de seguridad automáticas). Aprender C, en este sentido, no es aprender \"un lenguaje más\": es aprender el vocabulario común con el que se diseñan los sistemas operativos, los compiladores, las bases de datos de alto rendimiento y el firmware que enciende cada dispositivo electrónico que usted usa a diario.\n"
+          "readingContent": "## Un lenguaje diseñado para hablar casi directamente con la máquina\n\nAntes de escribir una sola línea de código, conviene entender por qué está a punto de aprender C y no, por ejemplo, Python o JavaScript. La respuesta tiene nombre y apellido: **Dennis Ritchie**, quien diseñó C entre 1969 y 1973 en los Laboratorios Bell, con un objetivo muy concreto: reescribir el sistema operativo Unix, que originalmente estaba escrito en ensamblador para un computador PDP-7. El ensamblador es extremadamente rápido pero también extremadamente tedioso y específico de cada arquitectura de procesador: un programa escrito para un PDP-7 no servía para ningún otro computador. Ritchie y su equipo necesitaban un lenguaje que fuera **portable** (que se pudiera recompilar para distintas arquitecturas) pero que, al mismo tiempo, permitiera el mismo nivel de control sobre la memoria y el hardware que ofrecía el ensamblador.\n\nEl resultado fue un lenguaje que hoy describimos como de **\"nivel medio\"**: lo suficientemente abstracto como para que un ser humano pueda leerlo y escribirlo con comodidad (a diferencia del ensamblador), pero lo suficientemente cercano al hardware como para controlar exactamente qué hace la memoria, byte por byte (a diferencia de Python o Java, que ocultan ese control detrás de capas de abstracción). Esta cercanía con la máquina es exactamente lo que un sistema operativo necesita: un kernel debe decidir en qué dirección de memoria física vive cada proceso, debe comunicarse directamente con dispositivos de hardware a través de sus registros, y no puede darse el lujo de que un recolector de basura automático decida, sin avisar, pausar la ejecución para liberar memoria.\n\nEsta decisión de diseño de 1973 tuvo una consecuencia que persiste hasta hoy: Unix se reescribió en C, y ese acto fundacional convirtió a C en el lenguaje \"nativo\" de facto de los sistemas operativos. Linux, escrito por Linus Torvalds a partir de 1991, está mayoritariamente en C. Los núcleos de Windows y macOS, aunque incorporan C++ y otros lenguajes en capas superiores, siguen apoyándose en C en sus componentes más críticos y cercanos al hardware. Incluso lenguajes modernos como Rust, diseñado explícitamente para competir con C en programación de sistemas, definen su propuesta de valor en relación directa con lo que C hace bien (control total de memoria) y lo que hace mal (ausencia de verificaciones de seguridad automáticas). Aprender C, en este sentido, no es aprender \"un lenguaje más\": es aprender el vocabulario común con el que se diseñan los sistemas operativos, los compiladores, las bases de datos de alto rendimiento y el firmware que enciende cada dispositivo electrónico que usted usa a diario.\n",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-0-0-1787381885733",
@@ -33,13 +37,15 @@
             "Falso, una de las ventajas de C es que fue diseñado para ser portable.",
             "Falso, C no tiene recolector de basura automático y requiere gestión manual de memoria.",
             "Falso, es más abstracto que el ensamblador y no es idéntico a este."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-0-1-1787381885733",
           "type": "reading",
           "title": "Anatomía de un programa mínimo en C",
-          "readingContent": "## Anatomía de un programa mínimo en C\n\nTodo programa en C —desde el más simple hasta el kernel de Linux— comparte una estructura mínima. Analicemos el programa más pequeño posible que produce una salida visible:\n\n```c\n#include <stdio.h>\n\nint main() {\n    printf(\"Hola, sistema operativo\\n\");\n    return 0;\n}\n```\n\nDescompongamos cada línea:\n\n- `#include <stdio.h>`: como se explicó, le pide al preprocesador que incluya las declaraciones de la biblioteca estándar de entrada/salida (*standard input/output*), que contiene `printf`, `scanf` y otras funciones que usaremos constantemente.\n- `int main() { ... }`: define la función `main`, que es el **punto de entrada obligatorio** de todo programa en C. Cuando el sistema operativo ejecuta su programa, es precisamente la función `main` la que se invoca primero. El `int` antes de `main` indica que esta función devuelve un número entero al sistema operativo al terminar.\n- `printf(\"Hola, sistema operativo\\n\");`: invoca la función `printf` (*print formatted*), que imprime texto en la salida estándar (típicamente, la terminal). El `\\n` al final es un carácter especial de \"salto de línea\"; sin él, el cursor de la siguiente salida quedaría pegado al final del texto impreso.\n- `return 0;`: finaliza la función `main`, devolviendo el valor `0` al sistema operativo. Por convención universal en sistemas Unix y Linux, **devolver 0 significa que el programa terminó exitosamente**, mientras que cualquier valor distinto de cero indica que ocurrió algún tipo de error. Esta convención es precisamente lo que permite que otros programas (como scripts de shell) verifiquen si un comando anterior tuvo éxito o falló.\n\nObserve también dos detalles sintácticos que resultan obligatorios en C y que generan la mayoría de los errores de compilación en los primeros días de aprendizaje: **cada instrucción termina con punto y coma (`;`)**, y **cada bloque de código se delimita con llaves (`{` y `}`)**. Olvidar un punto y coma es, con diferencia, el error de compilación más común entre quienes recién comienzan a programar en C; no se desanime si le ocurre docenas de veces en esta primera semana, le ocurre a todo el mundo.\n"
+          "readingContent": "## Anatomía de un programa mínimo en C\n\nTodo programa en C —desde el más simple hasta el kernel de Linux— comparte una estructura mínima. Analicemos el programa más pequeño posible que produce una salida visible:\n\n```c\n#include <stdio.h>\n\nint main() {\n    printf(\"Hola, sistema operativo\\n\");\n    return 0;\n}\n```\n\nDescompongamos cada línea:\n\n- `#include <stdio.h>`: como se explicó, le pide al preprocesador que incluya las declaraciones de la biblioteca estándar de entrada/salida (*standard input/output*), que contiene `printf`, `scanf` y otras funciones que usaremos constantemente.\n- `int main() { ... }`: define la función `main`, que es el **punto de entrada obligatorio** de todo programa en C. Cuando el sistema operativo ejecuta su programa, es precisamente la función `main` la que se invoca primero. El `int` antes de `main` indica que esta función devuelve un número entero al sistema operativo al terminar.\n- `printf(\"Hola, sistema operativo\\n\");`: invoca la función `printf` (*print formatted*), que imprime texto en la salida estándar (típicamente, la terminal). El `\\n` al final es un carácter especial de \"salto de línea\"; sin él, el cursor de la siguiente salida quedaría pegado al final del texto impreso.\n- `return 0;`: finaliza la función `main`, devolviendo el valor `0` al sistema operativo. Por convención universal en sistemas Unix y Linux, **devolver 0 significa que el programa terminó exitosamente**, mientras que cualquier valor distinto de cero indica que ocurrió algún tipo de error. Esta convención es precisamente lo que permite que otros programas (como scripts de shell) verifiquen si un comando anterior tuvo éxito o falló.\n\nObserve también dos detalles sintácticos que resultan obligatorios en C y que generan la mayoría de los errores de compilación en los primeros días de aprendizaje: **cada instrucción termina con punto y coma (`;`)**, y **cada bloque de código se delimita con llaves (`{` y `}`)**. Olvidar un punto y coma es, con diferencia, el error de compilación más común entre quienes recién comienzan a programar en C; no se desanime si le ocurre docenas de veces en esta primera semana, le ocurre a todo el mundo.\n",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-0-1-1787381885733",
@@ -60,13 +66,15 @@
             "Falso, retornar valores distintos de cero es lo que indica un error.",
             "Falso, el valor se devuelve al sistema operativo, no al preprocesador.",
             "Falso, retornar un valor al sistema operativo no imprime nada en la terminal."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-0-2-1787381885733",
           "type": "reading",
           "title": "Compilando y ejecutando: su primer ciclo de trabajo",
-          "readingContent": "## Compilando y ejecutando: su primer ciclo de trabajo\n\nEl flujo de trabajo típico para probar un programa en C en un sistema Linux (el mismo entorno en el que trabajará durante todo este curso) es el siguiente:\n\n```bash\n# 1. Escriba su código en un archivo con extensión .c\n#    (usando un editor de texto, por ejemplo nano, vim o VSCode)\n\n# 2. Compile el archivo con gcc, indicando el nombre del ejecutable de salida\ngcc hola.c -o hola\n\n# 3. Ejecute el binario resultante\n./hola\n```\n\nEl `./` antes de `hola` no es decorativo: le indica a la terminal que busque el ejecutable en el directorio actual, en lugar de buscarlo en las rutas del sistema. Si todo salió bien, verá en pantalla: `Hola, sistema operativo`.\n\nUna recomendación profesional desde el primer día: compile siempre con la bandera `-Wall` (*warnings all*), que activa advertencias adicionales del compilador que detectan patrones sospechosos aunque no sean errores de sintaxis estrictos:\n\n```bash\ngcc -Wall hola.c -o hola\n```\n\nIgnorar las advertencias del compilador es uno de los hábitos más costosos que puede adquirir un programador de C: muchas advertencias señalan exactamente el tipo de error (variables no inicializadas, comparaciones sospechosas, tipos incompatibles) que más adelante se convierten en bugs difíciles de rastrear en sistemas de producción."
+          "readingContent": "## Compilando y ejecutando: su primer ciclo de trabajo\n\nEl flujo de trabajo típico para probar un programa en C en un sistema Linux (el mismo entorno en el que trabajará durante todo este curso) es el siguiente:\n\n```bash\n# 1. Escriba su código en un archivo con extensión .c\n#    (usando un editor de texto, por ejemplo nano, vim o VSCode)\n\n# 2. Compile el archivo con gcc, indicando el nombre del ejecutable de salida\ngcc hola.c -o hola\n\n# 3. Ejecute el binario resultante\n./hola\n```\n\nEl `./` antes de `hola` no es decorativo: le indica a la terminal que busque el ejecutable en el directorio actual, en lugar de buscarlo en las rutas del sistema. Si todo salió bien, verá en pantalla: `Hola, sistema operativo`.\n\nUna recomendación profesional desde el primer día: compile siempre con la bandera `-Wall` (*warnings all*), que activa advertencias adicionales del compilador que detectan patrones sospechosos aunque no sean errores de sintaxis estrictos:\n\n```bash\ngcc -Wall hola.c -o hola\n```\n\nIgnorar las advertencias del compilador es uno de los hábitos más costosos que puede adquirir un programador de C: muchas advertencias señalan exactamente el tipo de error (variables no inicializadas, comparaciones sospechosas, tipos incompatibles) que más adelante se convierten en bugs difíciles de rastrear en sistemas de producción.",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-0-2-1787381885733",
@@ -87,7 +95,8 @@
             "Falso, `-Wall` no está relacionado con permisos de ejecución ni seguridad del sistema.",
             "Falso, el compilador nunca ignora errores de sintaxis; de hecho `-Wall` los hace más estrictos.",
             "Falso, las banderas de optimización son otras (como -O2 o -O3)."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "code-0-1787381885733",
@@ -104,9 +113,11 @@
             }
           ],
           "language": "c",
-          "runtimeProfile": "c-gcc"
+          "runtimeProfile": "c-gcc",
+          "estimatedMinutes": 5
         }
-      ]
+      ],
+      "estimatedMinutes": 59
     },
     {
       "id": "class-1-1787381885733",
@@ -116,7 +127,8 @@
           "id": "reading-1-0-1787381885733",
           "type": "reading",
           "title": "¿Qué es una variable, realmente?",
-          "readingContent": "## ¿Qué es una variable, realmente?\n\nEn los lenguajes de muy alto nivel, una variable suele describirse como \"una caja con una etiqueta que guarda un valor\", y esa metáfora, aunque útil, esconde un detalle que en C resulta imposible de ignorar: **el tamaño de esa caja es fijo y depende del tipo de dato que usted declare**. Cuando escribe `int contador;` en C, no está simplemente pidiendo \"una caja llamada contador\"; está pidiéndole al sistema operativo, a través del compilador, que reserve una porción exacta de memoria —típicamente 4 bytes (32 bits) para un `int` en la mayoría de los sistemas actuales— e interprete esos bytes como un número entero con signo cada vez que usted lea o escriba `contador`.\n\nEsta rigidez, que a primera vista puede parecer una limitación frente a lenguajes como Python (donde una variable puede cambiar de tipo libremente), es en realidad la razón por la cual C permite el control de memoria que un sistema operativo necesita. Un kernel debe saber, con precisión de bytes, cuánta memoria ocupa cada estructura de datos, porque él mismo es responsable de administrar la memoria física del computador para todos los demás programas.\n"
+          "readingContent": "## ¿Qué es una variable, realmente?\n\nEn los lenguajes de muy alto nivel, una variable suele describirse como \"una caja con una etiqueta que guarda un valor\", y esa metáfora, aunque útil, esconde un detalle que en C resulta imposible de ignorar: **el tamaño de esa caja es fijo y depende del tipo de dato que usted declare**. Cuando escribe `int contador;` en C, no está simplemente pidiendo \"una caja llamada contador\"; está pidiéndole al sistema operativo, a través del compilador, que reserve una porción exacta de memoria —típicamente 4 bytes (32 bits) para un `int` en la mayoría de los sistemas actuales— e interprete esos bytes como un número entero con signo cada vez que usted lea o escriba `contador`.\n\nEsta rigidez, que a primera vista puede parecer una limitación frente a lenguajes como Python (donde una variable puede cambiar de tipo libremente), es en realidad la razón por la cual C permite el control de memoria que un sistema operativo necesita. Un kernel debe saber, con precisión de bytes, cuánta memoria ocupa cada estructura de datos, porque él mismo es responsable de administrar la memoria física del computador para todos los demás programas.\n",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-1-0-1787381885733",
@@ -137,13 +149,15 @@
             "Falso, C tiene un tipado estático fuerte, las variables no pueden cambiar de tipo.",
             "Falso, las variables primitivas tienen tamaños fijos y no son objetos dinámicos.",
             "Falso, la memoria se reserva en la declaración, independientemente de la inicialización."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-1-1-1787381885733",
           "type": "reading",
           "title": "Los tipos de datos primitivos de C",
-          "readingContent": "## Los tipos de datos primitivos de C\n\nC ofrece un conjunto reducido pero suficiente de tipos primitivos. Los más importantes para comenzar son:\n\n| Tipo | Descripción | Tamaño típico (sistemas de 64 bits) | Ejemplo de declaración |\n|---|---|---|---|\n| `int` | Número entero con signo | 4 bytes | `int edad = 25;` |\n| `float` | Número decimal (precisión simple) | 4 bytes | `float promedio = 8.5;` |\n| `double` | Número decimal (precisión doble, más exacto) | 8 bytes | `double pi = 3.14159265;` |\n| `char` | Un único carácter | 1 byte | `char inicial = 'A';` |\n| `unsigned int` | Entero sin signo (solo positivos, rango mayor) | 4 bytes | `unsigned int codigo = 4000000000;` |\n\nUn par de observaciones que suelen sorprender a quienes vienen de otros lenguajes:\n\n**Un `char` en C es, en el fondo, un número.** Cada carácter se almacena internamente según su valor en la tabla ASCII: el carácter `'A'` es, en memoria, el número 65; el carácter `'a'` es el número 97; el dígito `'0'` (como carácter, no como número) es el 48. Esto significa que operaciones aritméticas sobre `char` son perfectamente válidas y muy usadas en programación de sistemas, por ejemplo, para convertir un dígito de carácter a su valor numérico: `'7' - '0'` da como resultado el entero `7`, porque en realidad se está restando el número 55 (código de `'7'`) menos 48 (código de `'0'`).\n\n**Los tamaños \"típicos\" dependen de la arquitectura.** El estándar de C no exige que un `int` mida exactamente 4 bytes en todas las plataformas; exige un tamaño *mínimo* garantizado. En la inmensa mayoría de los sistemas modernos de 64 bits (Linux, Windows, macOS sobre procesadores x86-64 o ARM64) un `int` mide 4 bytes, pero un programador de sistemas cuidadoso nunca asume tamaños a ciegas: existe el operador `sizeof`, que permite consultar el tamaño exacto de cualquier tipo en tiempo de compilación:\n\n```c\nprintf(\"El tamaño de int es: %zu bytes\\n\", sizeof(int));\n```\n\n\n## Declarar, inicializar y nombrar variables\n\nEn C, declarar una variable sin darle un valor inicial es sintácticamente válido, pero peligroso: la variable contendrá **basura**, es decir, cualquier valor que haya quedado previamente en esa posición de memoria por el uso de otro programa. Leer una variable no inicializada es un error clásico —y una fuente real de bugs de seguridad— porque el programa \"funciona\" de forma impredecible en lugar de fallar de manera obvia:\n\n```c\nint contador;             // declarada, pero sin valor definido (¡peligroso leerla ahora!)\nint total = 0;             // declarada e inicializada explícitamente: buena práctica\n```\n\nLa convención recomendada, adoptada por prácticamente toda guía de estilo profesional de C, es **inicializar siempre las variables en el momento de declararlas**, incluso si el valor inicial es simplemente `0`.\n\nRespecto a los nombres, C impone reglas simples: un identificador debe comenzar con una letra o guion bajo (`_`), puede contener letras, dígitos y guiones bajos, distingue mayúsculas de minúsculas (`Total` y `total` son variables distintas), y no puede coincidir con una palabra reservada del lenguaje (como `int`, `if`, `return`). Más allá de las reglas del compilador, una buena práctica de legibilidad —especialmente relevante en código de sistemas que otras personas mantendrán durante años— es usar nombres descriptivos: `tiempo_espera_ms` comunica mucho más que `t`.\n"
+          "readingContent": "## Los tipos de datos primitivos de C\n\nC ofrece un conjunto reducido pero suficiente de tipos primitivos. Los más importantes para comenzar son:\n\n| Tipo | Descripción | Tamaño típico (sistemas de 64 bits) | Ejemplo de declaración |\n|---|---|---|---|\n| `int` | Número entero con signo | 4 bytes | `int edad = 25;` |\n| `float` | Número decimal (precisión simple) | 4 bytes | `float promedio = 8.5;` |\n| `double` | Número decimal (precisión doble, más exacto) | 8 bytes | `double pi = 3.14159265;` |\n| `char` | Un único carácter | 1 byte | `char inicial = 'A';` |\n| `unsigned int` | Entero sin signo (solo positivos, rango mayor) | 4 bytes | `unsigned int codigo = 4000000000;` |\n\nUn par de observaciones que suelen sorprender a quienes vienen de otros lenguajes:\n\n**Un `char` en C es, en el fondo, un número.** Cada carácter se almacena internamente según su valor en la tabla ASCII: el carácter `'A'` es, en memoria, el número 65; el carácter `'a'` es el número 97; el dígito `'0'` (como carácter, no como número) es el 48. Esto significa que operaciones aritméticas sobre `char` son perfectamente válidas y muy usadas en programación de sistemas, por ejemplo, para convertir un dígito de carácter a su valor numérico: `'7' - '0'` da como resultado el entero `7`, porque en realidad se está restando el número 55 (código de `'7'`) menos 48 (código de `'0'`).\n\n**Los tamaños \"típicos\" dependen de la arquitectura.** El estándar de C no exige que un `int` mida exactamente 4 bytes en todas las plataformas; exige un tamaño *mínimo* garantizado. En la inmensa mayoría de los sistemas modernos de 64 bits (Linux, Windows, macOS sobre procesadores x86-64 o ARM64) un `int` mide 4 bytes, pero un programador de sistemas cuidadoso nunca asume tamaños a ciegas: existe el operador `sizeof`, que permite consultar el tamaño exacto de cualquier tipo en tiempo de compilación:\n\n```c\nprintf(\"El tamaño de int es: %zu bytes\\n\", sizeof(int));\n```\n\n\n## Declarar, inicializar y nombrar variables\n\nEn C, declarar una variable sin darle un valor inicial es sintácticamente válido, pero peligroso: la variable contendrá **basura**, es decir, cualquier valor que haya quedado previamente en esa posición de memoria por el uso de otro programa. Leer una variable no inicializada es un error clásico —y una fuente real de bugs de seguridad— porque el programa \"funciona\" de forma impredecible en lugar de fallar de manera obvia:\n\n```c\nint contador;             // declarada, pero sin valor definido (¡peligroso leerla ahora!)\nint total = 0;             // declarada e inicializada explícitamente: buena práctica\n```\n\nLa convención recomendada, adoptada por prácticamente toda guía de estilo profesional de C, es **inicializar siempre las variables en el momento de declararlas**, incluso si el valor inicial es simplemente `0`.\n\nRespecto a los nombres, C impone reglas simples: un identificador debe comenzar con una letra o guion bajo (`_`), puede contener letras, dígitos y guiones bajos, distingue mayúsculas de minúsculas (`Total` y `total` son variables distintas), y no puede coincidir con una palabra reservada del lenguaje (como `int`, `if`, `return`). Más allá de las reglas del compilador, una buena práctica de legibilidad —especialmente relevante en código de sistemas que otras personas mantendrán durante años— es usar nombres descriptivos: `tiempo_espera_ms` comunica mucho más que `t`.\n",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-1-1-1787381885733",
@@ -164,13 +178,15 @@
             "Falso, en C un `char` es un tipo numérico primitivo de 1 byte, no una cadena.",
             "Falso, los `char` son enteros, no números de punto flotante (`float`).",
             "Falso, al ser enteros, se pueden usar directamente en operaciones matemáticas."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-1-2-1787381885733",
           "type": "reading",
           "title": "Comunicándose con el usuario: `printf` y `scanf`",
-          "readingContent": "## Comunicándose con el usuario: `printf` y `scanf`\n\n`printf` no solo imprime texto literal: puede incrustar valores de variables usando **especificadores de formato**, marcadores que comienzan con `%` y le indican a `printf` cómo interpretar y mostrar cada valor:\n\n```c\nint edad = 20;\nfloat promedio = 8.75;\nchar inicial = 'M';\n\nprintf(\"Edad: %d, Promedio: %.2f, Inicial: %c\\n\", edad, promedio, inicial);\n// Salida: Edad: 20, Promedio: 8.75, Inicial: M\n```\n\nLos especificadores más usados en esta etapa son `%d` (entero), `%f` (decimal, por defecto con 6 decimales; `%.2f` limita a 2 decimales), `%c` (carácter) y `%s` (cadena de texto, que se estudiará en detalle más adelante en el curso).\n\nLa función complementaria, `scanf`, **lee** datos ingresados por el usuario y los almacena en una variable. Su sintaxis exige un detalle que resulta extraño a primera vista pero que es fundamental entender: hay que pasar la **dirección de memoria** de la variable, usando el operador `&`, no la variable misma:\n\n```c\nint edad;\nprintf(\"Ingrese su edad: \");\nscanf(\"%d\", &edad);\n```\n\n¿Por qué `&edad` y no simplemente `edad`? Porque `scanf` necesita saber **dónde en memoria** debe escribir el valor leído, no qué valor tiene actualmente la variable (que, de hecho, podría no tener ninguno todavía). Este es su primer contacto con el concepto de dirección de memoria, que se profundizará en la siguiente clase al introducir los punteros formalmente."
+          "readingContent": "## Comunicándose con el usuario: `printf` y `scanf`\n\n`printf` no solo imprime texto literal: puede incrustar valores de variables usando **especificadores de formato**, marcadores que comienzan con `%` y le indican a `printf` cómo interpretar y mostrar cada valor:\n\n```c\nint edad = 20;\nfloat promedio = 8.75;\nchar inicial = 'M';\n\nprintf(\"Edad: %d, Promedio: %.2f, Inicial: %c\\n\", edad, promedio, inicial);\n// Salida: Edad: 20, Promedio: 8.75, Inicial: M\n```\n\nLos especificadores más usados en esta etapa son `%d` (entero), `%f` (decimal, por defecto con 6 decimales; `%.2f` limita a 2 decimales), `%c` (carácter) y `%s` (cadena de texto, que se estudiará en detalle más adelante en el curso).\n\nLa función complementaria, `scanf`, **lee** datos ingresados por el usuario y los almacena en una variable. Su sintaxis exige un detalle que resulta extraño a primera vista pero que es fundamental entender: hay que pasar la **dirección de memoria** de la variable, usando el operador `&`, no la variable misma:\n\n```c\nint edad;\nprintf(\"Ingrese su edad: \");\nscanf(\"%d\", &edad);\n```\n\n¿Por qué `&edad` y no simplemente `edad`? Porque `scanf` necesita saber **dónde en memoria** debe escribir el valor leído, no qué valor tiene actualmente la variable (que, de hecho, podría no tener ninguno todavía). Este es su primer contacto con el concepto de dirección de memoria, que se profundizará en la siguiente clase al introducir los punteros formalmente.",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-1-2-1787381885733",
@@ -191,7 +207,8 @@
             "Falso, `&` solo obtiene la dirección de memoria, no limpia nada.",
             "Falso, la conversión la dicta el especificador de formato (como `%d`), no el operador `&`.",
             "Falso, la validación de entrada debe realizarse de otras maneras."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "code-1-1787381885733",
@@ -208,9 +225,11 @@
             }
           ],
           "language": "c",
-          "runtimeProfile": "c-gcc"
+          "runtimeProfile": "c-gcc",
+          "estimatedMinutes": 5
         }
-      ]
+      ],
+      "estimatedMinutes": 59
     },
     {
       "id": "class-2-1787381885733",
@@ -220,7 +239,8 @@
           "id": "reading-2-0-1787381885733",
           "type": "reading",
           "title": "Condicionales: Tomando decisiones",
-          "readingContent": "## Condicionales: Tomando decisiones\n\nEn C, la instrucción `if` evalúa una condición booleana. Si es verdadera, ejecuta un bloque de código; de lo contrario, puede ejecutar un bloque `else`. C no tiene un tipo `bool` nativo en sus orígenes, pero se incluyó posteriormente con `<stdbool.h>`. En C, **cualquier valor distinto de 0 es verdadero**, y **0 es falso**.\n\n```c\nint status = 1;\nif (status) {\n    printf(\"Sistema operativo corriendo\\n\");\n} else {\n    printf(\"Sistema detenido\\n\");\n}\n```"
+          "readingContent": "## Condicionales: Tomando decisiones\n\nEn C, la instrucción `if` evalúa una condición booleana. Si es verdadera, ejecuta un bloque de código; de lo contrario, puede ejecutar un bloque `else`. C no tiene un tipo `bool` nativo en sus orígenes, pero se incluyó posteriormente con `<stdbool.h>`. En C, **cualquier valor distinto de 0 es verdadero**, y **0 es falso**.\n\n```c\nint status = 1;\nif (status) {\n    printf(\"Sistema operativo corriendo\\n\");\n} else {\n    printf(\"Sistema detenido\\n\");\n}\n```",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-2-0-1787381885733",
@@ -241,13 +261,15 @@
             "Falso, cualquier valor no nulo (incluso números negativos) es evaluado como verdadero.",
             "Falso, números enteros negativos también se evalúan como verdaderos.",
             "Falso, C permite estructuras de control evaluando directamente los enteros numéricos."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-2-1-1787381885733",
           "type": "reading",
           "title": "Bucles: Repitiendo tareas con while",
-          "readingContent": "## Bucles: Repitiendo tareas con while\n\nEl bucle `while` repite un bloque de código mientras una condición siga siendo evaluada como verdadera. Es fundamental para tareas que no tienen un límite fijo, como el *event loop* de una interfaz o la escucha activa de procesos del sistema.\n\n```c\nint procesos_activos = 3;\nwhile (procesos_activos > 0) {\n    printf(\"Atendiendo proceso...\\n\");\n    procesos_activos--;\n}\n```"
+          "readingContent": "## Bucles: Repitiendo tareas con while\n\nEl bucle `while` repite un bloque de código mientras una condición siga siendo evaluada como verdadera. Es fundamental para tareas que no tienen un límite fijo, como el *event loop* de una interfaz o la escucha activa de procesos del sistema.\n\n```c\nint procesos_activos = 3;\nwhile (procesos_activos > 0) {\n    printf(\"Atendiendo proceso...\\n\");\n    procesos_activos--;\n}\n```",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-2-1-1787381885733",
@@ -268,13 +290,15 @@
             "Falso, para recorrer iteraciones fijas suele preferirse el bucle `for`.",
             "Falso, si la condición inicial es falsa, el bucle `while` puede iterar cero veces.",
             "Falso, `while` es para repetición, mientras que `if-else` es para bifurcación de flujo."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-2-2-1787381885733",
           "type": "reading",
           "title": "El bucle for: Iteración estructurada",
-          "readingContent": "## El bucle for: Iteración estructurada\n\nEl bucle `for` agrupa la inicialización, la condición y el incremento en una sola línea. Es el bucle más utilizado para recorrer estructuras de datos como arreglos.\n\n```c\n// Imprime del 0 al 4\nfor (int i = 0; i < 5; i++) {\n    printf(\"Tick %d\\n\", i);\n}\n```\n\nEs importante notar que si declaras la variable de inicialización dentro del `for` (`int i = 0`), esta solo existirá dentro del bloque del bucle, manteniendo la memoria ordenada y evitando errores (solo en C99 o superior)."
+          "readingContent": "## El bucle for: Iteración estructurada\n\nEl bucle `for` agrupa la inicialización, la condición y el incremento en una sola línea. Es el bucle más utilizado para recorrer estructuras de datos como arreglos.\n\n```c\n// Imprime del 0 al 4\nfor (int i = 0; i < 5; i++) {\n    printf(\"Tick %d\\n\", i);\n}\n```\n\nEs importante notar que si declaras la variable de inicialización dentro del `for` (`int i = 0`), esta solo existirá dentro del bloque del bucle, manteniendo la memoria ordenada y evitando errores (solo en C99 o superior).",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-2-2-1787381885733",
@@ -295,7 +319,8 @@
             "Falso, la inicialización no previene de ninguna forma un bucle infinito (ej. `for(int i=0; ; i++)`).",
             "Falso, la variable será local al bucle y no podrá usarse fuera de él.",
             "Falso, no afecta al rendimiento en sí mismo comparado con declararla justo antes."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "code-2-1787381885733",
@@ -312,9 +337,11 @@
             }
           ],
           "language": "c",
-          "runtimeProfile": "c-gcc"
+          "runtimeProfile": "c-gcc",
+          "estimatedMinutes": 5
         }
-      ]
+      ],
+      "estimatedMinutes": 59
     },
     {
       "id": "class-3-1787381885733",
@@ -324,7 +351,8 @@
           "id": "reading-3-0-1787381885733",
           "type": "reading",
           "title": "La memoria como una calle numerada",
-          "readingContent": "## La memoria como una calle numerada\n\nImagine la memoria RAM de un computador como una calle muy larga con millones de casas, cada una identificada por un número único: su **dirección**. Cada \"casa\" es en realidad un byte, y cada byte tiene una dirección numérica que lo identifica de forma inequívoca dentro de todo el espacio de memoria del programa. Cuando usted declara una variable en C, como `int edad = 20;`, el sistema operativo (a través del compilador y del cargador de programas) le asigna a esa variable una dirección específica en esa \"calle\": por ejemplo, la casa número `0x7ffee2a1b04c` (las direcciones de memoria se escriben tradicionalmente en notación hexadecimal).\n\nHasta ahora, en las clases anteriores, usted ha trabajado exclusivamente con el **valor** de las variables: `edad` vale `20`. Pero C le da acceso directo a la otra mitad de la historia: la **dirección** donde ese valor vive físicamente en memoria. Esta capacidad —leer y manipular direcciones de memoria directamente, no solo valores— es la característica que más distingue a C de lenguajes como Python o Java, y es exactamente lo que un sistema operativo necesita para hacer su trabajo: un kernel administra memoria física para docenas de procesos simultáneos, y para hacerlo debe trabajar constantemente con direcciones, no solo con valores abstractos.\n"
+          "readingContent": "## La memoria como una calle numerada\n\nImagine la memoria RAM de un computador como una calle muy larga con millones de casas, cada una identificada por un número único: su **dirección**. Cada \"casa\" es en realidad un byte, y cada byte tiene una dirección numérica que lo identifica de forma inequívoca dentro de todo el espacio de memoria del programa. Cuando usted declara una variable en C, como `int edad = 20;`, el sistema operativo (a través del compilador y del cargador de programas) le asigna a esa variable una dirección específica en esa \"calle\": por ejemplo, la casa número `0x7ffee2a1b04c` (las direcciones de memoria se escriben tradicionalmente en notación hexadecimal).\n\nHasta ahora, en las clases anteriores, usted ha trabajado exclusivamente con el **valor** de las variables: `edad` vale `20`. Pero C le da acceso directo a la otra mitad de la historia: la **dirección** donde ese valor vive físicamente en memoria. Esta capacidad —leer y manipular direcciones de memoria directamente, no solo valores— es la característica que más distingue a C de lenguajes como Python o Java, y es exactamente lo que un sistema operativo necesita para hacer su trabajo: un kernel administra memoria física para docenas de procesos simultáneos, y para hacerlo debe trabajar constantemente con direcciones, no solo con valores abstractos.\n",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-3-0-1787381885733",
@@ -345,13 +373,15 @@
             "Falso, C no tiene recolector de basura; la gestión de memoria es manual.",
             "Falso, C no tiene herramientas de interfaz gráfica en su núcleo o biblioteca estándar.",
             "Falso, C te permite explícitamente conocer y alterar direcciones de memoria."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-3-1-1787381885733",
           "type": "reading",
           "title": "El operador `&`: obteniendo una dirección",
-          "readingContent": "## El operador `&`: obteniendo una dirección\n\nYa se encontró con este operador en la clase anterior, al usar `scanf(\"%d\", &edad)`. El operador unario `&`, aplicado a una variable, devuelve **la dirección de memoria** donde esa variable está almacenada:\n\n```c\nint edad = 20;\nprintf(\"El valor de edad es: %d\\n\", edad);\nprintf(\"La direccion de edad es: %p\\n\", &edad);\n```\n\nEl especificador `%p` en `printf` está diseñado específicamente para imprimir direcciones de memoria (*pointer*). Si ejecuta este programa, verá algo como `La direccion de edad es: 0x7ffee2a1b04c` — un valor que cambiará cada vez que ejecute el programa, porque el sistema operativo asigna direcciones de memoria de forma distinta en cada ejecución por razones de seguridad (una técnica llamada *ASLR*, *Address Space Layout Randomization*, que dificulta ciertos ataques que dependen de conocer direcciones de memoria fijas).\n\n\n## El puntero: una variable que guarda una dirección\n\nSi `&edad` produce una dirección de memoria, necesitamos un lugar donde **guardar** esa dirección si queremos reutilizarla. Ese lugar es un **puntero**: una variable cuyo valor no es un número \"normal\" (como una edad o un promedio), sino la dirección de memoria de otra variable.\n\nDeclarar un puntero requiere el operador `*` en la declaración, precediendo al nombre de la variable, junto con el tipo de dato **al que apunta**:\n\n```c\nint edad = 20;\nint *puntero_edad = &edad;   // puntero_edad guarda la dirección de edad\n```\n\nAquí `puntero_edad` es una variable de tipo \"puntero a entero\" (`int *`). El tipo especificado (`int`) no es el tipo del puntero en sí (los punteros, en la práctica, suelen ocupar 8 bytes en sistemas de 64 bits, sin importar a qué apunten), sino una indicación para el compilador de **cómo interpretar** los bytes almacenados en la dirección a la que apunta: le está diciendo \"en la dirección que guarda este puntero, hay un entero, no un carácter ni un decimal\".\n"
+          "readingContent": "## El operador `&`: obteniendo una dirección\n\nYa se encontró con este operador en la clase anterior, al usar `scanf(\"%d\", &edad)`. El operador unario `&`, aplicado a una variable, devuelve **la dirección de memoria** donde esa variable está almacenada:\n\n```c\nint edad = 20;\nprintf(\"El valor de edad es: %d\\n\", edad);\nprintf(\"La direccion de edad es: %p\\n\", &edad);\n```\n\nEl especificador `%p` en `printf` está diseñado específicamente para imprimir direcciones de memoria (*pointer*). Si ejecuta este programa, verá algo como `La direccion de edad es: 0x7ffee2a1b04c` — un valor que cambiará cada vez que ejecute el programa, porque el sistema operativo asigna direcciones de memoria de forma distinta en cada ejecución por razones de seguridad (una técnica llamada *ASLR*, *Address Space Layout Randomization*, que dificulta ciertos ataques que dependen de conocer direcciones de memoria fijas).\n\n\n## El puntero: una variable que guarda una dirección\n\nSi `&edad` produce una dirección de memoria, necesitamos un lugar donde **guardar** esa dirección si queremos reutilizarla. Ese lugar es un **puntero**: una variable cuyo valor no es un número \"normal\" (como una edad o un promedio), sino la dirección de memoria de otra variable.\n\nDeclarar un puntero requiere el operador `*` en la declaración, precediendo al nombre de la variable, junto con el tipo de dato **al que apunta**:\n\n```c\nint edad = 20;\nint *puntero_edad = &edad;   // puntero_edad guarda la dirección de edad\n```\n\nAquí `puntero_edad` es una variable de tipo \"puntero a entero\" (`int *`). El tipo especificado (`int`) no es el tipo del puntero en sí (los punteros, en la práctica, suelen ocupar 8 bytes en sistemas de 64 bits, sin importar a qué apunten), sino una indicación para el compilador de **cómo interpretar** los bytes almacenados en la dirección a la que apunta: le está diciendo \"en la dirección que guarda este puntero, hay un entero, no un carácter ni un decimal\".\n",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-3-1-1787381885733",
@@ -372,13 +402,15 @@
             "Falso, el tamaño de todos los punteros suele ser fijo independientemente del tipo (ej. 8 bytes).",
             "Falso, no restringe el rango de la dirección, sino el tipo de dato subyacente.",
             "Falso, el `*` es precisamente lo que define que es un puntero a esa dirección."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-3-2-1787381885733",
           "type": "reading",
           "title": "El operador `` en una expresión: desreferenciando",
-          "readingContent": "## El operador `*` en una expresión: desreferenciando\n\nEl símbolo `*` cumple dos roles distintos en C, y distinguirlos es clave para no confundirse: en una **declaración**, `int *p;` indica \"p es un puntero a entero\". En una **expresión** (fuera de una declaración), `*p` significa \"el valor almacenado en la dirección que p contiene\" — esta operación se llama **desreferenciar** el puntero:\n\n```c\nint edad = 20;\nint *puntero_edad = &edad;\n\nprintf(\"%d\\n\", *puntero_edad);   // imprime 20: el VALOR al que apunta puntero_edad\n\n*puntero_edad = 25;               // modifica edad indirectamente, a través del puntero\nprintf(\"%d\\n\", edad);             // ahora imprime 25\n```\n\nEsta última línea es, quizás, el momento más importante de esta lectura: al asignar `*puntero_edad = 25`, no estamos cambiando el puntero en sí (que sigue apuntando a la misma dirección), sino el **contenido** de esa dirección de memoria, que es precisamente donde vive la variable `edad`. Por eso, al imprimir `edad` directamente después, su valor cambió a 25, aunque nunca escribimos `edad = 25` explícitamente. Este mecanismo —modificar una variable \"desde afuera\", a través de su dirección— es la base de conceptos que verá más adelante en el curso, como pasar variables por referencia a funciones, o cómo el sistema operativo manipula estructuras de datos de otros procesos durante una llamada al sistema.\n"
+          "readingContent": "## El operador `*` en una expresión: desreferenciando\n\nEl símbolo `*` cumple dos roles distintos en C, y distinguirlos es clave para no confundirse: en una **declaración**, `int *p;` indica \"p es un puntero a entero\". En una **expresión** (fuera de una declaración), `*p` significa \"el valor almacenado en la dirección que p contiene\" — esta operación se llama **desreferenciar** el puntero:\n\n```c\nint edad = 20;\nint *puntero_edad = &edad;\n\nprintf(\"%d\\n\", *puntero_edad);   // imprime 20: el VALOR al que apunta puntero_edad\n\n*puntero_edad = 25;               // modifica edad indirectamente, a través del puntero\nprintf(\"%d\\n\", edad);             // ahora imprime 25\n```\n\nEsta última línea es, quizás, el momento más importante de esta lectura: al asignar `*puntero_edad = 25`, no estamos cambiando el puntero en sí (que sigue apuntando a la misma dirección), sino el **contenido** de esa dirección de memoria, que es precisamente donde vive la variable `edad`. Por eso, al imprimir `edad` directamente después, su valor cambió a 25, aunque nunca escribimos `edad = 25` explícitamente. Este mecanismo —modificar una variable \"desde afuera\", a través de su dirección— es la base de conceptos que verá más adelante en el curso, como pasar variables por referencia a funciones, o cómo el sistema operativo manipula estructuras de datos de otros procesos durante una llamada al sistema.\n",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-3-2-1787381885733",
@@ -399,7 +431,8 @@
             "Falso, para cambiar el destino del puntero se le asigna otra dirección (ej. `p = &otra_variable`).",
             "Falso, el asterisco `*` en un puntero significa desreferenciar, no es el operador matemático.",
             "Falso, la liberación de memoria se realiza con funciones como `free()`."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "code-3-1787381885733",
@@ -416,9 +449,11 @@
             }
           ],
           "language": "c",
-          "runtimeProfile": "c-gcc"
+          "runtimeProfile": "c-gcc",
+          "estimatedMinutes": 5
         }
-      ]
+      ],
+      "estimatedMinutes": 59
     },
     {
       "id": "class-4-1787381885733",
@@ -428,7 +463,8 @@
           "id": "reading-4-0-1787381885733",
           "type": "reading",
           "title": "Memoria contigua con un nombre",
-          "readingContent": "## Memoria contigua con un nombre\n \nUn arreglo en C, como `int numeros[5];`, no es una estructura mágica: es simplemente un bloque de memoria **contiguo** capaz de guardar 5 enteros consecutivos, uno justo después del otro. El nombre `numeros` no es una \"caja\" independiente que contiene los 5 valores; en la mayoría de los contextos, `numeros` se comporta como un puntero constante a la dirección del primer elemento del arreglo (`numeros[0]`).\n \nEsto explica un comportamiento que sorprende a quien viene de otros lenguajes: escribir `numeros` sin corchetes en una expresión produce, esencialmente, la dirección de memoria de `numeros[0]`. De hecho, la expresión `&numeros[0]` y la expresión `numeros` producen el mismo valor de dirección.\n \n```c\nint numeros[5] = {10, 20, 30, 40, 50};\nint *p = numeros;   // equivalente a: int *p = &numeros[0];\nprintf(\"%d\\n\", *p); // imprime 10\n```\n "
+          "readingContent": "## Memoria contigua con un nombre\n \nUn arreglo en C, como `int numeros[5];`, no es una estructura mágica: es simplemente un bloque de memoria **contiguo** capaz de guardar 5 enteros consecutivos, uno justo después del otro. El nombre `numeros` no es una \"caja\" independiente que contiene los 5 valores; en la mayoría de los contextos, `numeros` se comporta como un puntero constante a la dirección del primer elemento del arreglo (`numeros[0]`).\n \nEsto explica un comportamiento que sorprende a quien viene de otros lenguajes: escribir `numeros` sin corchetes en una expresión produce, esencialmente, la dirección de memoria de `numeros[0]`. De hecho, la expresión `&numeros[0]` y la expresión `numeros` producen el mismo valor de dirección.\n \n```c\nint numeros[5] = {10, 20, 30, 40, 50};\nint *p = numeros;   // equivalente a: int *p = &numeros[0];\nprintf(\"%d\\n\", *p); // imprime 10\n```\n ",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-4-0-1787381885733",
@@ -449,13 +485,15 @@
             "Falso, para saber el tamaño debe calcularse explícitamente (ej. `sizeof(numeros)/sizeof(int)`).",
             "Falso, usar solo el nombre no imprime nada, requiere un bucle e imprimir cada elemento.",
             "Falso, no genera un error de sintaxis y su uso es muy común en C."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-4-1-1787381885733",
           "type": "reading",
           "title": "Aritmética de punteros: sumar no es sumar bytes",
-          "readingContent": "## Aritmética de punteros: sumar no es sumar bytes\n \nCuando se suma 1 a un puntero en C, el compilador no avanza un solo byte: avanza **el tamaño del tipo al que apunta el puntero**. Si `p` es un `int *` y `sizeof(int)` es 4 bytes, entonces `p + 1` apunta 4 bytes más adelante que `p`, es decir, al siguiente entero del arreglo, no al siguiente byte.\n \n```c\nint numeros[5] = {10, 20, 30, 40, 50};\nint *p = numeros;\n \nprintf(\"%d\\n\", *p);       // 10  (numeros[0])\nprintf(\"%d\\n\", *(p + 1)); // 20  (numeros[1])\np++;                        // p ahora apunta a numeros[1]\nprintf(\"%d\\n\", *p);       // 20\n```\n \nEsta equivalencia es exacta: `numeros[i]` y `*(numeros + i)` son, para el compilador, la misma instrucción escrita de dos formas distintas. Un patrón muy común en código de sistemas es recorrer un arreglo avanzando un puntero en lugar de usar un índice, especialmente cuando se trabaja con buffers de memoria de tamaño desconocido en tiempo de compilación (como los que llegan de una llamada al sistema `read()`).\n "
+          "readingContent": "## Aritmética de punteros: sumar no es sumar bytes\n \nCuando se suma 1 a un puntero en C, el compilador no avanza un solo byte: avanza **el tamaño del tipo al que apunta el puntero**. Si `p` es un `int *` y `sizeof(int)` es 4 bytes, entonces `p + 1` apunta 4 bytes más adelante que `p`, es decir, al siguiente entero del arreglo, no al siguiente byte.\n \n```c\nint numeros[5] = {10, 20, 30, 40, 50};\nint *p = numeros;\n \nprintf(\"%d\\n\", *p);       // 10  (numeros[0])\nprintf(\"%d\\n\", *(p + 1)); // 20  (numeros[1])\np++;                        // p ahora apunta a numeros[1]\nprintf(\"%d\\n\", *p);       // 20\n```\n \nEsta equivalencia es exacta: `numeros[i]` y `*(numeros + i)` son, para el compilador, la misma instrucción escrita de dos formas distintas. Un patrón muy común en código de sistemas es recorrer un arreglo avanzando un puntero en lugar de usar un índice, especialmente cuando se trabaja con buffers de memoria de tamaño desconocido en tiempo de compilación (como los que llegan de una llamada al sistema `read()`).\n ",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-4-1-1787381885733",
@@ -476,13 +514,15 @@
             "Falso, avanzar un solo byte para un entero de 4 bytes corrompería la lectura de los datos.",
             "Falso, eso se relaciona con las cadenas de texto, no con la aritmética general de punteros.",
             "Falso, un avance de \"+1\" va al siguiente elemento adyacente, no a un salto gigantesco."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-4-2-1787381885733",
           "type": "reading",
           "title": "El peligro: C no verifica límites",
-          "readingContent": "## El peligro: C no verifica límites\n \nC nunca verifica automáticamente si un índice o un puntero se sale del arreglo. Si `numeros` tiene 5 elementos y usted escribe `numeros[10]`, el compilador no le detendrá: el programa leerá o escribirá en una dirección de memoria que no le pertenece, produciendo un comportamiento indefinido que puede ir desde un valor basura hasta un `Segmentation fault`, o —peor— una escritura silenciosa sobre memoria de otra variable. Esta ausencia de verificación es precisamente el origen de vulnerabilidades clásicas como el *buffer overflow*, y es una de las razones por las que lenguajes más modernos (Rust, entre ellos) fueron diseñados para prevenir este tipo de error en tiempo de compilación.\n "
+          "readingContent": "## El peligro: C no verifica límites\n \nC nunca verifica automáticamente si un índice o un puntero se sale del arreglo. Si `numeros` tiene 5 elementos y usted escribe `numeros[10]`, el compilador no le detendrá: el programa leerá o escribirá en una dirección de memoria que no le pertenece, produciendo un comportamiento indefinido que puede ir desde un valor basura hasta un `Segmentation fault`, o —peor— una escritura silenciosa sobre memoria de otra variable. Esta ausencia de verificación es precisamente el origen de vulnerabilidades clásicas como el *buffer overflow*, y es una de las razones por las que lenguajes más modernos (Rust, entre ellos) fueron diseñados para prevenir este tipo de error en tiempo de compilación.\n ",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-4-2-1787381885733",
@@ -503,7 +543,8 @@
             "Falso, el compilador (salvo ciertas advertencias de análisis estático) suele permitirlo.",
             "Falso, en C el tamaño de los arreglos estáticos es inmutable.",
             "Falso, el programa simplemente leerá memoria aleatoria fuera del arreglo."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "code-4-1787381885733",
@@ -520,9 +561,11 @@
             }
           ],
           "language": "c",
-          "runtimeProfile": "c-gcc"
+          "runtimeProfile": "c-gcc",
+          "estimatedMinutes": 5
         }
-      ]
+      ],
+      "estimatedMinutes": 59
     },
     {
       "id": "class-5-1787381885733",
@@ -532,7 +575,8 @@
           "id": "reading-5-0-1787381885733",
           "type": "reading",
           "title": "Agrupando datos relacionados: `struct`",
-          "readingContent": "## Agrupando datos relacionados: `struct`\n \nHasta ahora cada variable ha vivido de forma independiente. En la práctica, muchos datos del mundo real están relacionados entre sí: un proceso del sistema operativo tiene un identificador, una prioridad y un estado; todos esos datos \"pertenecen\" conceptualmente a la misma entidad. C permite agruparlos en una **estructura** (`struct`):\n \n```c\nstruct Proceso {\n    int pid;\n    int prioridad;\n    char estado;   // 'L' listo, 'E' ejecutando, 'B' bloqueado\n};\n \nstruct Proceso p1 = {101, 5, 'L'};\nprintf(\"%d\\n\", p1.pid);        // acceso con punto: 101\n```\n \nCuando se tiene un puntero a una estructura en lugar de la estructura misma, el acceso a sus campos se hace con la flecha `->`, que es simplemente una forma abreviada de desreferenciar y luego acceder con punto:\n \n```c\nstruct Proceso *pp = &p1;\nprintf(\"%d\\n\", pp->pid);       // equivale a (*pp).pid\n```\n "
+          "readingContent": "## Agrupando datos relacionados: `struct`\n \nHasta ahora cada variable ha vivido de forma independiente. En la práctica, muchos datos del mundo real están relacionados entre sí: un proceso del sistema operativo tiene un identificador, una prioridad y un estado; todos esos datos \"pertenecen\" conceptualmente a la misma entidad. C permite agruparlos en una **estructura** (`struct`):\n \n```c\nstruct Proceso {\n    int pid;\n    int prioridad;\n    char estado;   // 'L' listo, 'E' ejecutando, 'B' bloqueado\n};\n \nstruct Proceso p1 = {101, 5, 'L'};\nprintf(\"%d\\n\", p1.pid);        // acceso con punto: 101\n```\n \nCuando se tiene un puntero a una estructura en lugar de la estructura misma, el acceso a sus campos se hace con la flecha `->`, que es simplemente una forma abreviada de desreferenciar y luego acceder con punto:\n \n```c\nstruct Proceso *pp = &p1;\nprintf(\"%d\\n\", pp->pid);       // equivale a (*pp).pid\n```\n ",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-5-0-1787381885733",
@@ -553,13 +597,15 @@
             "Falso, el punto `.` solo funciona cuando se tiene la variable directa de la estructura, no su puntero.",
             "Falso, este operador pertenece a C++ y no a C.",
             "Falso, la arroba `@` no es un operador válido en este contexto."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-5-1-1787381885733",
           "type": "reading",
           "title": "Cómo viajan los datos hacia una función: por valor, siempre",
-          "readingContent": "## Cómo viajan los datos hacia una función: por valor, siempre\n \nUn principio que no tiene excepciones en C y que resulta central para entender el resto del curso: **todos los argumentos se pasan a las funciones por valor**, es decir, la función recibe una **copia** del dato, nunca el dato original. Esto es válido incluso para `struct`: si se pasa una estructura completa a una función, la función recibe una copia de todos sus campos, y modificarla dentro de la función no afecta a la original.\n \n```c\nvoid intentar_cambiar(int x) {\n    x = 100;   // solo cambia la copia local\n}\n \nint main() {\n    int valor = 5;\n    intentar_cambiar(valor);\n    printf(\"%d\\n\", valor);   // sigue siendo 5\n}\n```\n \nEntonces, ¿cómo modifica una función una variable que vive fuera de ella? La respuesta, ya conocida de la clase anterior, es pasando un **puntero** a esa variable: la función sigue recibiendo una copia, pero esa copia es de la *dirección*, no del valor, y desreferenciando esa dirección la función puede modificar el original.\n \nLos **arreglos** son la única excepción aparente a esta regla, y es importante entenderla bien: como se vio en la Clase 4, el nombre de un arreglo ya es, en la práctica, una dirección. Cuando se \"pasa un arreglo\" a una función, lo que realmente se copia es esa dirección (el puntero al primer elemento), no los datos del arreglo completo. Por eso, modificar `numeros[0]` dentro de una función que recibe `int numeros[]` sí afecta al arreglo original, sin necesidad de escribir explícitamente el operador `&`.\n "
+          "readingContent": "## Cómo viajan los datos hacia una función: por valor, siempre\n \nUn principio que no tiene excepciones en C y que resulta central para entender el resto del curso: **todos los argumentos se pasan a las funciones por valor**, es decir, la función recibe una **copia** del dato, nunca el dato original. Esto es válido incluso para `struct`: si se pasa una estructura completa a una función, la función recibe una copia de todos sus campos, y modificarla dentro de la función no afecta a la original.\n \n```c\nvoid intentar_cambiar(int x) {\n    x = 100;   // solo cambia la copia local\n}\n \nint main() {\n    int valor = 5;\n    intentar_cambiar(valor);\n    printf(\"%d\\n\", valor);   // sigue siendo 5\n}\n```\n \nEntonces, ¿cómo modifica una función una variable que vive fuera de ella? La respuesta, ya conocida de la clase anterior, es pasando un **puntero** a esa variable: la función sigue recibiendo una copia, pero esa copia es de la *dirección*, no del valor, y desreferenciando esa dirección la función puede modificar el original.\n \nLos **arreglos** son la única excepción aparente a esta regla, y es importante entenderla bien: como se vio en la Clase 4, el nombre de un arreglo ya es, en la práctica, una dirección. Cuando se \"pasa un arreglo\" a una función, lo que realmente se copia es esa dirección (el puntero al primer elemento), no los datos del arreglo completo. Por eso, modificar `numeros[0]` dentro de una función que recibe `int numeros[]` sí afecta al arreglo original, sin necesidad de escribir explícitamente el operador `&`.\n ",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-5-1-1787381885733",
@@ -580,13 +626,15 @@
             "Falso, en lenguajes como C++ existe el paso por referencia nativa, en C no.",
             "Falso, los argumentos se pasan en los registros o el stack de la llamada, no mediante globales.",
             "Falso, incluso los `struct` enormes se pasan copiando todo su tamaño por valor."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-5-2-1787381885733",
           "type": "reading",
           "title": "Retornando punteros (Ojo con las variables locales)",
-          "readingContent": "## Retornando punteros (Ojo con las variables locales)\n\nLas funciones nos permiten organizar código, pero cuando combinamos funciones con punteros, debemos ser cuidadosos. C siempre pasa los argumentos **por valor**. Si queremos que una función modifique una variable, debemos pasar su dirección de memoria (un puntero).\n\n```c\nvoid duplicar(int *val) {\n    *val = *val * 2;\n}\n```\n\nAdicionalmente, nunca debes retornar la dirección de una variable local definida en una función. Esa memoria se destruye cuando la función termina, lo que provocará fallos en el sistema si se intenta usar luego."
+          "readingContent": "## Retornando punteros (Ojo con las variables locales)\n\nLas funciones nos permiten organizar código, pero cuando combinamos funciones con punteros, debemos ser cuidadosos. C siempre pasa los argumentos **por valor**. Si queremos que una función modifique una variable, debemos pasar su dirección de memoria (un puntero).\n\n```c\nvoid duplicar(int *val) {\n    *val = *val * 2;\n}\n```\n\nAdicionalmente, nunca debes retornar la dirección de una variable local definida en una función. Esa memoria se destruye cuando la función termina, lo que provocará fallos en el sistema si se intenta usar luego.",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-5-2-1787381885733",
@@ -607,7 +655,8 @@
             "Falso, todas las variables locales en el stack poseen una dirección de memoria.",
             "Falso, el compilador permitirá esta acción (quizás arrojando un \"warning\"), pero el error ocurrirá al ejecutar.",
             "Falso, la memoria de las variables locales (stack) se libera automáticamente, usar `free()` sobre ellas corrompe el programa."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "code-5-1787381885733",
@@ -624,9 +673,11 @@
             }
           ],
           "language": "c",
-          "runtimeProfile": "c-gcc"
+          "runtimeProfile": "c-gcc",
+          "estimatedMinutes": 5
         }
-      ]
+      ],
+      "estimatedMinutes": 59
     },
     {
       "id": "class-6-1787381885733",
@@ -636,7 +687,8 @@
           "id": "reading-6-0-1787381885733",
           "type": "reading",
           "title": "El mapa de memoria: cuatro regiones, cuatro propósitos",
-          "readingContent": "## El mapa de memoria: cuatro regiones, cuatro propósitos\n \nCuando el sistema operativo carga y ejecuta un programa en C, organiza su memoria en regiones bien diferenciadas:\n \n- **Segmento de código (text):** contiene las instrucciones binarias del programa (el resultado de la compilación). Es de solo lectura durante la ejecución normal.\n- **Segmento de datos estáticos:** contiene las variables globales y las variables declaradas con `static`, que existen durante toda la vida del programa.\n- **Heap (montón):** memoria que el programa solicita dinámicamente en tiempo de ejecución, típicamente con `malloc`, y que permanece reservada hasta que se libera explícitamente con `free`. Su tamaño puede crecer o reducirse mientras el programa corre.\n- **Stack (pila):** memoria donde viven las **variables locales** de cada función y la información necesaria para retornar correctamente de una llamada (la dirección a la que volver, entre otros datos). Cada vez que se llama a una función se apila un nuevo bloque (*stack frame*); cuando la función termina, ese bloque se libera automáticamente.\nLa diferencia entre stack y heap no es solo de ubicación, sino de **quién administra la memoria**: el stack se gestiona automáticamente (el compilador genera el código para reservar y liberar espacio en cada llamada y retorno de función), mientras que el heap se gestiona manualmente en C (usted debe pedir memoria con `malloc` y, crucialmente, liberarla con `free` cuando ya no la necesita; olvidarlo produce una **fuga de memoria**, *memory leak*). Este mapa de cuatro regiones es exactamente el que un sistema operativo administra y protege para cada proceso, y es la base conceptual sobre la que se construye todo estudio posterior de gestión de memoria.\n "
+          "readingContent": "## El mapa de memoria: cuatro regiones, cuatro propósitos\n \nCuando el sistema operativo carga y ejecuta un programa en C, organiza su memoria en regiones bien diferenciadas:\n \n- **Segmento de código (text):** contiene las instrucciones binarias del programa (el resultado de la compilación). Es de solo lectura durante la ejecución normal.\n- **Segmento de datos estáticos:** contiene las variables globales y las variables declaradas con `static`, que existen durante toda la vida del programa.\n- **Heap (montón):** memoria que el programa solicita dinámicamente en tiempo de ejecución, típicamente con `malloc`, y que permanece reservada hasta que se libera explícitamente con `free`. Su tamaño puede crecer o reducirse mientras el programa corre.\n- **Stack (pila):** memoria donde viven las **variables locales** de cada función y la información necesaria para retornar correctamente de una llamada (la dirección a la que volver, entre otros datos). Cada vez que se llama a una función se apila un nuevo bloque (*stack frame*); cuando la función termina, ese bloque se libera automáticamente.\nLa diferencia entre stack y heap no es solo de ubicación, sino de **quién administra la memoria**: el stack se gestiona automáticamente (el compilador genera el código para reservar y liberar espacio en cada llamada y retorno de función), mientras que el heap se gestiona manualmente en C (usted debe pedir memoria con `malloc` y, crucialmente, liberarla con `free` cuando ya no la necesita; olvidarlo produce una **fuga de memoria**, *memory leak*). Este mapa de cuatro regiones es exactamente el que un sistema operativo administra y protege para cada proceso, y es la base conceptual sobre la que se construye todo estudio posterior de gestión de memoria.\n ",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-6-0-1787381885733",
@@ -657,13 +709,15 @@
             "Falso, el Stack lo gestiona automáticamente el compilador en cada entrada y salida de función.",
             "Falso, este segmento suele ser de solo lectura y el programador no lo altera en ejecución normal.",
             "Falso, la memoria global persiste durante toda la ejecución y no requiere liberación manual."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-6-1-1787381885733",
           "type": "reading",
           "title": "`malloc` vs. `calloc`: reservar con o sin limpieza",
-          "readingContent": "## `malloc` vs. `calloc`: reservar con o sin limpieza\n \nEn el heap, C ofrece dos funciones principales para reservar memoria dinámica:\n \n- **`malloc(n_bytes)`**: reserva `n_bytes` de memoria en el heap y devuelve un puntero al primer byte. El contenido de esa memoria es **indeterminado** (basura): lo que había antes en esas direcciones sigue ahí hasta que usted lo sobreescriba.\n- **`calloc(n, tamaño)`**: reserva espacio para `n` elementos de `tamaño` bytes cada uno (equivalente a `malloc(n * tamaño)`) y, adicionalmente, **inicializa todos los bytes a cero** antes de devolver el puntero.\n```c\n#include <stdlib.h>\n \n// malloc: 5 enteros reservados, valores desconocidos (\"basura\")\nint *a = malloc(5 * sizeof(int));\n \n// calloc: 5 enteros reservados e inicializados a 0\nint *b = calloc(5, sizeof(int));\n```\n \nLa ventaja de `calloc` es que elimina una fuente de bugs difíciles de depurar (leer memoria sin inicializar). Su costo es una operación extra de limpieza que, para arreglos muy grandes, puede ser perceptible en rendimiento. En código de sistemas donde cada nanosegundo importa, `malloc` seguido de inicialización manual es preferible cuando se sabe exactamente qué valores se van a escribir de todas formas.\n \nAmbas funciones devuelven `NULL` si no hay memoria disponible: siempre verifique el retorno antes de usar el puntero.\n "
+          "readingContent": "## `malloc` vs. `calloc`: reservar con o sin limpieza\n \nEn el heap, C ofrece dos funciones principales para reservar memoria dinámica:\n \n- **`malloc(n_bytes)`**: reserva `n_bytes` de memoria en el heap y devuelve un puntero al primer byte. El contenido de esa memoria es **indeterminado** (basura): lo que había antes en esas direcciones sigue ahí hasta que usted lo sobreescriba.\n- **`calloc(n, tamaño)`**: reserva espacio para `n` elementos de `tamaño` bytes cada uno (equivalente a `malloc(n * tamaño)`) y, adicionalmente, **inicializa todos los bytes a cero** antes de devolver el puntero.\n```c\n#include <stdlib.h>\n \n// malloc: 5 enteros reservados, valores desconocidos (\"basura\")\nint *a = malloc(5 * sizeof(int));\n \n// calloc: 5 enteros reservados e inicializados a 0\nint *b = calloc(5, sizeof(int));\n```\n \nLa ventaja de `calloc` es que elimina una fuente de bugs difíciles de depurar (leer memoria sin inicializar). Su costo es una operación extra de limpieza que, para arreglos muy grandes, puede ser perceptible en rendimiento. En código de sistemas donde cada nanosegundo importa, `malloc` seguido de inicialización manual es preferible cuando se sabe exactamente qué valores se van a escribir de todas formas.\n \nAmbas funciones devuelven `NULL` si no hay memoria disponible: siempre verifique el retorno antes de usar el puntero.\n ",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-6-1-1787381885733",
@@ -684,13 +738,15 @@
             "Falso, ambas devuelven punteros `void*` que pueden ser usados para cualquier tipo.",
             "Falso, la memoria obtenida con `calloc` también debe ser devuelta mediante `free()`.",
             "Falso, ambas funciones actúan sobre la memoria dinámica en la región del Heap."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "reading-6-2-1787381885733",
           "type": "reading",
           "title": "Memory Leaks y Free",
-          "readingContent": "## Memory Leaks y Free\n\nCuando solicitas memoria al Heap mediante `malloc` o `calloc`, esa memoria te pertenece hasta que explícitamente le digas al sistema operativo que ya no la necesitas usando `free()`. Si tu programa pierde el puntero que apuntaba a esa memoria sin haberla liberado, se produce una **fuga de memoria** (memory leak).\n\n```c\nint *arr = malloc(5 * sizeof(int));\n// ... usar arr ...\nfree(arr); // Devolviendo la memoria\narr = NULL; // Buena practica\n```\n\nEn programas de larga duración, como los demonios de sistemas operativos, olvidar hacer `free` puede consumir toda la RAM del equipo."
+          "readingContent": "## Memory Leaks y Free\n\nCuando solicitas memoria al Heap mediante `malloc` o `calloc`, esa memoria te pertenece hasta que explícitamente le digas al sistema operativo que ya no la necesitas usando `free()`. Si tu programa pierde el puntero que apuntaba a esa memoria sin haberla liberado, se produce una **fuga de memoria** (memory leak).\n\n```c\nint *arr = malloc(5 * sizeof(int));\n// ... usar arr ...\nfree(arr); // Devolviendo la memoria\narr = NULL; // Buena practica\n```\n\nEn programas de larga duración, como los demonios de sistemas operativos, olvidar hacer `free` puede consumir toda la RAM del equipo.",
+          "estimatedMinutes": 15
         },
         {
           "id": "mcq-6-2-1787381885733",
@@ -711,7 +767,8 @@
             "Falso, C no posee un recolector de basura (Garbage Collector).",
             "Falso, el compilador no puede intervenir ni corregir el binario en tiempo de ejecución de esta forma.",
             "Falso, el programa no se detiene a menos que el sistema operativo se quede sin memoria (OOM killer)."
-          ]
+          ],
+          "estimatedMinutes": 3
         },
         {
           "id": "code-6-1787381885733",
@@ -728,9 +785,11 @@
             }
           ],
           "language": "c",
-          "runtimeProfile": "c-gcc"
+          "runtimeProfile": "c-gcc",
+          "estimatedMinutes": 5
         }
-      ]
+      ],
+      "estimatedMinutes": 59
     },
     {
       "id": "class-7-1787381885733",
@@ -751,9 +810,11 @@
             }
           ],
           "language": "c",
-          "runtimeProfile": "c-gcc"
+          "runtimeProfile": "c-gcc",
+          "estimatedMinutes": 5
         }
-      ]
+      ],
+      "estimatedMinutes": 5
     }
   ],
   "skills": [
@@ -768,5 +829,6 @@
     "Dominar el uso de punteros y aritmética de punteros.",
     "Gestionar memoria dinámica manualmente con malloc y free.",
     "Agrupar datos complejos utilizando structs y pasarlos por referencia."
-  ]
+  ],
+  "estimatedMinutes": 418
 }
