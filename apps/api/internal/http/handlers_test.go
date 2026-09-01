@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"koko/api/internal/domain"
-	"koko/api/internal/repository"
 	"koko/api/internal/mail"
+	"koko/api/internal/repository"
 	"koko/api/internal/usecase"
 )
 
@@ -42,7 +42,7 @@ func newTestFixture() *testFixture {
 	// Seed bootstrap users
 	hashed, _ := usecase.HashPassword("user123")
 	store.SaveUser(domain.User{ID: "u-base", Email: "user@koko.dev", Password: hashed, Username: "pinguinodinamico", Role: domain.RoleUser, Plan: domain.PlanBase, GlobalXP: 100, IsActive: true})
-	
+
 	hashedAdmin, _ := usecase.HashPassword("admin123")
 	store.SaveUser(domain.User{ID: "u-admin", Email: "admin@koko.dev", Password: hashedAdmin, Username: "admin", Role: domain.RoleAdmin, IsActive: true})
 
@@ -240,7 +240,6 @@ func TestReportReply(t *testing.T) {
 		t.Fatalf("expected reply id reply-1, got %q", payload.ReplyID)
 	}
 }
-
 
 func TestAdminCatalogPublishRollbackLifecycle(t *testing.T) {
 	fx := newTestFixture()
@@ -529,7 +528,6 @@ func TestRankingsAndShopFlow(t *testing.T) {
 	}
 }
 
-
 func TestInstructorEndpointsRejectLearnerRole(t *testing.T) {
 	fx := newTestFixture()
 	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
@@ -562,7 +560,6 @@ func TestInstructorEndpointsRejectLearnerRole(t *testing.T) {
 		t.Fatalf("expected access_attempt audit log after denied instructor endpoint")
 	}
 }
-
 
 func TestCourseProgressAndActivityFeed(t *testing.T) {
 	fx := newTestFixture()
@@ -685,8 +682,6 @@ func TestSaveCourseProgressAwardsXPOnFirstCompletion(t *testing.T) {
 	}
 }
 
-
-
 func TestReportClientErrorTelemetry(t *testing.T) {
 	fx := newTestFixture()
 	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
@@ -736,12 +731,6 @@ func TestReportClientErrorTelemetryInvalidPayload(t *testing.T) {
 		t.Fatalf("expected 400 for missing message, got %d", resp.Code)
 	}
 }
-
-
-
-
-
-
 
 func TestAdminMonitorManagementAndMetrics(t *testing.T) {
 	fx := newTestFixture()
@@ -1439,6 +1428,28 @@ func TestInstructorSubmitProposal(t *testing.T) {
 		return
 	}
 	t.Logf("Proposal returned %d: %s", resp.Code, resp.Body.String())
+}
+
+func TestProposalCannotBeReviewedTwice(t *testing.T) {
+	fx := newTestFixture()
+	auth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+	proposal, err := fx.service.SubmitProposal("u-instructor", usecase.ProposalSubmissionRequest{
+		Title: "Nuevo curso", Target: "learning_path", Operation: "create", EntityID: "lp-review-once",
+		Summary:      "Solicitud para comprobar que una propuesta no se procesa dos veces.",
+		LearningPath: &domain.LearningPath{ID: "lp-review-once", Slug: "lp-review-once", Domain: "cs", Title: "Revisión única", Description: "Curso de prueba", Level: "beginner"},
+	})
+	if err != nil {
+		t.Fatalf("submit proposal: %v", err)
+	}
+
+	first := performRequest(fx.router, http.MethodPost, "/admin/proposals/"+proposal.ID+"/approve", auth, []byte(`{"note":"ok"}`))
+	if first.Code != http.StatusOK {
+		t.Fatalf("first review status = %d, want 200", first.Code)
+	}
+	second := performRequest(fx.router, http.MethodPost, "/admin/proposals/"+proposal.ID+"/reject", auth, []byte(`{"note":"duplicate"}`))
+	if second.Code != http.StatusConflict {
+		t.Fatalf("second review status = %d, want 409", second.Code)
+	}
 }
 
 func TestInstructorMyProposals(t *testing.T) {

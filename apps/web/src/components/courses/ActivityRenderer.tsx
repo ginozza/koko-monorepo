@@ -4,15 +4,16 @@ import hljs from "highlight.js";
 import "highlight.js/styles/github-dark.css";
 import katex from "katex";
 
+import mermaid from "mermaid";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { playSound } from "@/lib/sound";
 import { ExamRenderer } from "./ExamRenderer";
 import { ProjectNotebook } from "./ProjectNotebook";
 import { KokoWatermark } from "./KokoWatermark";
-import { Play, Trash2, MessageSquare, ExternalLink } from "lucide-react";
+import { Play, Trash2, MessageSquare, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
 
-type ActivityType = "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code" | "forum";
+type ActivityType = "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code" | "forum" | "process";
 
 interface ContentActivity {
   id: string;
@@ -358,24 +359,427 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
       onComplete={(score) => onComplete(activity.id, score)} />;
   }
 
+  // --- process ---
+  if (activity.type === "process") {
+    return <ProcessExerciseUI activity={activity} codeDraft={codeDraft} setCodeDraft={setCodeDraft} editorLanguage={editorLanguage} evaluatingCode={evaluatingCode} output={output} runOutput={runOutput} editorContainerRef={editorContainerRef} editorHeight={editorHeight} completed={completed} onRunCode={handleRunCode} onCodeSubmit={handleCodeSubmit} onClear={() => { setRunOutput(""); setOutput([]); }} />;
+  }
+
   // --- code / lab (default) ---
   return <CodeExerciseUI activity={activity} codeDraft={codeDraft} setCodeDraft={setCodeDraft} editorLanguage={editorLanguage} evaluatingCode={evaluatingCode} output={output} runOutput={runOutput} editorContainerRef={editorContainerRef} editorHeight={editorHeight} completed={completed} onRunCode={handleRunCode} onCodeSubmit={handleCodeSubmit} onClear={() => { setRunOutput(""); setOutput([]); }} />;
 };
 
 // ═══════════════════════════════════════════════
+// Fullscreen Wrapper
+// ═══════════════════════════════════════════════
+function FullscreenWrapper({ isFullscreen, onToggle, children, title }: { isFullscreen: boolean, onToggle: () => void, children: React.ReactNode, title?: string }) {
+  if (isFullscreen) {
+    return (
+      <div className="fixed inset-0 z-50 flex flex-col bg-background/95 backdrop-blur-sm p-4 md:p-8">
+        <div className="flex justify-between items-center mb-4 shrink-0 max-w-7xl mx-auto w-full">
+          <h2 className="text-lg font-semibold text-foreground">{title || "Modo Pantalla Grande"}</h2>
+          <Button variant="outline" size="sm" onClick={onToggle} className="gap-2">
+            <Minimize2 size={16} /> Salir
+          </Button>
+        </div>
+        <div className="flex-1 min-h-0 w-full max-w-7xl mx-auto flex flex-col">
+          {children}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="relative flex flex-col flex-1">
+      <div className="absolute top-2 right-2 z-10">
+        <Button variant="ghost" size="icon" onClick={onToggle} className="h-8 w-8 bg-background/50 backdrop-blur-sm hover:bg-background/80" title="Pantalla grande">
+          <Maximize2 size={16} />
+        </Button>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════
+// Terminal Block
+// ═══════════════════════════════════════════════
+function TerminalBlock({ fileName, evaluatingCode, runOutput, output, completed, runCmd, onRunCode, onClear }: any) {
+  const prompt = <span><span className="text-[#4e9a06]">koko@academy</span><span className="text-[#c0c0c0]">:</span><span className="text-[#4e9a06]/70">~</span><span className="text-[#c0c0c0]">$ </span></span>;
+  return (
+    <div className="shrink-0 rounded-md border border-[#111] bg-[#0c0c0c] overflow-hidden flex flex-col min-h-[120px]">
+      <div className="flex items-center justify-between bg-[#141414] px-3 py-1.5 border-b border-[#1a1a1a]">
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]"></span>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]"></span>
+            <span className="w-2.5 h-2.5 rounded-full bg-[#27ca40]"></span>
+          </span>
+          <span className="text-[11px] text-[#888] font-mono ml-2">{fileName} — terminal</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <button type="button" onClick={() => void onRunCode()} disabled={evaluatingCode}
+            className="p-1 rounded text-[#4e9a06] hover:bg-[#1a1a1a] disabled:opacity-40 transition" title="Ejecutar">
+            <Play size={14} />
+          </button>
+          <button type="button" onClick={onClear}
+            className="p-1 rounded text-[#cc0000] hover:bg-[#1a1a1a] transition" title="Limpiar">
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+      <div className="p-3 font-mono text-xs flex-1 overflow-y-auto">
+        {evaluatingCode ? (
+          <div>{prompt}<span className="text-[#c0c0c0]">{runCmd}</span></div>
+        ) : (runOutput || output?.length > 0) ? (
+          <div>
+            <div className="mb-1">{prompt}<span className="text-[#c0c0c0]">{runCmd}</span></div>
+            {runOutput ? <pre className="whitespace-pre-wrap m-0 text-[#aaa]">{runOutput}</pre> : null}
+            {output?.length > 0 ? <div className="space-y-1 mt-1">{output.map((item: any, index: number) => {
+              const isOnlyExpected = (!item.input || !item.input.trim()) && item.expected;
+              const isSynthetic = (!item.input || !item.input.trim()) && (!item.expected || !item.expected.trim());
+              return (
+              <div key={index} className="border-b border-[#1a1a1a] pb-1 last:border-0">
+                {isSynthetic ? (
+                  <span className="text-[#aaa]"><pre className="inline whitespace-pre-wrap">{item.actual || "(sin salida)"}</pre></span>
+                ) : (
+                  <>
+                    <span className={item.passed ? "text-[#4e9a06]" : "text-[#cc0000]"}>{item.passed ? "✓" : "✗"} {isOnlyExpected && output.length === 1 ? "Evaluación de Salida" : `Caso ${index + 1}`}</span>
+                    {!isOnlyExpected && <><br /><span className="text-[#555]">Entrada: <pre className="inline whitespace-pre-wrap">{item.input || "∅"}</pre></span></>}
+                    <br />
+                    <span className="text-[#555]">Esperado: <pre className="inline whitespace-pre-wrap">{item.expected || "∅"}</pre></span><br />
+                    <span className="text-[#aaa]">Obtenido: <pre className="inline whitespace-pre-wrap">{item.actual || "(sin salida)"}</pre></span>
+                  </>
+                )}
+              </div>
+              );
+            })}</div> : null}
+            {completed && output?.every((item: any) => item.passed) && (
+              <div className="mt-2 text-[#4e9a06] font-bold">¡Excelente! Tu respuesta es correcta.</div>
+            )}
+            <div className="mt-1">{prompt}<span className="text-[#4e9a06]/30 animate-pulse">▊</span></div>
+          </div>
+        ) : (
+          <div>{prompt}<span className="text-[#4e9a06]/30 animate-pulse">▊</span></div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════
+// Process Tree Simulator — static analysis of C
+// Handles: fork(), pipe(), wait(), signal/kill, exit, if/else branching
+// ═══════════════════════════════════════════════
+
+interface ProcessNode {
+  id: string;
+  pid: number;
+  ppid: number;
+  label: string;
+  actions: string[];
+  children: ProcessNode[];
+  exited: boolean;
+  waitTarget?: string;
+}
+
+function generateProcessMermaid(code: string): string {
+  const stripped = code.replace(/\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
+  const lines = stripped.split("\n").map(l => l.trim()).filter(Boolean);
+
+  let nextPid = 1000;
+  const allocPid = () => nextPid++;
+
+  // Collect all pipe declarations
+  const pipeDecls: string[] = [];
+  const pipeRe = /int\s+(\w+)\s*\[\s*2\s*\]/g;
+  let pm: RegExpExecArray | null;
+  while ((pm = pipeRe.exec(stripped)) !== null) {
+    pipeDecls.push(pm[1]);
+  }
+
+  // Find pipe() calls with their fd array name
+  const pipeCalls: string[] = [];
+  const pipeCallRe = /pipe\s*\(\s*(\w+)\s*\)/g;
+  while ((pm = pipeCallRe.exec(stripped)) !== null) {
+    pipeCalls.push(pm[1]);
+  }
+
+  // Count fork() calls and their context
+  const forkPositions: number[] = [];
+  lines.forEach((line, i) => {
+    if (/\bfork\s*\(\s*\)/.test(line)) {
+      forkPositions.push(i);
+    }
+  });
+
+  // Build tree by simulating fork calls
+  const root: ProcessNode = {
+    id: "P0",
+    pid: allocPid(),
+    ppid: 0,
+    label: "main()",
+    actions: [],
+    children: [],
+    exited: false,
+  };
+
+  // Simple heuristic simulation: walk through code and fork
+  function simulateProcess(node: ProcessNode, startLine: number, codeLines: string[], isChild: boolean, forkReturnValue: string) {
+    let i = startLine;
+    let depth = 0;
+    let inIfBlock = false;
+    let inElseBlock = false;
+    let ifBranchFor: "parent" | "child" | null = null;
+    let braceDepthAtIf = 0;
+
+    while (i < codeLines.length) {
+      const line = codeLines[i];
+
+      // Track braces for scope
+      const opens = (line.match(/{/g) || []).length;
+      const closes = (line.match(/}/g) || []).length;
+
+      // Detect pipe() call
+      if (/\bpipe\s*\(/.test(line)) {
+        const m = line.match(/pipe\s*\(\s*(\w+)\s*\)/);
+        node.actions.push(`pipe(${m ? m[1] : "fd"})`);
+      }
+
+      // Detect wait()
+      if (/\bwait\s*\(/.test(line) || /\bwaitpid\s*\(/.test(line)) {
+        node.actions.push("wait()");
+        node.waitTarget = "child";
+      }
+
+      // Detect signal / kill
+      if (/\bsignal\s*\(/.test(line)) {
+        const m = line.match(/signal\s*\(\s*(\w+)/);
+        node.actions.push(`signal(${m ? m[1] : "SIG"})`);
+      }
+      if (/\bkill\s*\(/.test(line)) {
+        const m = line.match(/kill\s*\(\s*([^,)]+)/);
+        node.actions.push(`kill(${m ? m[1].trim() : "pid"})`);
+      }
+
+      // Detect exit
+      if (/\bexit\s*\(/.test(line)) {
+        const m = line.match(/exit\s*\(\s*(\d+)\s*\)/);
+        node.actions.push(`exit(${m ? m[1] : "0"})`);
+        node.exited = true;
+      }
+
+      // Detect printf / puts
+      if (/\bprintf\s*\(/.test(line) || /\bputs\s*\(/.test(line)) {
+        const m = line.match(/(?:printf|puts)\s*\(\s*"([^"]*?)"/);
+        if (m) {
+          const text = m[1].replace(/\\n/g, "").trim();
+          if (text.length > 0 && text.length <= 30) {
+            node.actions.push(`"${text}"`);
+          }
+        }
+      }
+
+      // Detect fork()
+      if (/\bfork\s*\(\s*\)/.test(line)) {
+        const childPid = allocPid();
+        const childNode: ProcessNode = {
+          id: `P${childPid - 1000}`,
+          pid: childPid,
+          ppid: node.pid,
+          label: `Hijo`,
+          actions: [],
+          children: [],
+          exited: false,
+        };
+        node.children.push(childNode);
+
+        // Check if followed by if/else pattern for pid == 0 / pid > 0
+        const nextLines = codeLines.slice(i + 1, i + 4).join(" ");
+        const hasIfChild = /if\s*\(\s*\w*\s*==\s*0\s*\)/.test(nextLines) || /if\s*\(\s*\w*\s*<\s*0\s*\)/.test(nextLines);
+        const hasIfParent = /if\s*\(\s*\w*\s*>\s*0\s*\)/.test(nextLines);
+
+        if (hasIfChild || hasIfParent) {
+          // Scan ahead for the if/else blocks and simulate each
+          let j = i + 1;
+          let ifStarted = false;
+          let elseStarted = false;
+          let ifLines: string[] = [];
+          let elseLines: string[] = [];
+          let braceCount = 0;
+
+          while (j < codeLines.length) {
+            const cl = codeLines[j];
+            if (!ifStarted && /\bif\s*\(/.test(cl)) {
+              ifStarted = true;
+              braceCount = (cl.match(/{/g) || []).length - (cl.match(/}/g) || []).length;
+              if (braceCount <= 0 && cl.includes("{")) braceCount = 1;
+              j++;
+              continue;
+            }
+            if (ifStarted && !elseStarted) {
+              braceCount += (cl.match(/{/g) || []).length;
+              braceCount -= (cl.match(/}/g) || []).length;
+              if (braceCount <= 0 || /^\s*}\s*else/.test(cl)) {
+                if (/else/.test(cl)) {
+                  elseStarted = true;
+                  braceCount = (cl.match(/{/g) || []).length - (cl.match(/}/g) || []).length;
+                  if (braceCount <= 0 && cl.includes("{")) braceCount = 1;
+                  j++;
+                  continue;
+                }
+                break;
+              }
+              ifLines.push(cl);
+            }
+            if (elseStarted) {
+              braceCount += (cl.match(/{/g) || []).length;
+              braceCount -= (cl.match(/}/g) || []).length;
+              if (braceCount <= 0) break;
+              elseLines.push(cl);
+            }
+            j++;
+          }
+
+          // Determine which block is child (pid == 0) vs parent
+          const ifIsChild = hasIfChild;
+          const childLines = ifIsChild ? ifLines : elseLines;
+          const parentLines = ifIsChild ? elseLines : ifLines;
+
+          simulateProcess(childNode, 0, childLines, true, "0");
+          simulateProcess(node, 0, parentLines, false, String(childPid));
+
+          i = j + 1;
+          continue;
+        }
+
+        // No if/else — both parent and child continue executing remaining code
+        simulateProcess(childNode, i + 1, codeLines, true, "0");
+      }
+
+      depth += opens - closes;
+      i++;
+    }
+  }
+
+  simulateProcess(root, 0, lines, false, "-1");
+
+  // Generate Mermaid from tree
+  let chart = "graph TD\n";
+  const nodeStyles: string[] = [];
+
+  function renderNode(node: ProcessNode, depth: number) {
+    const actionsStr = node.actions.length > 0 ? `\\n${node.actions.slice(0, 3).join(", ")}` : "";
+    const pidLabel = `PID ${node.pid}`;
+    const displayLabel = depth === 0 ? `main\\n${pidLabel}${actionsStr}` : `${node.label}\\n${pidLabel}${actionsStr}`;
+
+    if (node.exited) {
+      chart += `  ${node.id}["${displayLabel}\\n⏹ exit"]\n`;
+      nodeStyles.push(`style ${node.id} fill:#1a1a2e,stroke:#e94560,color:#e94560`);
+    } else if (node.waitTarget) {
+      chart += `  ${node.id}["${displayLabel}\\n⏳ wait"]\n`;
+      nodeStyles.push(`style ${node.id} fill:#1a1a2e,stroke:#f39c12,color:#f39c12`);
+    } else if (depth === 0) {
+      chart += `  ${node.id}["${displayLabel}"]\n`;
+      nodeStyles.push(`style ${node.id} fill:#1a1a2e,stroke:#4e9a06,color:#4e9a06`);
+    } else {
+      chart += `  ${node.id}["${displayLabel}"]\n`;
+      nodeStyles.push(`style ${node.id} fill:#1a1a2e,stroke:#3498db,color:#3498db`);
+    }
+
+    for (const child of node.children) {
+      chart += `  ${node.id} -->|fork| ${child.id}\n`;
+      renderNode(child, depth + 1);
+    }
+  }
+
+  renderNode(root, 0);
+
+  // Add pipe connections
+  if (pipeCalls.length > 0) {
+    pipeCalls.forEach((fd, idx) => {
+      const pipeId = `PIPE${idx}`;
+      chart += `  ${pipeId}(("${fd}[]\\n🔗 pipe"))\n`;
+      nodeStyles.push(`style ${pipeId} fill:#0d1117,stroke:#9b59b6,color:#9b59b6`);
+      chart += `  P0 -.->|pipe| ${pipeId}\n`;
+      // Connect children to pipe if they exist
+      if (root.children.length > 0) {
+        root.children.forEach(child => {
+          chart += `  ${pipeId} -.-> ${child.id}\n`;
+        });
+      }
+    });
+  }
+
+  chart += nodeStyles.map(s => `  ${s}`).join("\n") + "\n";
+  return chart;
+}
+
+function ProcessExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, evaluatingCode, output, runOutput, editorContainerRef, editorHeight, completed, onRunCode, onCodeSubmit, onClear }: any) {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const lang = editorLanguage;
+  const fileName = lang === "c" ? "main.c" : lang === "cpp" ? "main.cpp" : "main." + lang;
+  const runCmd = lang === "c" ? `gcc ${fileName} -o main && ./main` : lang === "cpp" ? `g++ ${fileName} -o main && ./main` : `./${fileName}`;
+  
+  const [mermaidChart, setMermaidChart] = useState(generateProcessMermaid(codeDraft));
+  const mermaidContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setMermaidChart(generateProcessMermaid(codeDraft));
+  }, [codeDraft]);
+
+  useEffect(() => {
+    if (mermaidContainerRef.current && mermaidChart) {
+      mermaid.initialize({ startOnLoad: false, theme: 'dark', flowchart: { htmlLabels: true, curve: 'basis' } });
+      const id = `mermaid-svg-${Date.now()}`;
+      mermaid.render(id, mermaidChart).then((result) => {
+        if (mermaidContainerRef.current) {
+          mermaidContainerRef.current.innerHTML = result.svg;
+        }
+      }).catch(e => { /* ignore typing syntax errors */ });
+    }
+  }, [mermaidChart]);
+
+  return (
+    <FullscreenWrapper isFullscreen={isFullscreen} onToggle={() => setIsFullscreen(!isFullscreen)} title={activity.title || "Ejercicio de Procesos"}>
+      <Card className={`border-border/60 bg-background/60 flex flex-col flex-1 min-h-0`}>
+        <CardContent className={`gap-4 flex flex-col p-3 md:p-4 flex-1 min-h-0`}>
+          {activity.statement && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert shrink-0 overflow-x-auto" dangerouslySetInnerHTML={{ __html: renderMarkdown(activity.statement) }} />}
+          
+          <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 min-h-[400px]`}>
+            <div className="flex flex-col gap-2 min-h-0">
+               <div ref={editorContainerRef} className={`overflow-hidden rounded-md border border-border/60 relative flex-1 min-h-[250px]`}>
+                 <KokoWatermark />
+                 <Editor height="100%" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")} theme="vs-dark"
+                   options={{ minimap: { enabled: false }, fontSize: 15, lineNumbers: "on", automaticLayout: true, scrollBeyondLastLine: false, tabSize: 2, padding: { top: 12, bottom: 12 }, fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace" }} />
+               </div>
+               
+               <TerminalBlock fileName={fileName} evaluatingCode={evaluatingCode} runOutput={runOutput} output={output} completed={completed} runCmd={runCmd} onRunCode={onRunCode} onClear={onClear} />
+
+               <div className="shrink-0 mt-1">
+                 {!completed && (
+                   <Button type="button" onClick={() => void onCodeSubmit()} disabled={evaluatingCode} size="sm" className="w-full">
+                     {evaluatingCode ? "Evaluando..." : "Enviar respuesta"}
+                   </Button>
+                 )}
+               </div>
+            </div>
+
+            <div className="rounded-md border border-border/60 bg-[#0d1117] relative flex items-center justify-center p-4 min-h-[250px] overflow-hidden">
+               <div className="absolute top-2 left-3 z-10 text-xs text-muted-foreground font-mono bg-black/50 px-2 py-1 rounded">Jerarquía de Procesos</div>
+               <div ref={mermaidContainerRef} className="w-full h-full flex items-center justify-center overflow-auto" />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </FullscreenWrapper>
+  );
+}
+
+// ═══════════════════════════════════════════════
 // Shared code UI (used by code/lab/project)
 // ═══════════════════════════════════════════════
 
-function CodeExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, evaluatingCode, output, runOutput, editorContainerRef, editorHeight, completed, onRunCode, onCodeSubmit, onClear }: {
-  activity: ContentActivity;
-  codeDraft: string; setCodeDraft: (v: string) => void;
-  editorLanguage: string; evaluatingCode: boolean;
-  output: Array<{ input: string; expected: string; actual: string; passed: boolean }>;
-  runOutput: string;
-  editorContainerRef: React.RefObject<HTMLDivElement | null>; editorHeight: number;
-  completed: boolean;
-  onRunCode: () => Promise<void>; onCodeSubmit: () => Promise<void>; onClear: () => void;
-}) {
+function CodeExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, evaluatingCode, output, runOutput, editorContainerRef, editorHeight, completed, onRunCode, onCodeSubmit, onClear }: any) {
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const lang = editorLanguage;
   const fileName = lang === "c" ? "main.c" : lang === "cpp" ? "main.cpp" : lang === "python" ? "main.py" : lang === "java" ? "Main.java" : "main." + lang;
   const runCmd = lang === "c" ? `gcc ${fileName} -o main && ./main`
@@ -383,83 +787,30 @@ function CodeExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, eva
     : lang === "python" ? `python ${fileName}`
     : lang === "java" ? `javac ${fileName} && java Main`
     : `./${fileName}`;
-  const prompt = <span><span className="text-[#4e9a06]">koko@academy</span><span className="text-[#c0c0c0]">:</span><span className="text-[#4e9a06]/70">~</span><span className="text-[#c0c0c0]">$ </span></span>;
+  
   return (
-    <Card className="border-border/60 bg-background/60 flex flex-col">
-      <CardContent className="gap-2 flex flex-col p-3 md:p-4">
-        {activity.statement && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert shrink-0 overflow-x-auto" dangerouslySetInnerHTML={{ __html: renderMarkdown(activity.statement) }} />}
-        <div ref={editorContainerRef} className="overflow-hidden rounded-md border border-border/60 relative min-h-[300px]">
-          <KokoWatermark />
-          <Editor height={editorHeight + "px"} language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")} theme="vs-dark"
-            options={{ minimap: { enabled: false }, fontSize: 15, lineNumbers: "on", automaticLayout: true, scrollBeyondLastLine: false, overviewRulerLanes: 0, hideCursorInOverviewRuler: true, overviewRulerBorder: false, tabSize: 2, wordWrap: "off", padding: { top: 12, bottom: 12 }, fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace", fontLigatures: true, renderWhitespace: "boundary", cursorBlinking: "smooth", smoothScrolling: true }} />
-        </div>
-        {/* Terminal hacker style */}
-        <div className="shrink-0 rounded-md border border-[#111] bg-[#0c0c0c] overflow-hidden">
-          <div className="flex items-center justify-between bg-[#141414] px-3 py-1.5 border-b border-[#1a1a1a]">
-            <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]"></span>
-                <span className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]"></span>
-                <span className="w-2.5 h-2.5 rounded-full bg-[#27ca40]"></span>
-              </span>
-              <span className="text-[11px] text-[#888] font-mono ml-2">{fileName} — terminal</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <button type="button" onClick={() => void onRunCode()} disabled={evaluatingCode}
-                className="p-1 rounded text-[#4e9a06] hover:bg-[#1a1a1a] disabled:opacity-40 transition" title="Ejecutar">
-                <Play size={14} />
-              </button>
-              <button type="button" onClick={onClear}
-                className="p-1 rounded text-[#cc0000] hover:bg-[#1a1a1a] transition" title="Limpiar">
-                <Trash2 size={14} />
-              </button>
-            </div>
+    <FullscreenWrapper isFullscreen={isFullscreen} onToggle={() => setIsFullscreen(!isFullscreen)} title={activity.title || "Ejercicio de Código"}>
+      <Card className={`border-border/60 bg-background/60 flex flex-col flex-1 min-h-0`}>
+        <CardContent className={`gap-2 flex flex-col p-3 md:p-4 flex-1 min-h-0`}>
+          {activity.statement && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert shrink-0 overflow-x-auto" dangerouslySetInnerHTML={{ __html: renderMarkdown(activity.statement) }} />}
+          <div ref={editorContainerRef} className={`overflow-hidden rounded-md border border-border/60 relative flex-1 min-h-[300px]`}>
+            <KokoWatermark />
+            <Editor height="100%" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")} theme="vs-dark"
+              options={{ minimap: { enabled: false }, fontSize: 15, lineNumbers: "on", automaticLayout: true, scrollBeyondLastLine: false, overviewRulerLanes: 0, hideCursorInOverviewRuler: true, overviewRulerBorder: false, tabSize: 2, wordWrap: "off", padding: { top: 12, bottom: 12 }, fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace", fontLigatures: true, renderWhitespace: "boundary", cursorBlinking: "smooth", smoothScrolling: true }} />
           </div>
-          <div className="p-3 font-mono text-xs min-h-[36px] max-h-[150px] overflow-y-auto">
-            {evaluatingCode ? (
-              <div>{prompt}<span className="text-[#c0c0c0]">{runCmd}</span></div>
-            ) : (runOutput || output.length > 0) ? (
-              <div>
-                <div className="mb-1">{prompt}<span className="text-[#c0c0c0]">{runCmd}</span></div>
-                {runOutput ? <pre className="whitespace-pre-wrap m-0 text-[#aaa]">{runOutput}</pre> : null}
-                {output.length > 0 ? <div className="space-y-1 mt-1">{output.map((item, index) => {
-                  const isOnlyExpected = (!item.input || !item.input.trim()) && item.expected;
-                  const isSynthetic = (!item.input || !item.input.trim()) && (!item.expected || !item.expected.trim());
-                  return (
-                  <div key={index} className="border-b border-[#1a1a1a] pb-1 last:border-0">
-                    {isSynthetic ? (
-                      <span className="text-[#aaa]"><pre className="inline whitespace-pre-wrap">{item.actual || "(sin salida)"}</pre></span>
-                    ) : (
-                      <>
-                        <span className={item.passed ? "text-[#4e9a06]" : "text-[#cc0000]"}>{item.passed ? "✓" : "✗"} {isOnlyExpected && output.length === 1 ? "Evaluación de Salida" : `Caso ${index + 1}`}</span>
-                        {!isOnlyExpected && <><br /><span className="text-[#555]">Entrada: <pre className="inline whitespace-pre-wrap">{item.input || "∅"}</pre></span></>}
-                        <br />
-                        <span className="text-[#555]">Esperado: <pre className="inline whitespace-pre-wrap">{item.expected || "∅"}</pre></span><br />
-                        <span className="text-[#aaa]">Obtenido: <pre className="inline whitespace-pre-wrap">{item.actual || "(sin salida)"}</pre></span>
-                      </>
-                    )}
-                  </div>
-                  );
-                })}</div> : null}
-                {completed && output.every(item => item.passed) && (
-                  <div className="mt-2 text-[#4e9a06] font-bold">¡Excelente! Tu respuesta es correcta.</div>
-                )}
-                <div className="mt-1">{prompt}<span className="text-[#4e9a06]/30 animate-pulse">▊</span></div>
-              </div>
-            ) : (
-              <div>{prompt}<span className="text-[#4e9a06]/30 animate-pulse">▊</span></div>
+          
+          <TerminalBlock fileName={fileName} evaluatingCode={evaluatingCode} runOutput={runOutput} output={output} completed={completed} runCmd={runCmd} onRunCode={onRunCode} onClear={onClear} />
+          
+          <div className="shrink-0 mt-1">
+            {!completed && (
+              <Button type="button" onClick={() => void onCodeSubmit()} disabled={evaluatingCode} size="sm" className="w-full">
+                {evaluatingCode ? "Evaluando..." : "Enviar respuesta"}
+              </Button>
             )}
           </div>
-        </div>
-        <div className="shrink-0">
-          {!completed && (
-            <Button type="button" onClick={() => void onCodeSubmit()} disabled={evaluatingCode} size="sm" className="w-full">
-              {evaluatingCode ? "Evaluando..." : "Enviar respuesta"}
-            </Button>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </FullscreenWrapper>
   );
 }
 

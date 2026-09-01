@@ -89,11 +89,23 @@ export function AdminMedia() {
         <div className="bg-background border border-cream-border p-6 rounded-xl shadow-sm mb-8">
           {activeTab === "upload" && (
             <div className="space-y-4">
-              <p className="text-warm-gray">Sube una imagen desde tu computadora para alojarla en MinIO.</p>
+              <p className="text-warm-gray">Sube una imagen PNG, JPEG, GIF o WebP desde tu computadora para alojarla en Koko.</p>
+              <p className="text-sm text-muted-foreground">Tamaño máximo: 10 MB por imagen.</p>
               <input 
                 type="file" 
-                accept="image/*" 
-                onChange={(e) => setFile(e.target.files?.[0] || null)}
+                accept="image/png,image/jpeg,image/gif,image/webp"
+                onChange={(e) => {
+                  const selected = e.target.files?.[0] || null;
+                  setResultUrl(null);
+                  if (selected && selected.size > 10 * 1024 * 1024) {
+                    setFile(null);
+                    setError("El archivo supera el límite de 10 MB.");
+                    e.target.value = "";
+                    return;
+                  }
+                  setError(null);
+                  setFile(selected);
+                }}
                 className="block w-full text-sm text-warm-gray file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-terracotta/10 file:text-terracotta hover:file:bg-terracotta/20"
               />
               <button 

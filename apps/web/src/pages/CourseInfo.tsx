@@ -547,7 +547,7 @@ const CourseInfo = () => {
                     <Clock3 className="h-4 w-4 text-primary" />{" "}
                     <span className="text-foreground">
                       {courseMetadata?.estimatedDurationHours && courseMetadata.estimatedDurationHours > 0
-                        ? `${courseMetadata.estimatedDurationHours} h`
+                        ? `${Math.round(courseMetadata.estimatedDurationHours)} h`
                         : `${Math.round(estimatedTotalMinutes / 60)} h`}
                     </span>
                   </span>

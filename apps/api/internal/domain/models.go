@@ -39,6 +39,7 @@ const (
 	ContentMatching         ContentType = "matching"
 	ContentCode             ContentType = "code"
 	ContentForum            ContentType = "forum"
+	ContentProcess          ContentType = "process"
 )
 
 type RuntimeProfile string

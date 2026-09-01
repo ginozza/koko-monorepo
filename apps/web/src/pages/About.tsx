@@ -24,14 +24,6 @@ const mentorCards = [
     iconItemID: "icon-quantum-scan",
     role: "Cofundador y Lider Academico",
     house: "Casa de Sistemas Operativos e IA",
-    background: "Ex monitor academico universitario.",
-  },
-  {
-    name: "Daniel Bonnett",
-    iconItemID: "icon-stack-rider",
-    role: "Cofundador y Lider Academico",
-    house: "Casa de Compiladores, Sistemas Operativos e IA",
-    background: "Ex monitor academico universitario.",
   },
 ];
 

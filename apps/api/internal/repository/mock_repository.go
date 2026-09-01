@@ -249,6 +249,11 @@ func (m *MockRepository) DeleteLearningPath(id string) error {
 	delete(m.LearningPaths, id)
 	return nil
 }
+func (m *MockRepository) ArchiveMissingCourses(validIDs []string) error {
+	// The in-memory model does not track persisted course status. Keeping this
+	// a no-op preserves the repository contract for unit tests.
+	return nil
+}
 func (m *MockRepository) ListGuidedCourses(offset, limit int) ([]domain.GuidedCourse, int) {
 	var all []domain.GuidedCourse
 	for _, gc := range m.GuidedCourses {

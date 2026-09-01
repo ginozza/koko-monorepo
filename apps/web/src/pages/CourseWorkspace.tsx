@@ -35,7 +35,7 @@ interface Lesson {
   contentIds: string[];
 }
 
-type ActivityType = "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code";
+type ActivityType = "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code" | "process";
 
 interface ContentItem {
   id: string;
@@ -72,7 +72,7 @@ const kindLabel: Record<string, string> = {
   reading: "Lectura", mcq: "Pregunta", video: "Video", theory: "Teoría",
   true_false: "V/F", fill_blank: "Completar", short_answer: "Resp. corta",
   output_prediction: "Predicción", matching: "Emparejar", code: "Código",
-  lab: "Laboratorio", exam: "Examen", project: "Proyecto",
+  lab: "Laboratorio", exam: "Examen", project: "Proyecto", process: "Procesos",
 };
 
 const CourseWorkspace = () => {

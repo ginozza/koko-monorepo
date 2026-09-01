@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -69,6 +70,7 @@ var (
 	ErrExecutionRateLimited    = errors.New("execution rate limited")
 	ErrTrialCompleted          = errors.New("free trial completed")
 	ErrIdempotencyConflict     = errors.New("idempotency conflict")
+	ErrProposalAlreadyReviewed = errors.New("proposal already reviewed")
 )
 
 const (
@@ -88,18 +90,19 @@ var shopIconAvatarPresetMap = map[int]bool{
 var baseAvatarPresetPool = []int{1, 2, 3, 4, 5, 9}
 
 type PlatformService struct {
-	repo           repository.Repository
-	jwtSecret      []byte
-	executorURL    string
-	executorToken  string
-	googleClientID string
-	httpClient     *http.Client
-	mailer         mail.Mailer
-	paymentConfig  PaymentConfig
-	founderName    string
-	founderEmail   string
-	storage        *StorageService
-	graphics       *GraphicsService
+	repo             repository.Repository
+	jwtSecret        []byte
+	executorURL      string
+	executorToken    string
+	googleClientID   string
+	httpClient       *http.Client
+	mailer           mail.Mailer
+	paymentConfig    PaymentConfig
+	founderName      string
+	founderEmail     string
+	storage          *StorageService
+	graphics         *GraphicsService
+	proposalReviewMu sync.Mutex
 }
 
 func (s *PlatformService) Storage() *StorageService {
@@ -3049,6 +3052,11 @@ func (s *PlatformService) ListProposals(status string) []domain.ContentProposal 
 }
 
 func (s *PlatformService) ReviewProposal(actorID, proposalID, decision, note string) (domain.ContentProposal, error) {
+	// Applying a proposal changes catalog state and its status. Serialize the
+	// transition so a double click or two admin requests cannot apply it twice.
+	s.proposalReviewMu.Lock()
+	defer s.proposalReviewMu.Unlock()
+
 	if _, ok := s.repo.GetUser(actorID); !ok {
 		return domain.ContentProposal{}, errors.New("user not found")
 	}
@@ -3063,7 +3071,7 @@ func (s *PlatformService) ReviewProposal(actorID, proposalID, decision, note str
 		return domain.ContentProposal{}, errors.New("proposal not found")
 	}
 	if proposal.Status != domain.ProposalStatusPending {
-		return domain.ContentProposal{}, errors.New("proposal already reviewed")
+		return domain.ContentProposal{}, ErrProposalAlreadyReviewed
 	}
 
 	reviewDecision := strings.ToLower(strings.TrimSpace(decision))

@@ -1817,6 +1817,10 @@ func (h *Handler) AdminApproveProposal(w http.ResponseWriter, r *http.Request) {
 
 	proposal, err := h.service.ReviewProposal(user.ID, chi.URLParam(r, "id"), "approved", req.Note)
 	if err != nil {
+		if errors.Is(err, usecase.ErrProposalAlreadyReviewed) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -1834,6 +1838,10 @@ func (h *Handler) AdminRejectProposal(w http.ResponseWriter, r *http.Request) {
 
 	proposal, err := h.service.ReviewProposal(user.ID, chi.URLParam(r, "id"), "rejected", req.Note)
 	if err != nil {
+		if errors.Is(err, usecase.ErrProposalAlreadyReviewed) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}

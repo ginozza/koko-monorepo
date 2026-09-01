@@ -53,6 +53,8 @@ func (s *StorageService) UploadImage(filename string, data []byte, contentType s
 		return "", fmt.Errorf("failed to upload image: %w", err)
 	}
 
-	return fmt.Sprintf("http://localhost:9000/%s/%s", s.bucket, filename), nil
+	// Media is served by the public web reverse proxy. Never return a container
+	// or loopback address: those URLs only work from the API host itself.
+	return fmt.Sprintf("/media/%s/%s", s.bucket, filename), nil
 }
 
