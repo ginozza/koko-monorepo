@@ -43,6 +43,31 @@ export function useHardDeleteUser() {
   });
 }
 
+export interface CreateUserInput {
+  name: string;
+  username: string;
+  email: string;
+  password?: string;
+  plan?: string;
+  role?: string;
+}
+
+export function useCreateUser() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateUserInput) =>
+      fetchJSON(`${API}/users`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "users"] });
+      qc.invalidateQueries({ queryKey: ["admin", "metrics"] });
+    },
+  });
+}
+
 // ── Monitors ──
 
 export interface CreateMonitorInput {

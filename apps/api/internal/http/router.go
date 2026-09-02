@@ -151,6 +151,7 @@ func (h *Handler) Router() http.Handler {
 		r.Post("/content", h.AdminUpsertContent)
 		r.Patch("/xp-config", h.AdminUpdateXPConfig)
 		r.Get("/users", h.AdminListUsers)
+		r.Post("/users", h.AdminCreateUser)
 		r.Patch("/users/{id}/status", h.AdminSetUserStatus)
 		r.Delete("/users/{id}", h.AdminHardDeleteUser)
 		r.Get("/monitors", h.AdminListMonitors)

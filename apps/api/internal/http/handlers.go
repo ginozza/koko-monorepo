@@ -1605,6 +1605,36 @@ func (h *Handler) AdminListUsers(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.service.ListUsers())
 }
 
+func (h *Handler) AdminCreateUser(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+
+	var req usecase.AdminCreateUserRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
+		return
+	}
+
+	if err := usecase.ValidateStrongPassword(strings.TrimSpace(req.Password)); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	item, err := h.service.CreateUser(user.ID, req)
+	if err != nil {
+		errText := strings.ToLower(strings.TrimSpace(err.Error()))
+		switch {
+		case strings.Contains(errText, "already in use"):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusCreated, item)
+}
+
 func (h *Handler) AdminListMonitors(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, h.service.ListMonitorAccounts())
 }

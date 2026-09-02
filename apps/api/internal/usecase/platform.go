@@ -233,6 +233,15 @@ type ProposalSubmissionRequest struct {
 	XPConfig     *domain.XPConfig     `json:"xpConfig"`
 }
 
+type AdminCreateUserRequest struct {
+	Name         string   `json:"name"`
+	Username     string   `json:"username"`
+	Email        string   `json:"email"`
+	Password     string   `json:"password"`
+	Plan         string   `json:"plan"`
+	Role         string   `json:"role"`
+}
+
 type AdminCreateMonitorRequest struct {
 	Name         string   `json:"name"`
 	Username     string   `json:"username"`
@@ -2611,6 +2620,75 @@ func (s *PlatformService) ListMonitorAccounts() []domain.User {
 
 	return result
 }
+
+func (s *PlatformService) CreateUser(actorID string, req AdminCreateUserRequest) (domain.User, error) {
+	if _, ok := s.repo.GetUser(actorID); !ok {
+		return domain.User{}, errors.New("actor not found")
+	}
+
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if email == "" {
+		return domain.User{}, errors.New("invalid email")
+	}
+	if _, err := netmail.ParseAddress(email); err != nil {
+		return domain.User{}, errors.New("invalid email")
+	}
+
+	for _, u := range s.repo.ListUsers() {
+		if strings.ToLower(strings.TrimSpace(u.Email)) == email {
+			return domain.User{}, errors.New("email already in use")
+		}
+	}
+
+	username := strings.TrimSpace(req.Username)
+	if username == "" {
+		return domain.User{}, errors.New("invalid username")
+	}
+	for _, u := range s.repo.ListUsers() {
+		if strings.ToLower(strings.TrimSpace(u.Username)) == strings.ToLower(username) {
+			return domain.User{}, errors.New("username already in use")
+		}
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return domain.User{}, err
+	}
+
+	roleStr := strings.TrimSpace(req.Role)
+	if roleStr == "" {
+		roleStr = string(domain.RoleUser)
+	}
+	planStr := strings.TrimSpace(req.Plan)
+	if planStr == "" {
+		planStr = string(domain.PlanBase)
+	}
+
+	user := domain.User{
+		ID:              uuid.New().String(),
+		Name:            strings.TrimSpace(req.Name),
+		Username:        username,
+		Email:           email,
+		Password:        string(hash),
+		Role:            domain.Role(roleStr),
+		Plan:            domain.Plan(planStr),
+		IsActive:        true,
+		DomainXP:        make(map[string]int),
+		Skills:          make(map[string]int),
+		Level:           1,
+		Achievements:    []string{},
+		UnlockedItems:   []string{},
+		EquippedBadges:  []string{},
+		MonitorCourseIDs: []string{},
+	}
+
+	s.repo.SaveUser(user)
+
+	s.audit(actorID, "create_user", "user", user.ID)
+
+	return sanitizeUser(user), nil
+}
+
 
 func (s *PlatformService) CreateMonitorAccount(actorID string, req AdminCreateMonitorRequest) (domain.User, error) {
 	if _, ok := s.repo.GetUser(actorID); !ok {
