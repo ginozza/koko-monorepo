@@ -101,6 +101,7 @@ export interface AdminUser {
   globalXp: number;
   level: number;
   streak: number;
+  planExpiresAt?: string | null;
 }
 
 export function useAdminUsers() {

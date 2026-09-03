@@ -1752,6 +1752,33 @@ func (h *Handler) AdminSetUserStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, item)
 }
 
+func (h *Handler) AdminUpdateUserPlan(w http.ResponseWriter, r *http.Request) {
+	user, _ := currentUser(r)
+
+	var req usecase.AdminUpdateUserPlanRequest
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // 1MB limit
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "datos invalidos"})
+		return
+	}
+
+	item, err := h.service.UpdateUserPlan(user.ID, chi.URLParam(r, "id"), req.Plan, req.PlanExpiresAt)
+	if err != nil {
+		errText := strings.ToLower(strings.TrimSpace(err.Error()))
+		switch {
+		case strings.Contains(errText, "not found"):
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		case strings.Contains(errText, "cannot") || strings.Contains(errText, "insufficient"):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		default:
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		}
+		return
+	}
+
+	writeJSON(w, http.StatusOK, item)
+}
+
 func (h *Handler) AdminHardDeleteUser(w http.ResponseWriter, r *http.Request) {
 	user, _ := currentUser(r)
 

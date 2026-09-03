@@ -908,6 +908,100 @@ func TestAdminCanDeactivateAndReactivateLearner(t *testing.T) {
 	}
 }
 
+func TestAdminCanUpdateUserPlanAndExpiration(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+
+	usersResp := performRequest(fx.router, http.MethodGet, "/admin/users", adminAuth, nil)
+	if usersResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 listing users, got %d", usersResp.Code)
+	}
+
+	var users []domain.User
+	if err := json.NewDecoder(usersResp.Body).Decode(&users); err != nil {
+		t.Fatalf("failed decoding users: %v", err)
+	}
+
+	var learnerID string
+	for _, u := range users {
+		if u.Role == domain.RoleUser {
+			learnerID = u.ID
+			break
+		}
+	}
+	if learnerID == "" {
+		t.Fatalf("expected learner user")
+	}
+
+	future := time.Now().Add(30 * 24 * time.Hour).UTC().Truncate(time.Second)
+	reqBody, _ := json.Marshal(map[string]any{
+		"plan":          "guided",
+		"planExpiresAt": future,
+	})
+
+	updateResp := performRequest(
+		fx.router,
+		http.MethodPatch,
+		"/admin/users/"+learnerID+"/plan",
+		adminAuth,
+		reqBody,
+	)
+	if updateResp.Code != http.StatusOK {
+		t.Fatalf("expected 200 updating plan, got %d: %s", updateResp.Code, updateResp.Body.String())
+	}
+
+	var updatedUser domain.User
+	if err := json.NewDecoder(updateResp.Body).Decode(&updatedUser); err != nil {
+		t.Fatalf("failed decoding updated user: %v", err)
+	}
+
+	if updatedUser.Plan != domain.PlanPro {
+		t.Fatalf("expected plan %s, got %s", domain.PlanPro, updatedUser.Plan)
+	}
+	if updatedUser.PlanExpiresAt == nil {
+		t.Fatalf("expected non-nil PlanExpiresAt")
+	}
+}
+
+func TestAdminCanCreateUserWithPlanAndExpiration(t *testing.T) {
+	fx := newTestFixture()
+	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")
+
+	future := time.Now().Add(60 * 24 * time.Hour).UTC().Truncate(time.Second)
+	reqBody, _ := json.Marshal(map[string]any{
+		"name":          "Student Pro",
+		"username":      "studentpro99",
+		"email":         "studentpro99@koko.dev",
+		"password":      "SuperSecret123!",
+		"plan":          "guided",
+		"role":          "user",
+		"planExpiresAt": future,
+	})
+
+	createResp := performRequest(
+		fx.router,
+		http.MethodPost,
+		"/admin/users",
+		adminAuth,
+		reqBody,
+	)
+	if createResp.Code != http.StatusCreated {
+		t.Fatalf("expected 201 creating user, got %d: %s", createResp.Code, createResp.Body.String())
+	}
+
+	var createdUser domain.User
+	if err := json.NewDecoder(createResp.Body).Decode(&createdUser); err != nil {
+		t.Fatalf("failed decoding created user: %v", err)
+	}
+
+	if createdUser.Plan != domain.PlanPro {
+		t.Fatalf("expected plan %s, got %s", domain.PlanPro, createdUser.Plan)
+	}
+	if createdUser.PlanExpiresAt == nil {
+		t.Fatalf("expected non-nil PlanExpiresAt")
+	}
+}
+
 func TestAdminCanHardDeleteNonAdminButNotAdmin(t *testing.T) {
 	fx := newTestFixture()
 	adminAuth := authHeader(t, fx.service, "admin@koko.dev", "admin123")

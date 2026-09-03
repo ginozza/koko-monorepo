@@ -234,12 +234,18 @@ type ProposalSubmissionRequest struct {
 }
 
 type AdminCreateUserRequest struct {
-	Name         string   `json:"name"`
-	Username     string   `json:"username"`
-	Email        string   `json:"email"`
-	Password     string   `json:"password"`
-	Plan         string   `json:"plan"`
-	Role         string   `json:"role"`
+	Name          string     `json:"name"`
+	Username      string     `json:"username"`
+	Email         string     `json:"email"`
+	Password      string     `json:"password"`
+	Plan          string     `json:"plan"`
+	Role          string     `json:"role"`
+	PlanExpiresAt *time.Time `json:"planExpiresAt,omitempty"`
+}
+
+type AdminUpdateUserPlanRequest struct {
+	Plan          string     `json:"plan"`
+	PlanExpiresAt *time.Time `json:"planExpiresAt,omitempty"`
 }
 
 type AdminCreateMonitorRequest struct {
@@ -2674,7 +2680,8 @@ func (s *PlatformService) CreateUser(actorID string, req AdminCreateUserRequest)
 		Email:           email,
 		Password:        string(hash),
 		Role:            domain.Role(roleStr),
-		Plan:            domain.Plan(planStr),
+		Plan:            normalizePlan(domain.Plan(planStr)),
+		PlanExpiresAt:   req.PlanExpiresAt,
 		IsActive:        true,
 		DomainXP:        make(map[string]int),
 		Skills:          make(map[string]int),
@@ -2965,6 +2972,46 @@ func (s *PlatformService) SetUserAccountActive(actorID, targetUserID string, isA
 
 	updated = s.ensureUsername(updated)
 	return sanitizeUser(updated), nil
+}
+
+func (s *PlatformService) UpdateUserPlan(actorID, targetUserID string, planStr string, expiresAt *time.Time) (domain.User, error) {
+	actorID = strings.TrimSpace(actorID)
+	if actorID == "" {
+		return domain.User{}, errors.New("user not found")
+	}
+	actor, ok := s.repo.GetUser(actorID)
+	if !ok {
+		return domain.User{}, errors.New("user not found")
+	}
+	if actor.Role != domain.RoleAdmin {
+		return domain.User{}, errors.New("insufficient role")
+	}
+
+	targetUserID = strings.TrimSpace(targetUserID)
+	if targetUserID == "" {
+		return domain.User{}, errors.New("target user not found")
+	}
+	target, ok := s.repo.GetUser(targetUserID)
+	if !ok {
+		return domain.User{}, errors.New("target user not found")
+	}
+
+	normPlan := normalizePlan(domain.Plan(strings.TrimSpace(planStr)))
+	target.Plan = normPlan
+	target.PlanExpiresAt = expiresAt
+
+	s.repo.SaveUser(target)
+
+	meta := map[string]string{
+		"plan": string(normPlan),
+	}
+	if expiresAt != nil {
+		meta["planExpiresAt"] = expiresAt.Format(time.RFC3339)
+	}
+	s.auditWithMeta(actorID, "update_user_plan", "user", targetUserID, meta)
+
+	target = s.ensureUsername(target)
+	return sanitizeUser(target), nil
 }
 
 func (s *PlatformService) PermanentlyDeleteUserAccount(actorID, targetUserID string) error {

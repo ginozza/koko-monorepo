@@ -116,7 +116,7 @@ type User struct {
 	EquippedIcon           string         `json:"equippedIcon"`
 	MentoringSessionsUsed  int            `json:"mentoringSessionsUsed"`
 	CreatedAt              time.Time      `json:"createdAt"`
-	PlanExpiresAt          *time.Time     `json:"-"`
+	PlanExpiresAt          *time.Time     `json:"planExpiresAt,omitempty"`
 	TrialSandboxCompleted  bool           `json:"-"`
 	DeleteRequestedAt      *time.Time     `json:"deleteRequestedAt,omitempty"`
 	BirthDate              string         `json:"birthDate,omitempty"` // YYYY-MM-DD

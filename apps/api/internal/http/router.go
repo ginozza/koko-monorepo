@@ -153,6 +153,7 @@ func (h *Handler) Router() http.Handler {
 		r.Get("/users", h.AdminListUsers)
 		r.Post("/users", h.AdminCreateUser)
 		r.Patch("/users/{id}/status", h.AdminSetUserStatus)
+		r.Patch("/users/{id}/plan", h.AdminUpdateUserPlan)
 		r.Delete("/users/{id}", h.AdminHardDeleteUser)
 		r.Get("/monitors", h.AdminListMonitors)
 		r.Post("/monitors", h.AdminCreateMonitor)

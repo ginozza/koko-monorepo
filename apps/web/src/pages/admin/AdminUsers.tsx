@@ -1,6 +1,11 @@
 import { useState, useMemo } from "react";
 import { useAdminUsers } from "@/hooks/useAdminData";
-import { useSetUserStatus, useHardDeleteUser, useCreateUser } from "@/hooks/useAdminMutations";
+import {
+  useSetUserStatus,
+  useHardDeleteUser,
+  useCreateUser,
+  useUpdateUserPlan,
+} from "@/hooks/useAdminMutations";
 import { AdminDataTable, type Column } from "@/components/admin/AdminDataTable";
 import { AdminStatusBadge } from "@/components/admin/AdminStatusBadge";
 import { Input } from "@/components/ui/input";
@@ -22,7 +27,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Search, UserX, UserCheck, Trash2, Plus } from "lucide-react";
+import { Search, UserX, UserCheck, Trash2, Plus, Calendar } from "lucide-react";
 import type { AdminUser } from "@/hooks/useAdminData";
 import { Label } from "@/components/ui/label";
 
@@ -33,14 +38,30 @@ type PendingAction = {
   isActive?: boolean;
 } | null;
 
+function calculateExpiration(duration: string, customDate: string): string | null {
+  if (duration === "custom" && customDate) {
+    return new Date(`${customDate}T23:59:59Z`).toISOString();
+  }
+  const days = parseInt(duration, 10);
+  if (!isNaN(days) && days > 0) {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    return d.toISOString();
+  }
+  return null;
+}
+
 export default function AdminUsers() {
   const { data: users, isLoading, error } = useAdminUsers();
   const setStatus = useSetUserStatus();
   const hardDelete = useHardDeleteUser();
   const createUser = useCreateUser();
+  const updatePlan = useUpdateUserPlan();
+
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState<PendingAction>(null);
-  
+
+  // Modal Crear Usuario
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     name: "",
@@ -49,15 +70,89 @@ export default function AdminUsers() {
     password: "",
     role: "user",
     plan: "base",
+    duration: "indefinite",
+    customDate: "",
+  });
+
+  // Modal Modificar Plan
+  const [selectedUserForPlan, setSelectedUserForPlan] = useState<AdminUser | null>(null);
+  const [planForm, setPlanForm] = useState({
+    plan: "base",
+    duration: "indefinite",
+    customDate: "",
   });
 
   const handleCreateSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    createUser.mutate(createForm, {
-      onSuccess: () => {
-        setIsCreateOpen(false);
-        setCreateForm({ name: "", username: "", email: "", password: "", role: "user", plan: "base" });
+    const planExpiresAt =
+      createForm.plan === "guided"
+        ? calculateExpiration(createForm.duration, createForm.customDate)
+        : null;
+
+    createUser.mutate(
+      {
+        name: createForm.name,
+        username: createForm.username,
+        email: createForm.email,
+        password: createForm.password,
+        role: createForm.role,
+        plan: createForm.plan,
+        planExpiresAt,
       },
+      {
+        onSuccess: () => {
+          setIsCreateOpen(false);
+          setCreateForm({
+            name: "",
+            username: "",
+            email: "",
+            password: "",
+            role: "user",
+            plan: "base",
+            duration: "indefinite",
+            customDate: "",
+          });
+        },
+      }
+    );
+  };
+
+  const handlePlanSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedUserForPlan) return;
+
+    const planExpiresAt =
+      planForm.plan === "guided"
+        ? calculateExpiration(planForm.duration, planForm.customDate)
+        : null;
+
+    updatePlan.mutate(
+      {
+        userId: selectedUserForPlan.id,
+        plan: planForm.plan,
+        planExpiresAt,
+      },
+      {
+        onSuccess: () => {
+          setSelectedUserForPlan(null);
+        },
+      }
+    );
+  };
+
+  const openPlanDialog = (u: AdminUser) => {
+    setSelectedUserForPlan(u);
+    const isGuided = u.plan === "pro" || u.plan === "guided";
+    let duration = "indefinite";
+    let customDate = "";
+    if (u.planExpiresAt) {
+      duration = "custom";
+      customDate = new Date(u.planExpiresAt).toISOString().split("T")[0];
+    }
+    setPlanForm({
+      plan: isGuided ? "guided" : "base",
+      duration,
+      customDate,
     });
   };
 
@@ -99,7 +194,34 @@ export default function AdminUsers() {
     {
       key: "plan",
       header: "Plan",
-      render: (u) => <AdminStatusBadge status={u.plan} />,
+      render: (u) => {
+        const isGuided = u.plan === "pro" || u.plan === "guided";
+        const isExpired = u.planExpiresAt && new Date(u.planExpiresAt).getTime() < Date.now();
+        const expiresFormatted = u.planExpiresAt
+          ? new Date(u.planExpiresAt).toLocaleDateString()
+          : null;
+
+        return (
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-1.5">
+              <AdminStatusBadge status={u.plan} />
+              {isExpired && (
+                <span className="text-[10px] bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-semibold px-1.5 py-0.5 rounded border border-red-200 dark:border-red-900">
+                  Vencido
+                </span>
+              )}
+            </div>
+            {expiresFormatted && (
+              <span className="text-[11px] text-muted-foreground block font-mono">
+                {isExpired ? `Venció: ${expiresFormatted}` : `Vence: ${expiresFormatted}`}
+              </span>
+            )}
+            {!u.planExpiresAt && isGuided && (
+              <span className="text-[11px] text-muted-foreground block">Permanente</span>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "status",
@@ -117,70 +239,86 @@ export default function AdminUsers() {
       header: "Acciones",
       render: (u) => (
         <div className="flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Modificar plan y vigencia"
+            onClick={() => openPlanDialog(u)}
+          >
+            <Calendar className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />
+          </Button>
           {u.isActive ? (
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setPending({ userId: u.id, username: u.username, kind: "status", isActive: false })}
+              title="Suspender cuenta"
+              onClick={() =>
+                setPending({ userId: u.id, username: u.username, kind: "status", isActive: false })
+              }
             >
-              <UserX className="h-3.5 w-3.5" />
+              <UserX className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
             </Button>
           ) : (
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => setPending({ userId: u.id, username: u.username, kind: "status", isActive: true })}
+              title="Reactivar cuenta"
+              onClick={() =>
+                setPending({ userId: u.id, username: u.username, kind: "status", isActive: true })
+              }
             >
-              <UserCheck className="h-3.5 w-3.5" />
+              <UserCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
             </Button>
           )}
           <Button
             variant="ghost"
             size="sm"
+            title="Eliminar permanentemente"
             onClick={() => setPending({ userId: u.id, username: u.username, kind: "delete" })}
           >
             <Trash2 className="h-3.5 w-3.5 text-red-500" />
           </Button>
         </div>
       ),
-      className: "w-24",
+      className: "w-28",
     },
   ];
 
   return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold">Gestion de Usuarios</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          {filtered.length} estudiantes encontrados
-        </p>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <div className="relative max-w-sm flex-1">
-          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Buscar por username, email o nombre..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-8"
-          />
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Estudiantes y Usuarios</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Gestiona accesos, planes, vencimientos y estados de cuentas en la plataforma.
+          </p>
         </div>
-        <Button onClick={() => setIsCreateOpen(true)} className="ml-4 gap-2">
-          <Plus className="h-4 w-4" />
-          Crear Usuario
-        </Button>
+        <div className="flex items-center gap-3">
+          <div className="relative w-72">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Buscar por nombre, usuario o email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <Button onClick={() => setIsCreateOpen(true)} className="gap-2">
+            <Plus className="h-4 w-4" />
+            Nuevo Usuario
+          </Button>
+        </div>
       </div>
 
       <AdminDataTable
         columns={columns}
         data={filtered}
-        keyField="id"
-        loading={isLoading}
+        isLoading={isLoading}
         error={error ? "Error al cargar usuarios." : undefined}
         emptyMessage="No se encontraron usuarios."
       />
 
+      {/* Confirmación Suspender / Reactivar / Borrar */}
       <AlertDialog open={!!pending} onOpenChange={() => setPending(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -193,50 +331,75 @@ export default function AdminUsers() {
             </AlertDialogTitle>
             <AlertDialogDescription>
               {pending?.kind === "delete"
-                ? `¿Estas seguro de eliminar permanentemente a @${pending?.username}? Esta accion no se puede deshacer.`
+                ? `¿Estás seguro de eliminar permanentemente a @${pending?.username}? Esta acción no se puede deshacer.`
                 : pending?.isActive
-                  ? `¿Reactivar a @${pending?.username}?`
-                  : `¿Desactivar a @${pending?.username}? No podra acceder a la plataforma.`}
+                  ? `¿Reactivar a @${pending?.username}? Podrá volver a ingresar a la plataforma.`
+                  : `¿Desactivar a @${pending?.username}? No podrá acceder a la plataforma mientras esté suspendido.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirm} disabled={setStatus.isPending || hardDelete.isPending}>
+            <AlertDialogAction
+              onClick={handleConfirm}
+              disabled={setStatus.isPending || hardDelete.isPending}
+            >
               Confirmar
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
+      {/* Modal Crear Usuario */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>Crear Nuevo Usuario</DialogTitle>
           </DialogHeader>
-          <form onSubmit={handleCreateSubmit} className="space-y-4 mt-4">
+          <form onSubmit={handleCreateSubmit} className="space-y-4 mt-2">
             <div className="grid gap-2">
               <Label>Nombre completo</Label>
-              <Input required value={createForm.name} onChange={(e) => setCreateForm({...createForm, name: e.target.value})} placeholder="Ej: Juan Perez" />
+              <Input
+                required
+                value={createForm.name}
+                onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                placeholder="Ej: Juan Pérez"
+              />
             </div>
             <div className="grid gap-2">
               <Label>Username</Label>
-              <Input required value={createForm.username} onChange={(e) => setCreateForm({...createForm, username: e.target.value})} placeholder="juanperez" />
+              <Input
+                required
+                value={createForm.username}
+                onChange={(e) => setCreateForm({ ...createForm, username: e.target.value })}
+                placeholder="juanperez"
+              />
             </div>
             <div className="grid gap-2">
               <Label>Correo electrónico</Label>
-              <Input required type="email" value={createForm.email} onChange={(e) => setCreateForm({...createForm, email: e.target.value})} placeholder="juan@ejemplo.com" />
+              <Input
+                required
+                type="email"
+                value={createForm.email}
+                onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                placeholder="juan@ejemplo.com"
+              />
             </div>
             <div className="grid gap-2">
               <Label>Contraseña (Mínimo 12 caracteres, mayúscula, número, símbolo)</Label>
-              <Input required type="password" value={createForm.password} onChange={(e) => setCreateForm({...createForm, password: e.target.value})} />
+              <Input
+                required
+                type="password"
+                value={createForm.password}
+                onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+              />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="grid gap-2">
                 <Label>Rol</Label>
-                <select 
+                <select
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  value={createForm.role} 
-                  onChange={(e) => setCreateForm({...createForm, role: e.target.value})}
+                  value={createForm.role}
+                  onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
                 >
                   <option value="user">Usuario (Estudiante)</option>
                   <option value="admin">Administrador</option>
@@ -245,23 +408,140 @@ export default function AdminUsers() {
               </div>
               <div className="grid gap-2">
                 <Label>Plan</Label>
-                <select 
+                <select
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  value={createForm.plan} 
-                  onChange={(e) => setCreateForm({...createForm, plan: e.target.value})}
+                  value={createForm.plan}
+                  onChange={(e) => setCreateForm({ ...createForm, plan: e.target.value })}
                 >
                   <option value="base">Base</option>
-                  <option value="guided">Guiado</option>
+                  <option value="guided">Guiado (Pro)</option>
                 </select>
               </div>
             </div>
+
+            {createForm.plan === "guided" && (
+              <div className="space-y-3 p-3.5 bg-muted/40 rounded-lg border border-border/60">
+                <div className="grid gap-2">
+                  <Label>Duración del Plan Guiado</Label>
+                  <select
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    value={createForm.duration}
+                    onChange={(e) => setCreateForm({ ...createForm, duration: e.target.value })}
+                  >
+                    <option value="indefinite">Indefinido / Sin vencimiento</option>
+                    <option value="30">30 días (1 mes)</option>
+                    <option value="90">90 días (3 meses)</option>
+                    <option value="180">180 días (6 meses)</option>
+                    <option value="365">365 días (1 año)</option>
+                    <option value="custom">Fecha límite personalizada</option>
+                  </select>
+                </div>
+
+                {createForm.duration === "custom" && (
+                  <div className="grid gap-2">
+                    <Label>Fecha de vencimiento</Label>
+                    <Input
+                      type="date"
+                      required
+                      min={new Date().toISOString().split("T")[0]}
+                      value={createForm.customDate}
+                      onChange={(e) =>
+                        setCreateForm({ ...createForm, customDate: e.target.value })
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
             {createUser.isError && (
-              <p className="text-sm text-red-500 mt-2">Error al crear usuario. Verifica los datos y la contraseña.</p>
+              <p className="text-sm text-red-500 mt-2">
+                Error al crear usuario. Verifica los datos y la contraseña.
+              </p>
             )}
             <DialogFooter className="mt-6">
-              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>Cancelar</Button>
+              <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                Cancelar
+              </Button>
               <Button type="submit" disabled={createUser.isPending}>
                 {createUser.isPending ? "Creando..." : "Crear Usuario"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal Modificar Plan de Usuario Existente */}
+      <Dialog
+        open={!!selectedUserForPlan}
+        onOpenChange={(open) => !open && setSelectedUserForPlan(null)}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Modificar Plan de @{selectedUserForPlan?.username}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handlePlanSubmit} className="space-y-4 mt-2">
+            <div className="grid gap-2">
+              <Label>Plan</Label>
+              <select
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                value={planForm.plan}
+                onChange={(e) => setPlanForm({ ...planForm, plan: e.target.value })}
+              >
+                <option value="base">Base</option>
+                <option value="guided">Guiado (Pro)</option>
+              </select>
+            </div>
+
+            {planForm.plan === "guided" && (
+              <div className="space-y-3 p-3.5 bg-muted/40 rounded-lg border border-border/60">
+                <div className="grid gap-2">
+                  <Label>Duración del Plan Guiado</Label>
+                  <select
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    value={planForm.duration}
+                    onChange={(e) => setPlanForm({ ...planForm, duration: e.target.value })}
+                  >
+                    <option value="indefinite">Indefinido / Permanente</option>
+                    <option value="30">30 días (1 mes a partir de hoy)</option>
+                    <option value="90">90 días (3 meses a partir de hoy)</option>
+                    <option value="180">180 días (6 meses a partir de hoy)</option>
+                    <option value="365">365 días (1 año a partir de hoy)</option>
+                    <option value="custom">Fecha límite específica</option>
+                  </select>
+                </div>
+
+                {planForm.duration === "custom" && (
+                  <div className="grid gap-2">
+                    <Label>Fecha de vencimiento</Label>
+                    <Input
+                      type="date"
+                      required
+                      min={new Date().toISOString().split("T")[0]}
+                      value={planForm.customDate}
+                      onChange={(e) =>
+                        setPlanForm({ ...planForm, customDate: e.target.value })
+                      }
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {updatePlan.isError && (
+              <p className="text-sm text-red-500 mt-2">Error al actualizar el plan del usuario.</p>
+            )}
+
+            <DialogFooter className="mt-6">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSelectedUserForPlan(null)}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" disabled={updatePlan.isPending}>
+                {updatePlan.isPending ? "Guardando..." : "Guardar Plan"}
               </Button>
             </DialogFooter>
           </form>

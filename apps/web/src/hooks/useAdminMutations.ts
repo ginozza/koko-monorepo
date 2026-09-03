@@ -50,6 +50,7 @@ export interface CreateUserInput {
   password?: string;
   plan?: string;
   role?: string;
+  planExpiresAt?: string | null;
 }
 
 export function useCreateUser() {
@@ -60,6 +61,28 @@ export function useCreateUser() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["admin", "users"] });
+      qc.invalidateQueries({ queryKey: ["admin", "metrics"] });
+    },
+  });
+}
+
+export interface UpdateUserPlanInput {
+  userId: string;
+  plan: string;
+  planExpiresAt?: string | null;
+}
+
+export function useUpdateUserPlan() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, plan, planExpiresAt }: UpdateUserPlanInput) =>
+      fetchJSON(`${API}/users/${userId}/plan`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ plan, planExpiresAt }),
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin", "users"] });
