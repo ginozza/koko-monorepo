@@ -1,5 +1,7 @@
-# Node / Next
+# Node / NPM
 node_modules/
+.npm-cache/
+**/.npm-cache/
 .next/
 out/
 
