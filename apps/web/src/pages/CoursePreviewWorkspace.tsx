@@ -417,8 +417,54 @@ const CoursePreviewWorkspace = () => {
           <section className="min-w-0 rounded-2xl border border-border/60 bg-card/35 p-4 md:p-5">
             {activeStep ? (
               <>
-                <header className="mb-4">
-                  <h3 className="text-xl font-semibold text-foreground">{activeStep.title}</h3>
+                <header className="mb-5 shrink-0 rounded-xl border border-border/50 bg-background/50 p-3.5 md:p-4 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className="text-[11px] uppercase tracking-[0.1em] text-primary font-semibold bg-primary/10 px-2 py-0.5 rounded-md">
+                          {kindLabel[activeStep.kind] || activeStep.kind}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          Paso {Math.min(activeStepIndex + 1, Math.max(steps.length, 1))} de {Math.max(steps.length, 1)}
+                        </span>
+                      </div>
+                      <h3 className="text-lg md:text-xl font-semibold text-foreground truncate">{activeStep.title}</h3>
+                    </div>
+
+                    {/* Botones de navegación superiores */}
+                    <div className="flex items-center gap-2 self-stretch sm:self-center shrink-0">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={goToPrevious}
+                        disabled={activeStepIndex === 0 && currentModuleIndex === 0}
+                        className="h-9 px-3 text-xs"
+                      >
+                        <ChevronLeft className="mr-1 h-4 w-4" />
+                        Anterior
+                      </Button>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={goToNext}
+                        className="h-9 px-3.5 text-xs font-medium shadow-sm bg-primary hover:bg-primary/90 text-primary-foreground"
+                      >
+                        Siguiente
+                        <ChevronRight className="ml-1 h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Barra de progreso del módulo arriba de la caja de actividades */}
+                  <div className="space-y-1.5 pt-1 border-t border-border/40">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>Progreso del módulo {currentModuleIndex + 1} de {modules.length}</span>
+                      <span className="font-medium text-foreground">{progressValue}%</span>
+                    </div>
+                    <Progress value={progressValue} className="h-1.5" />
+                  </div>
                 </header>
 
                 {activeStep.kind === "video" ? (

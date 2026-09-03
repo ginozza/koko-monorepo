@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import Editor from "@monaco-editor/react";
+import { KokoEditor } from "@/components/common/KokoEditor";
 import { Button } from "@/components/ui/button";
 import { KokoWatermark } from "./KokoWatermark";
 import { Play, Plus, Trash2, Loader2, CheckCircle2, Terminal } from "lucide-react";
@@ -163,18 +163,13 @@ export function ProjectNotebook({ statement, readingContent, language, starterCo
             {/* Code editor */}
             <div className="border-b border-border/20 relative">
               <KokoWatermark />
-              <Editor
+              <KokoEditor
                 height={`${Math.max(60, Math.min(300, cell.code.split("\n").length * 22 + 20))}px`}
+                minHeight="60px"
                 language={editorLanguage}
                 value={cell.code}
                 onChange={(value) => updateCellCode(cell.id, value || "")}
-                theme="vs-dark"
                 options={{
-                  minimap: { enabled: false },
-                  fontSize: 14,
-                  lineNumbers: "on",
-                  automaticLayout: true,
-                  scrollBeyondLastLine: false,
                   glyphMargin: false,
                   folding: false,
                   lineDecorationsWidth: 8,

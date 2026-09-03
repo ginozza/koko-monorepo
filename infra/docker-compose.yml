@@ -72,10 +72,20 @@ services:
       - CONTAINERS=1
       - IMAGES=1
       - POST=1
+      - DELETE=1
       - AUTH=1
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     restart: always
+
+  sandbox-c:
+    build:
+      context: ../apps/executor/sandboxes/c
+      dockerfile: Dockerfile
+    image: koko-sandbox-c:latest
+    container_name: koko-sandbox-c-builder
+    restart: "no"
+    entrypoint: ["echo", "koko-sandbox-c image ready"]
 
   executor:
     build:
@@ -90,19 +100,20 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-koko-redis}
       REDIS_QUEUE_NAME: executor:jobs
       WORKER_CONCURRENCY: 2
-      EXECUTION_TIMEOUT_SECONDS: 8
-      MAX_TIMEOUT_SECONDS: 12
+      EXECUTION_TIMEOUT_SECONDS: 15
+      MAX_TIMEOUT_SECONDS: 25
       MAX_CODE_BYTES: 200000
       MAX_STDIN_BYTES: 64000
       MAX_QUEUE_DEPTH: 200
       MAX_OUTPUT_BYTES: 65536
-      SANDBOX_MEMORY_MB: 256
-      SANDBOX_CPU_CORES: 0.50
-      SANDBOX_PIDS_LIMIT: 50
+      SANDBOX_MEMORY_MB: 512
+      SANDBOX_CPU_CORES: 1.00
+      SANDBOX_PIDS_LIMIT: 100
       DOCKER_HOST: tcp://docker-proxy:2375
     depends_on:
       - redis
       - docker-proxy
+      - sandbox-c
     read_only: true
     tmpfs:
       - /tmp

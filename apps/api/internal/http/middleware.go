@@ -362,12 +362,12 @@ func securityHeadersMiddleware(next http.Handler) http.Handler {
 		isProd := appEnv == "production" || cookieSecure == "true" || cookieSecure == "1"
 
 		if isProd {
-			// Production: strict CSP without 'unsafe-inline'
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://oauth2.googleapis.com https://accounts.google.com")
+			// Production: strict CSP without 'unsafe-inline', allows 'unsafe-eval' for Monaco editor AMD loader
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-eval' https://accounts.google.com https://cdn.jsdelivr.net https://checkout.wompi.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://oauth2.googleapis.com https://accounts.google.com https://cdn.jsdelivr.net https://api.wompi.co; frame-src 'self' https://checkout.wompi.co; worker-src 'self' blob: https://cdn.jsdelivr.net")
 			w.Header().Set("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		} else {
-			// Development: allow 'unsafe-inline' for Vite HMR
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://oauth2.googleapis.com https://accounts.google.com")
+			// Development: allow 'unsafe-inline' and 'unsafe-eval' for Vite HMR and Monaco
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://cdn.jsdelivr.net https://checkout.wompi.co; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https:; connect-src 'self' https://oauth2.googleapis.com https://accounts.google.com https://cdn.jsdelivr.net https://api.wompi.co; frame-src 'self' https://checkout.wompi.co; worker-src 'self' blob: https://cdn.jsdelivr.net")
 		}
 
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")

@@ -7,6 +7,26 @@ import "katex/dist/katex.min.css";
 import { setupGlobalClientErrorTelemetry } from "@/lib/clientTelemetry";
 import { setupSoundSystem } from "@/lib/sound";
 
+declare global {
+  interface Window {
+    MonacoEnvironment?: {
+      getWorkerUrl?: (moduleId: string, label: string) => string;
+    };
+  }
+}
+
+// Ensure Monaco Web Workers load reliably from absolute root paths
+// even on deeply nested client-side routes (/courses/:courseId/workspace)
+window.MonacoEnvironment = {
+  getWorkerUrl: function (_moduleId: string, label: string) {
+    if (label === "json") return "/vs/assets/json.worker-DKiEKt88.js";
+    if (label === "css" || label === "scss" || label === "less") return "/vs/assets/css.worker-HnVq6Ewq.js";
+    if (label === "html" || label === "handlebars" || label === "razor") return "/vs/assets/html.worker-B51mlPHg.js";
+    if (label === "typescript" || label === "javascript") return "/vs/assets/ts.worker-CMbG-7ft.js";
+    return "/vs/assets/editor.worker-Be8ye1pW.js";
+  },
+};
+
 loader.config({ paths: { vs: "/vs" } });
 
 setupGlobalClientErrorTelemetry();

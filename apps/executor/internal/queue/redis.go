@@ -113,6 +113,25 @@ func (q *RedisQueue) QueueLength(ctx context.Context) (int64, error) {
 	return q.client.LLen(ctx, q.queueName).Result()
 }
 
+// RecoverStaleJobs moves any jobs left in :processing back to the main queue
+// on service startup in case the executor crashed or restarted mid-execution.
+func (q *RedisQueue) RecoverStaleJobs(ctx context.Context) (int, error) {
+	processingQueue := q.queueName + ":processing"
+	count := 0
+	for {
+		payload, err := q.client.RPopLPush(ctx, processingQueue, q.queueName).Result()
+		if err == redis.Nil {
+			break
+		}
+		if err != nil {
+			return count, err
+		}
+		count++
+		_ = payload
+	}
+	return count, nil
+}
+
 func (q *RedisQueue) resultKey(jobID string) string {
 	return "executor:result:" + jobID
 }

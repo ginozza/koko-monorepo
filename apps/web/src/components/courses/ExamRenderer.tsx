@@ -1,8 +1,8 @@
 import { useState } from "react";
-import Editor from "@monaco-editor/react";
+import { KokoEditor } from "@/components/common/KokoEditor";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { AlertTriangle, FileText, Code, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, FileText, Code, CheckCircle2, Loader2 } from "lucide-react";
 import { playSound } from "@/lib/sound";
 import { KokoWatermark } from "./KokoWatermark";
 
@@ -125,20 +125,13 @@ export function ExamRenderer({
             <p className="text-xs text-muted-foreground">{statement || "Escribe tu solución:"}</p>
             <div className="overflow-hidden rounded-md border border-border/60 relative">
               <KokoWatermark />
-              <Editor
+              <KokoEditor
                 height="400px"
+                minHeight="350px"
                 language={editorLanguage}
                 value={codeDraft}
                 onChange={(value) => onCodeChange(value || "")}
-                theme="vs-dark"
                 options={{
-                  minimap: { enabled: false },
-                  fontSize: 14,
-                  lineNumbers: "on",
-                  automaticLayout: true,
-                  scrollBeyondLastLine: false,
-                  tabSize: 2,
-                  wordWrap: "off",
                   padding: { top: 12, bottom: 12 },
                 }}
               />

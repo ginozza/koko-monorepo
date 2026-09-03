@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { Helmet } from "react-helmet-async";
 import { ArrowLeft, FileText, Play, Terminal as TerminalIcon, PanelLeftClose, PanelLeft } from "lucide-react";
-import Editor from "@monaco-editor/react";
+import { KokoEditor } from "@/components/common/KokoEditor";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -228,19 +228,14 @@ const LabWorkspace = () => {
               ))}
             </div>
             {selectedInputFile?.description && <div className="border-b border-[#333333] bg-[#252526] px-4 py-2 text-xs text-gray-400">{selectedInputFile.description}</div>}
-            <div className="flex-1">
-              <Editor
+            <div className="flex-1 min-h-[300px]">
+              <KokoEditor
                 height="100%"
+                minHeight="300px"
                 language={selectedInputFile ? "plaintext" : "c"}
-                theme="vs-dark"
                 value={selectedInputFile?.content ?? code}
                 onChange={selectedInputFile ? undefined : (v) => setCode(v || "")}
                 options={{
-                  minimap: { enabled: false },
-                  fontSize: 14,
-                  fontFamily: "'Cascadia Code', 'Fira Code', monospace",
-                  scrollBeyondLastLine: false,
-                  automaticLayout: true,
                   tabSize: 4,
                   renderLineHighlight: "all",
                   padding: { top: 12 },

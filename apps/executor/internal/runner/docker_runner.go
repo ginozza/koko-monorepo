@@ -6,10 +6,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"io"
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 type DockerRunner struct {
@@ -22,19 +23,19 @@ type DockerRunner struct {
 
 func NewDockerRunner(defaultTimeoutSeconds, maxOutputBytes, memoryMB int, cpus float64, pidsLimit int) *DockerRunner {
 	if defaultTimeoutSeconds <= 0 {
-		defaultTimeoutSeconds = 8
+		defaultTimeoutSeconds = 15
 	}
 	if maxOutputBytes <= 0 {
 		maxOutputBytes = 64 * 1024
 	}
 	if memoryMB <= 0 {
-		memoryMB = 256
+		memoryMB = 512
 	}
 	if cpus <= 0 {
-		cpus = 0.5
+		cpus = 1.0
 	}
 	if pidsLimit <= 0 {
-		pidsLimit = 64
+		pidsLimit = 100
 	}
 
 	return &DockerRunner{
@@ -59,15 +60,19 @@ func (r *DockerRunner) Run(parent context.Context, language, runtimeProfile stri
 	ctx, cancel := context.WithTimeout(parent, time.Duration(timeoutSeconds)*time.Second)
 	defer cancel()
 
+	containerID := strings.ReplaceAll(uuid.New().String(), "-", "")[:12]
+	containerName := fmt.Sprintf("koko-run-%s", containerID)
+
 	args := []string{
 		"run", "--rm", "--network", "none",
+		"--name", containerName,
 		"--memory", fmt.Sprintf("%dm", r.memoryMB),
 		"--cpus", fmt.Sprintf("%.2f", r.cpus),
 		"--pids-limit", fmt.Sprintf("%d", r.pidsLimit),
 		"--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges",
 		"--read-only",
-		"--tmpfs", "/tmp:rw,exec,nosuid,size=64m",
+		"--tmpfs", "/tmp:rw,exec,nosuid,mode=1777,size=64m",
 		"--ulimit", "nofile=128:128",
 		"--ulimit", "nproc=128:128",
 	}
@@ -82,27 +87,24 @@ func (r *DockerRunner) Run(parent context.Context, language, runtimeProfile stri
 
 	args = append(args, "-i", image, "sh", "-lc", script)
 
-
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdin = strings.NewReader(stdin)
 
-	var out bytes.Buffer
-	var errOut bytes.Buffer
 	outLimiter := &cappedBuffer{maxBytes: r.maxOutputBytes}
 	errLimiter := &cappedBuffer{maxBytes: r.maxOutputBytes}
-	cmd.Stdout = io.MultiWriter(&out, outLimiter)
-	cmd.Stderr = io.MultiWriter(&errOut, errLimiter)
+	cmd.Stdout = outLimiter
+	cmd.Stderr = errLimiter
 
 	err = cmd.Run()
 	if ctx.Err() == context.DeadlineExceeded {
-		return out.String(), "execution timed out", -1, errors.New("execution timed out")
-	}
+		// Asynchronously kill and remove orphan container from docker daemon so it doesn't stay running in an infinite loop
+		go func(cName string) {
+			cleanCtx, cancelClean := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancelClean()
+			_ = exec.CommandContext(cleanCtx, "docker", "rm", "-f", cName).Run()
+		}(containerName)
 
-	if outLimiter.truncated {
-		out.WriteString("\n[stdout truncated: limit reached]\n")
-	}
-	if errLimiter.truncated {
-		errOut.WriteString("\n[stderr truncated: limit reached]\n")
+		return outLimiter.String(), "execution timed out", -1, errors.New("execution timed out")
 	}
 
 	if err != nil {
@@ -111,34 +113,58 @@ func (r *DockerRunner) Run(parent context.Context, language, runtimeProfile stri
 		if errors.As(err, &exitErr) {
 			exitCode = exitErr.ExitCode()
 		}
-		return out.String(), errOut.String(), exitCode, err
+
+		errStr := errLimiter.String()
+		switch exitCode {
+		case 137:
+			if strings.TrimSpace(errStr) == "" {
+				errStr = "Error: El proceso fue terminado por el sistema (código 137: límite de memoria o tiempo excedido)."
+			}
+		case 139:
+			if strings.TrimSpace(errStr) == "" {
+				errStr = "Error de segmentación (código 139: violación de acceso a memoria / Segmentation fault)."
+			}
+		case 136:
+			if strings.TrimSpace(errStr) == "" {
+				errStr = "Error de punto flotante (código 136: división por cero o error aritmético / SIGFPE)."
+			}
+		}
+
+		return outLimiter.String(), errStr, exitCode, err
 	}
 
-	return out.String(), errOut.String(), 0, nil
+	return outLimiter.String(), errLimiter.String(), 0, nil
 }
 
 type cappedBuffer struct {
+	buf       bytes.Buffer
 	maxBytes  int
-	written   int
 	truncated bool
 }
 
 func (b *cappedBuffer) Write(p []byte) (int, error) {
 	if b.maxBytes <= 0 {
-		return len(p), nil
+		return b.buf.Write(p)
 	}
-	remaining := b.maxBytes - b.written
+	remaining := b.maxBytes - b.buf.Len()
 	if remaining <= 0 {
 		b.truncated = true
 		return len(p), nil
 	}
 	if len(p) > remaining {
-		b.written += remaining
+		_, err := b.buf.Write(p[:remaining])
 		b.truncated = true
-		return len(p), nil
+		return len(p), err
 	}
-	b.written += len(p)
-	return len(p), nil
+	return b.buf.Write(p)
+}
+
+func (b *cappedBuffer) String() string {
+	str := b.buf.String()
+	if b.truncated {
+		return str + "\n[salida truncada: límite excedido]\n"
+	}
+	return str
 }
 
 func buildExecutionPlan(language, runtimeProfile string, libraries []string, code, validationScript string) (string, string, error) {
@@ -154,45 +180,33 @@ func buildExecutionPlan(language, runtimeProfile string, libraries []string, cod
 	switch language {
 	case "python":
 		img := "python:3.12-alpine"
-		if needsFullRuntime { img = "python:3.12-slim" }
-		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.py && python /tmp/main.py", installPrefix, encoded), nil
+		if needsFullRuntime {
+			img = "python:3.12-slim"
+		}
+		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.py && python -u /tmp/main.py", installPrefix, encoded), nil
 	case "c":
-		img := "gcc:14"
-		if needsFullRuntime { img = "gcc:14" }
+		img := "koko-sandbox-c:latest"
 		if validationScript != "" {
 			valEncoded := base64.StdEncoding.EncodeToString([]byte(validationScript))
-			return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && printf '%%s' '%s' | base64 -d > /tmp/test.sh && chmod +x /tmp/test.sh && apt-get update -qq && apt-get install -y -qq strace 2>/dev/null && /tmp/test.sh", installPrefix, encoded, valEncoded), nil
+			return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && printf '%%s' '%s' | base64 -d > /tmp/test.sh && chmod +x /tmp/test.sh && /tmp/test.sh", installPrefix, encoded, valEncoded), nil
 		}
-		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && gcc /tmp/main.c -O2 -std=c11 -o /tmp/main && /tmp/main", installPrefix, encoded), nil
+		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && gcc /tmp/main.c -O0 -std=c11 -pthread -lm -o /tmp/main && /tmp/main", installPrefix, encoded), nil
 	case "cpp", "c++":
-		img := "gcc:14"
-		if needsFullRuntime { img = "gcc:14" }
-		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.cpp && g++ /tmp/main.cpp -O2 -std=c++17 -o /tmp/main && /tmp/main", installPrefix, encoded), nil
+		img := "koko-sandbox-c:latest"
+		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.cpp && g++ /tmp/main.cpp -O0 -std=c++17 -pthread -o /tmp/main && /tmp/main", installPrefix, encoded), nil
 	case "rust":
 		img := "rust:1.77-slim-bookworm"
-		if needsFullRuntime { img = "rust:1.77" }
-		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.rs && rustc /tmp/main.rs -O -o /tmp/main && /tmp/main", installPrefix, encoded), nil
+		if needsFullRuntime {
+			img = "rust:1.77"
+		}
+		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.rs && rustc /tmp/main.rs -o /tmp/main && /tmp/main", installPrefix, encoded), nil
 	default:
 		return "", "", fmt.Errorf("unsupported language: %s", language)
 	}
 }
 
 func buildInstallPrefix(language string, fullRuntime bool, libraries []string) string {
-	if len(libraries) == 0 {
-		return ""
-	}
-	switch language {
-	case "python":
-		pkgs := strings.Join(libraries, " ")
-		return fmt.Sprintf("pip install %s --no-cache-dir -q 2>/dev/null && ", pkgs)
-	case "c", "cpp", "c++", "rust":
-		// Install system packages via apk (alpine) or apt (full/debian)
-		if fullRuntime {
-			pkgs := strings.Join(libraries, " ")
-			return fmt.Sprintf("apt-get update -qq && apt-get install -y -qq %s 2>/dev/null && rm -rf /var/lib/apt/lists/* && ", pkgs)
-		}
-		pkgs := strings.Join(libraries, " ")
-		return fmt.Sprintf("apk add --no-cache -q %s 2>/dev/null && ", pkgs)
-	}
+	// Sandboxes execute with --network none for security isolation.
+	// Standard C/C++ libraries (pthread, math, rt) are pre-linked by compiler flags.
 	return ""
 }

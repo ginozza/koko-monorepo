@@ -18,19 +18,23 @@ func main() {
 	redisPassword := os.Getenv("REDIS_PASSWORD")
 	queueName := envOrDefault("REDIS_QUEUE_NAME", "executor:jobs")
 	workers := envOrDefaultInt("WORKER_CONCURRENCY", 2)
-	timeoutSeconds := envOrDefaultInt("EXECUTION_TIMEOUT_SECONDS", 8)
-	maxTimeoutSeconds := envOrDefaultInt("MAX_TIMEOUT_SECONDS", 12)
+	timeoutSeconds := envOrDefaultInt("EXECUTION_TIMEOUT_SECONDS", 15)
+	maxTimeoutSeconds := envOrDefaultInt("MAX_TIMEOUT_SECONDS", 25)
 	maxCodeBytes := envOrDefaultInt("MAX_CODE_BYTES", 200000)
 	maxStdinBytes := envOrDefaultInt("MAX_STDIN_BYTES", 64000)
 	maxQueueDepth := int64(envOrDefaultInt("MAX_QUEUE_DEPTH", 200))
 	maxOutputBytes := envOrDefaultInt("MAX_OUTPUT_BYTES", 65536)
-	memoryMB := envOrDefaultInt("SANDBOX_MEMORY_MB", 256)
-	cpus := envOrDefaultFloat("SANDBOX_CPU_CORES", 0.50)
+	memoryMB := envOrDefaultInt("SANDBOX_MEMORY_MB", 512)
+	cpus := envOrDefaultFloat("SANDBOX_CPU_CORES", 1.0)
 	pidsLimit := envOrDefaultInt("SANDBOX_PIDS_LIMIT", 64)
 
 	jobQueue := queue.NewRedisQueue(redisAddr, redisPassword, queueName)
 	if err := jobQueue.Ping(context.Background()); err != nil {
 		log.Fatalf("cannot connect to redis: %v", err)
+	}
+
+	if recovered, err := jobQueue.RecoverStaleJobs(context.Background()); err == nil && recovered > 0 {
+		log.Printf("recovered %d unhandled jobs from previous executor run", recovered)
 	}
 
 	dockerRunner := runner.NewDockerRunner(timeoutSeconds, maxOutputBytes, memoryMB, cpus, pidsLimit)

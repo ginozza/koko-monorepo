@@ -21,7 +21,7 @@ type Handler struct {
 
 func NewHandler(q *queue.RedisQueue, maxTimeoutSeconds, maxCodeBytes, maxStdinBytes int, maxQueueDepth int64) *Handler {
 	if maxTimeoutSeconds <= 0 {
-		maxTimeoutSeconds = 12
+		maxTimeoutSeconds = 25
 	}
 	if maxCodeBytes <= 0 {
 		maxCodeBytes = 200_000

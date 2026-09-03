@@ -2049,8 +2049,11 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 	}
 
 	timeoutSeconds := content.ExecutionTimeoutSeconds
-	if timeoutSeconds <= 0 {
-		timeoutSeconds = 6
+	if timeoutSeconds < 12 {
+		timeoutSeconds = 12
+	}
+	if timeoutSeconds > 25 {
+		timeoutSeconds = 25
 	}
 	started := time.Now()
 
@@ -4171,11 +4174,11 @@ func defaultRuntimeProfileForLanguage(language string) domain.RuntimeProfile {
 }
 
 func (s *PlatformService) execute(language string, runtimeProfile domain.RuntimeProfile, libraries []string, code, stdin, validationScript string, timeoutSeconds int) (string, error) {
-	if timeoutSeconds <= 0 {
-		timeoutSeconds = 6
+	if timeoutSeconds < 12 {
+		timeoutSeconds = 12
 	}
-	if timeoutSeconds > 20 {
-		timeoutSeconds = 20
+	if timeoutSeconds > 25 {
+		timeoutSeconds = 25
 	}
 
 	payload := ExecuteRequest{
@@ -4213,7 +4216,7 @@ func (s *PlatformService) execute(language string, runtimeProfile domain.Runtime
 		return "", err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds+8)*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds+10)*time.Second)
 	defer cancel()
 
 	ticker := time.NewTicker(300 * time.Millisecond)
@@ -4272,7 +4275,7 @@ type LabExecutionResult struct {
 
 func (s *PlatformService) ExecuteLab(language, validationScript, code, stdin string) (LabExecutionResult, error) {
 	var res LabExecutionResult
-	timeoutSeconds := 10
+	timeoutSeconds := 15
 
 	payload := ExecuteRequest{
 		Language:         strings.ToLower(language),
@@ -4308,7 +4311,7 @@ func (s *PlatformService) ExecuteLab(language, validationScript, code, stdin str
 		return res, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds+8)*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeoutSeconds+10)*time.Second)
 	defer cancel()
 
 	ticker := time.NewTicker(300 * time.Millisecond)

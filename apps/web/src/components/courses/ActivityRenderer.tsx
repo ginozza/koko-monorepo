@@ -1,5 +1,5 @@
 import { useMemo, useState, useRef, useEffect } from "react";
-import Editor from "@monaco-editor/react";
+import { KokoEditor } from "@/components/common/KokoEditor";
 import hljs from "highlight.js";
 import "highlight.js/styles/github-dark.css";
 import katex from "katex";
@@ -11,7 +11,7 @@ import { playSound } from "@/lib/sound";
 import { ExamRenderer } from "./ExamRenderer";
 import { ProjectNotebook } from "./ProjectNotebook";
 import { KokoWatermark } from "./KokoWatermark";
-import { Play, Trash2, MessageSquare, ExternalLink, Maximize2, Minimize2 } from "lucide-react";
+import { Play, Trash2, MessageSquare, ExternalLink, Maximize2, Minimize2, Loader2 } from "lucide-react";
 
 type ActivityType = "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code" | "forum" | "process";
 
@@ -746,10 +746,10 @@ function ProcessExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, 
           
           <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 min-h-[400px]`}>
             <div className="flex flex-col gap-2 min-h-0">
-               <div ref={editorContainerRef} className={`overflow-hidden rounded-md border border-border/60 relative flex-1 min-h-[250px]`}>
+               <div ref={editorContainerRef} className={`overflow-hidden rounded-md border border-border/60 relative flex-1 min-h-[280px]`}>
                  <KokoWatermark />
-                 <Editor height="100%" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")} theme="vs-dark"
-                   options={{ minimap: { enabled: false }, fontSize: 15, lineNumbers: "on", automaticLayout: true, scrollBeyondLastLine: false, tabSize: 2, padding: { top: 12, bottom: 12 }, fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace" }} />
+                 <KokoEditor height="100%" minHeight="280px" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")}
+                   options={{ fontSize: 15, tabSize: 2, padding: { top: 12, bottom: 12 } }} />
                </div>
                
                <TerminalBlock fileName={fileName} evaluatingCode={evaluatingCode} runOutput={runOutput} output={output} completed={completed} runCmd={runCmd} onRunCode={onRunCode} onClear={onClear} />
@@ -795,8 +795,8 @@ function CodeExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, eva
           {activity.statement && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert shrink-0 overflow-x-auto" dangerouslySetInnerHTML={{ __html: renderMarkdown(activity.statement) }} />}
           <div ref={editorContainerRef} className={`overflow-hidden rounded-md border border-border/60 relative flex-1 min-h-[300px]`}>
             <KokoWatermark />
-            <Editor height="100%" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")} theme="vs-dark"
-              options={{ minimap: { enabled: false }, fontSize: 15, lineNumbers: "on", automaticLayout: true, scrollBeyondLastLine: false, overviewRulerLanes: 0, hideCursorInOverviewRuler: true, overviewRulerBorder: false, tabSize: 2, wordWrap: "off", padding: { top: 12, bottom: 12 }, fontFamily: "Cascadia Code, Fira Code, Consolas, 'Courier New', monospace", fontLigatures: true, renderWhitespace: "boundary", cursorBlinking: "smooth", smoothScrolling: true }} />
+            <KokoEditor height="100%" minHeight="300px" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")}
+              options={{ fontSize: 15, tabSize: 2, padding: { top: 12, bottom: 12 } }} />
           </div>
           
           <TerminalBlock fileName={fileName} evaluatingCode={evaluatingCode} runOutput={runOutput} output={output} completed={completed} runCmd={runCmd} onRunCode={onRunCode} onClear={onClear} />
