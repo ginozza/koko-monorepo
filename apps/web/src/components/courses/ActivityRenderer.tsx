@@ -11,7 +11,7 @@ import { playSound } from "@/lib/sound";
 import { ExamRenderer } from "./ExamRenderer";
 import { ProjectNotebook } from "./ProjectNotebook";
 import { KokoWatermark } from "./KokoWatermark";
-import { Play, Trash2, MessageSquare, ExternalLink, Maximize2, Minimize2, Loader2 } from "lucide-react";
+import { Play, Trash2, MessageSquare, ExternalLink, Maximize2, Minimize2, Loader2, Check } from "lucide-react";
 
 type ActivityType = "exam" | "project" | "lab" | "reading" | "mcq" | "video" | "true_false" | "fill_blank" | "short_answer" | "output_prediction" | "matching" | "code" | "forum" | "process";
 
@@ -50,6 +50,7 @@ type ActivityRendererProps = {
     feedback: string;
     testCases: Array<{ input: string; expected: string; actual: string; passed: boolean }>;
   }>;
+  onAdvance?: () => void;
 };
 
 const codeTypes = new Set(["exam", "project", "lab", "code"]);
@@ -238,7 +239,7 @@ export function getCleanStatement(statement?: string, title?: string): string {
   return stripLeadingTitle(statement, title);
 }
 
-const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: ActivityRendererProps) => {
+const ActivityRenderer = ({ activity, completed, onComplete, onRunCode, onAdvance }: ActivityRendererProps) => {
   const activityMeta = useMemo(() => parseActivityMeta(activity.readingContent), [activity.readingContent]);
   const starter = activity.starterCode || (activityMeta?.starterCode as string) || "";
   const [codeDraft, setCodeDraft] = useState(starter || "// escribe tu solucion aqui\n");
@@ -250,6 +251,8 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
   const [shortAnswer, setShortAnswer] = useState("");
   const [shortAnswerSubmitted, setShortAnswerSubmitted] = useState(false);
   const [runOutput, setRunOutput] = useState("");
+  const [isAdvancing, setIsAdvancing] = useState(false);
+  const advancingLockRef = useRef(false);
 
   useEffect(() => {
     setCodeDraft(starter || "// escribe tu solucion aqui\n");
@@ -259,6 +262,8 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
     setMcqFeedback(null);
     setShortAnswer("");
     setShortAnswerSubmitted(false);
+    setIsAdvancing(false);
+    advancingLockRef.current = false;
   }, [activity.id, starter]);
 
   const editorContainerRef = useRef<HTMLDivElement>(null);
@@ -304,7 +309,18 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
     finally { setEvaluatingCode(false); }
   };
 
-  const handleMarkComplete = () => { playSound("success"); onComplete(activity.id, 100); };
+  const handleMarkComplete = () => {
+    if (advancingLockRef.current || isAdvancing) return;
+    advancingLockRef.current = true;
+    setIsAdvancing(true);
+    playSound("success");
+    onComplete(activity.id, 100);
+    if (onAdvance) {
+      setTimeout(() => {
+        onAdvance();
+      }, 350);
+    }
+  };
 
   const handleMCQSubmit = () => {
     if (mcqChoice < 0) return;
@@ -344,7 +360,25 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
         ) : (
           <p className="text-sm text-muted-foreground py-4">El contenido de esta lectura estara disponible pronto.</p>
         )}
-        {!completed && <Button type="button" onClick={handleMarkComplete} variant="outline" size="sm">Marcar como completado</Button>}
+        {!completed && (
+          <Button
+            type="button"
+            onClick={handleMarkComplete}
+            disabled={isAdvancing}
+            variant="outline"
+            size="sm"
+            className="gap-1.5 transition-all"
+          >
+            {isAdvancing ? (
+              <>
+                <Check className="h-4 w-4 text-emerald-500 animate-in fade-in" />
+                <span className="text-emerald-600 font-medium">Completado</span>
+              </>
+            ) : (
+              "Marcar como completado"
+            )}
+          </Button>
+        )}
       </div>
     );
   }
@@ -399,7 +433,7 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
   if (activity.type === "short_answer") { return <ShortAnswerActivity activity={activity} shortAnswer={shortAnswer} setShortAnswer={setShortAnswer} submitted={shortAnswerSubmitted} setSubmitted={setShortAnswerSubmitted} completed={completed} onComplete={(score) => onComplete(activity.id, score)} />; }
 
   // --- forum ---
-  if (activity.type === "forum") { return <ForumActivity activity={activity} completed={completed} onComplete={(score) => onComplete(activity.id, score)} />; }
+  if (activity.type === "forum") { return <ForumActivity activity={activity} completed={completed} onComplete={(score) => onComplete(activity.id, score)} onAdvance={onAdvance} />; }
 
   // --- exam ---
   if (activity.type === "exam") {
@@ -1161,13 +1195,33 @@ function ShortAnswerActivity({ activity, shortAnswer, setShortAnswer, submitted,
 // Forum / Participacion en foro
 // ═══════════════════════════════════════════════
 
-function ForumActivity({ activity, completed, onComplete }: { activity: ContentActivity; completed: boolean; onComplete: (score: number) => void }) {
+function ForumActivity({ activity, completed, onComplete, onAdvance }: { activity: ContentActivity; completed: boolean; onComplete: (score: number) => void; onAdvance?: () => void }) {
   const navigate = (window as unknown as { __kokoNavigate?: (path: string) => void }).__kokoNavigate;
   const forumUrl = "/community";
+  const [isAdvancing, setIsAdvancing] = useState(false);
+  const advancingLockRef = useRef(false);
+
+  useEffect(() => {
+    setIsAdvancing(false);
+    advancingLockRef.current = false;
+  }, [activity.id]);
 
   const handleGoToForum = () => {
     if (navigate) { navigate(forumUrl); }
     else { window.open(forumUrl, "_blank"); }
+  };
+
+  const handleForumMarkComplete = () => {
+    if (advancingLockRef.current || isAdvancing) return;
+    advancingLockRef.current = true;
+    setIsAdvancing(true);
+    playSound("success");
+    onComplete(100);
+    if (onAdvance) {
+      setTimeout(() => {
+        onAdvance();
+      }, 350);
+    }
   };
 
   const statementText = getCleanStatement(activity.statement, activity.title);
@@ -1213,8 +1267,22 @@ function ForumActivity({ activity, completed, onComplete }: { activity: ContentA
         </div>
       </div>
       <div className="flex items-center gap-3">
-        <Button type="button" onClick={() => { playSound("success"); onComplete(100); }} variant="outline" size="sm">
-          Marcar como completado
+        <Button
+          type="button"
+          onClick={handleForumMarkComplete}
+          disabled={isAdvancing}
+          variant="outline"
+          size="sm"
+          className="gap-1.5 transition-all"
+        >
+          {isAdvancing ? (
+            <>
+              <Check className="h-4 w-4 text-emerald-500 animate-in fade-in" />
+              <span className="text-emerald-600 font-medium">Completado</span>
+            </>
+          ) : (
+            "Marcar como completado"
+          )}
         </Button>
         <span className="text-xs text-muted-foreground">
           Haz clic despues de haber publicado en el foro.

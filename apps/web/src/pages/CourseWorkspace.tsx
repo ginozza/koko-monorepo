@@ -1,9 +1,9 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { Award, Brain, CheckCircle2, ChevronLeft, ChevronRight, Code2, Sparkles, Terminal } from "lucide-react";
+import { Award, Brain, CheckCircle2, ChevronLeft, ChevronRight, Code2, Sparkles, Terminal, Check } from "lucide-react";
 const ActivityRenderer = lazy(() => import("@/components/courses/ActivityRenderer"));
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
@@ -361,6 +361,28 @@ const CourseWorkspace = () => {
     finishCourse();
   };
 
+  const [isVideoAdvancing, setIsVideoAdvancing] = useState(false);
+  const videoAdvanceLockRef = useRef(false);
+
+  useEffect(() => {
+    setIsVideoAdvancing(false);
+    videoAdvanceLockRef.current = false;
+  }, [activeStep?.id]);
+
+  const handleMarkVideoComplete = () => {
+    if (!activeStep || videoAdvanceLockRef.current || isVideoAdvancing) return;
+    videoAdvanceLockRef.current = true;
+    setIsVideoAdvancing(true);
+    playSound("success");
+    const stepId = activeStep.id;
+    const nextCompleted = { ...completedByStep, [stepId]: true };
+    setCompletedByStep((prev) => ({ ...prev, [stepId]: true }));
+    saveProgress(nextCompleted, activityScores, currentModuleIndex, activeStepIndex);
+    setTimeout(() => {
+      goToNext();
+    }, 350);
+  };
+
   const videoEmbedURL = useMemo(() => {
     const raw = (activeStep?.videoUrl || "").trim();
     if (!raw) {
@@ -639,6 +661,27 @@ const CourseWorkspace = () => {
                     <div className="rounded-xl border border-border/50 bg-background/50 p-3 text-sm text-muted-foreground">
                       {activeStep.lessonTheory || "Lección de video."}
                     </div>
+                    {!completedByStep[activeStep.id] && (
+                      <div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={isVideoAdvancing}
+                          onClick={handleMarkVideoComplete}
+                          className="gap-1.5 transition-all"
+                        >
+                          {isVideoAdvancing ? (
+                            <>
+                              <Check className="h-4 w-4 text-emerald-500 animate-in fade-in" />
+                              <span className="text-emerald-600 font-medium">Completado</span>
+                            </>
+                          ) : (
+                            "Marcar como completado"
+                          )}
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 ) : activeStep.content ? (
                   <div className="flex-1 min-h-0 flex flex-col">
@@ -654,6 +697,7 @@ const CourseWorkspace = () => {
                         setActivityScores((prev) => ({ ...prev, [activityID]: _score }));
                         saveProgress(nextCompleted, nextScores, currentModuleIndex, activeStepIndex);
                       }}
+                      onAdvance={goToNext}
                       onRunCode={async (params) => {
                         const response = await fetch(`/api/content/${activeStep.content?.id}/submit`, {
                           method: "POST",
