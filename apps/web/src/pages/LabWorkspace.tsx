@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { LabPrompt } from "@/components/lab/LabPrompt";
 import { csrfHeaders } from "@/lib/csrf";
 import { formatLabDifficulty, formatLabTopic } from "@/components/lab/labPresentation";
+import { stripLeadingTitle } from "@/components/courses/ActivityRenderer";
 
 interface LabChallenge {
   id: string;
@@ -198,8 +199,10 @@ const LabWorkspace = () => {
                   {formatLabDifficulty(challenge.difficulty)}
                 </span>
               </div>
-              <h2 className="text-lg text-white font-semibold mb-3">{challenge.title}</h2>
-              <LabPrompt prompt={challenge.prompt} tone="inverse" />
+              <LabPrompt
+                prompt={challenge.prompt ? stripLeadingTitle(challenge.prompt, challenge.title) : ""}
+                tone="inverse"
+              />
             </div>
           </div>
         )}
@@ -228,10 +231,10 @@ const LabWorkspace = () => {
               ))}
             </div>
             {selectedInputFile?.description && <div className="border-b border-[#333333] bg-[#252526] px-4 py-2 text-xs text-gray-400">{selectedInputFile.description}</div>}
-            <div className="flex-1 min-h-[300px]">
+            <div className="flex-1 min-h-[320px] h-full flex flex-col relative overflow-hidden">
               <KokoEditor
                 height="100%"
-                minHeight="300px"
+                minHeight="320px"
                 language={selectedInputFile ? "plaintext" : "c"}
                 value={selectedInputFile?.content ?? code}
                 onChange={selectedInputFile ? undefined : (v) => setCode(v || "")}

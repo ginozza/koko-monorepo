@@ -177,6 +177,67 @@ function renderMarkdown(md: string | string[] | unknown): string {
   return finalHtml;
 }
 
+export function normalizeText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\w\s]/g, "")
+    .trim();
+}
+
+export function stripLeadingTitle(content: string, title?: string): string {
+  if (!content) return "";
+  let raw = content.trim();
+  if (!title) return raw;
+
+  const cleanTitle = normalizeText(title);
+  if (!cleanTitle) return raw;
+
+  const headingMatch = raw.match(/^#{1,4}\s+([^\n]+)(?:\n+|$)/);
+  if (headingMatch) {
+    const headingText = normalizeText(headingMatch[1]);
+    if (
+      headingText === cleanTitle ||
+      cleanTitle.includes(headingText) ||
+      headingText.includes(cleanTitle)
+    ) {
+      return raw.slice(headingMatch[0].length).trim();
+    }
+  }
+
+  const boldMatch = raw.match(/^\*\*([^*]+)\*\*(?:\n+|$)/);
+  if (boldMatch) {
+    const boldText = normalizeText(boldMatch[1]);
+    if (
+      boldText === cleanTitle ||
+      cleanTitle.includes(boldText) ||
+      boldText.includes(cleanTitle)
+    ) {
+      return raw.slice(boldMatch[0].length).trim();
+    }
+  }
+
+  const firstLine = raw.split("\n")[0].trim();
+  if (firstLine) {
+    const normFirst = normalizeText(firstLine);
+    if (normFirst === cleanTitle || (normFirst.length > 5 && (cleanTitle.includes(normFirst) || normFirst.includes(cleanTitle)))) {
+      return raw.slice(firstLine.length).trim();
+    }
+  }
+
+  return raw;
+}
+
+export function getCleanStatement(statement?: string, title?: string): string {
+  if (!statement) return "";
+  if (!title) return statement;
+  const normStmt = normalizeText(statement);
+  const normTitle = normalizeText(title);
+  if (normStmt === normTitle) return "";
+  return stripLeadingTitle(statement, title);
+}
+
 const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: ActivityRendererProps) => {
   const activityMeta = useMemo(() => parseActivityMeta(activity.readingContent), [activity.readingContent]);
   const starter = activity.starterCode || (activityMeta?.starterCode as string) || "";
@@ -274,7 +335,8 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
 
   // --- reading / video ---
   if (activity.type === "reading" || activity.type === "video") {
-    const content = activity.readingContent || activity.statement || "";
+    const rawContent = activity.readingContent || activity.statement || "";
+    const content = stripLeadingTitle(rawContent, activity.title);
     return (
       <div className="space-y-3">
         {content ? (
@@ -300,9 +362,10 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
     const mcqCompleted = completed || mcqFeedback === "correct";
     const explanations = activity.optionExplanations || [];
     const showExplanations = mcqCompleted || mcqFeedback === "wrong";
+    const mcqStatement = getCleanStatement(typeof activity.statement === "string" ? activity.statement : String(activity.statement || ""), activity.title);
     return (
       <div className="space-y-3">
-        {activity.statement && <p className="text-sm font-medium text-foreground" dangerouslySetInnerHTML={{ __html: renderLatex(typeof activity.statement === "string" ? activity.statement : String(activity.statement)) }} />}
+        {mcqStatement && <p className="text-sm font-medium text-foreground" dangerouslySetInnerHTML={{ __html: renderLatex(mcqStatement) }} />}
         {mcqFeedback === "wrong" && <p className="text-sm text-red-500 font-medium">Incorrecto. Intenta de nuevo.</p>}
         <p className="text-xs text-muted-foreground">Selecciona la opcion correcta:</p>
         <div className="space-y-2">
@@ -341,8 +404,10 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
   // --- exam ---
   if (activity.type === "exam") {
     const extra = activity as Record<string, unknown>;
+    const cleanStmt = getCleanStatement(activity.statement, activity.title);
     return (
-      <ExamRenderer statement={activity.statement} readingContent={activity.readingContent}
+      <ExamRenderer statement={cleanStmt} readingContent={stripLeadingTitle(activity.readingContent || "", activity.title)}
+        title={activity.title}
         examMode={extra.examMode as "mcq" | "code" | undefined}
         examQuestions={extra.examQuestions as { id: string; statement: string; options: string[]; correctIndex: number }[] | undefined}
         testCases={activity.testCases} language={activity.language} starterCode={activity.starterCode}
@@ -354,7 +419,9 @@ const ActivityRenderer = ({ activity, completed, onComplete, onRunCode }: Activi
 
   // --- project ---
   if (activity.type === "project") {
-    return <ProjectNotebook statement={activity.statement} readingContent={activity.readingContent}
+    const cleanStmt = getCleanStatement(activity.statement, activity.title);
+    return <ProjectNotebook statement={cleanStmt} readingContent={stripLeadingTitle(activity.readingContent || "", activity.title)}
+      title={activity.title}
       language={activity.language} starterCode={activity.starterCode} completed={completed}
       onComplete={(score) => onComplete(activity.id, score)} />;
   }
@@ -738,17 +805,19 @@ function ProcessExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, 
     }
   }, [mermaidChart]);
 
+  const statementText = getCleanStatement(activity.statement, activity.title);
+
   return (
     <FullscreenWrapper isFullscreen={isFullscreen} onToggle={() => setIsFullscreen(!isFullscreen)} title={activity.title || "Ejercicio de Procesos"}>
       <Card className={`border-border/60 bg-background/60 flex flex-col flex-1 min-h-0`}>
         <CardContent className={`gap-4 flex flex-col p-3 md:p-4 flex-1 min-h-0`}>
-          {activity.statement && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert shrink-0 overflow-x-auto" dangerouslySetInnerHTML={{ __html: renderMarkdown(activity.statement) }} />}
+          {statementText && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert shrink-0 overflow-x-auto" dangerouslySetInnerHTML={{ __html: renderMarkdown(statementText) }} />}
           
           <div className={`grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 min-h-[400px]`}>
             <div className="flex flex-col gap-2 min-h-0">
-               <div ref={editorContainerRef} className={`overflow-hidden rounded-md border border-border/60 relative flex-1 min-h-[280px]`}>
+               <div ref={editorContainerRef} className={`overflow-hidden rounded-md border border-border/60 relative flex-1 flex flex-col min-h-[320px] w-full`}>
                  <KokoWatermark />
-                 <KokoEditor height="100%" minHeight="280px" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")}
+                 <KokoEditor height="100%" minHeight="320px" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")}
                    options={{ fontSize: 15, tabSize: 2, padding: { top: 12, bottom: 12 } }} />
                </div>
                
@@ -787,15 +856,16 @@ function CodeExerciseUI({ activity, codeDraft, setCodeDraft, editorLanguage, eva
     : lang === "python" ? `python ${fileName}`
     : lang === "java" ? `javac ${fileName} && java Main`
     : `./${fileName}`;
+  const statementText = getCleanStatement(activity.statement, activity.title);
   
   return (
     <FullscreenWrapper isFullscreen={isFullscreen} onToggle={() => setIsFullscreen(!isFullscreen)} title={activity.title || "Ejercicio de Código"}>
       <Card className={`border-border/60 bg-background/60 flex flex-col flex-1 min-h-0`}>
         <CardContent className={`gap-2 flex flex-col p-3 md:p-4 flex-1 min-h-0`}>
-          {activity.statement && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert shrink-0 overflow-x-auto" dangerouslySetInnerHTML={{ __html: renderMarkdown(activity.statement) }} />}
-          <div ref={editorContainerRef} className={`overflow-hidden rounded-md border border-border/60 relative flex-1 min-h-[300px]`}>
+          {statementText && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert shrink-0 overflow-x-auto" dangerouslySetInnerHTML={{ __html: renderMarkdown(statementText) }} />}
+          <div ref={editorContainerRef} className={`overflow-hidden rounded-md border border-border/60 relative flex-1 flex flex-col min-h-[350px] w-full`}>
             <KokoWatermark />
-            <KokoEditor height="100%" minHeight="300px" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")}
+            <KokoEditor height="100%" minHeight="350px" language={editorLanguage} value={codeDraft} onChange={(value) => setCodeDraft(value || "")}
               options={{ fontSize: 15, tabSize: 2, padding: { top: 12, bottom: 12 } }} />
           </div>
           
@@ -828,7 +898,7 @@ function parseActivityMeta(readingContent?: string) {
 
 function TrueFalseActivity({ activity, completed, onComplete }: { activity: ContentActivity; completed: boolean; onComplete: (score: number) => void }) {
   const meta = parseActivityMeta(activity.readingContent);
-  const statementText = activity.statement || (meta?.affirmation as string) || "";
+  const statementText = getCleanStatement(activity.statement || (meta?.affirmation as string) || "", activity.title);
   const tfAnswer = (meta?.trueFalseAnswer as boolean) ?? null;
   const [choice, setChoice] = useState<boolean | null>(null);
   const [feedback, setFeedback] = useState<"correct" | "wrong" | null>(null);
@@ -859,7 +929,7 @@ function OutputPredictionActivity({ activity, completed, onComplete }: { activit
   const meta = parseActivityMeta(activity.readingContent);
   const code = (meta?.predictionCode as string) || "";
   const correctOutput = (meta?.predictionOutput as string) || "";
-  const statementText = activity.statement || "";
+  const statementText = getCleanStatement(activity.statement || "", activity.title);
   const [answer, setAnswer] = useState("");
   const [feedback, setFeedback] = useState<"correct" | "wrong" | null>(null);
   const highlightCode = (c: string) => { try { return hljs.highlightAuto(c).value; } catch { return c; } };
@@ -915,7 +985,8 @@ function OutputPredictionActivity({ activity, completed, onComplete }: { activit
 function MatchingActivity({ activity, completed, onComplete }: { activity: ContentActivity; completed: boolean; onComplete: (score: number) => void }) {
   const meta = parseActivityMeta(activity.readingContent);
   const pairs: Array<{ left: string; right: string; id?: string }> = (meta?.matchingPairs as Array<{ left: string; right: string }>) || [];
-  const instructions = (meta?.instrucciones as string) || activity.statement || "";
+  const rawInstructions = (meta?.instrucciones as string) || activity.statement || "";
+  const instructions = getCleanStatement(rawInstructions, activity.title);
   const [draggingLeft, setDraggingLeft] = useState<number | null>(null);
   const [connections, setConnections] = useState<Record<number, number>>({});
   const [wrongAttempt, setWrongAttempt] = useState<{ left: number; right: number } | null>(null);
@@ -983,7 +1054,7 @@ function MatchingActivity({ activity, completed, onComplete }: { activity: Conte
 
 function FillBlankActivity({ activity, completed, onComplete }: { activity: ContentActivity; completed: boolean; onComplete: (score: number) => void }) {
   const rawText = Array.isArray(activity.statement) ? (activity.statement as unknown[]).join("\n") : (typeof activity.statement === "string" ? activity.statement : "");
-  const text = rawText || "";
+  const text = getCleanStatement(rawText, activity.title) || rawText;
   const meta = parseActivityMeta(activity.readingContent);
   const inlineAnswers: string[] = [];
   const cleanText = text.replace(/_{2,}(\w*)/g, (_m: string, word: string) => { inlineAnswers.push(word || ""); return "___"; });
@@ -1063,9 +1134,11 @@ function ShortAnswerActivity({ activity, shortAnswer, setShortAnswer, submitted,
   const saExpl = (meta?.explicacion as string) || "";
   const expectedAnswer = (meta?.shortAnswer as string) || "";
   const isCompleted = completed || submitted;
+  const rawStatement = Array.isArray(activity.statement) ? (activity.statement as unknown[]).join("\n") : String(activity.statement || "");
+  const statementText = getCleanStatement(rawStatement, activity.title);
   return (
     <div className="space-y-3">
-      {activity.statement && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: (Array.isArray(activity.statement) ? (activity.statement as unknown[]).join("\n") : String(activity.statement || "")) }} />}
+      {statementText && <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: renderLatex(statementText) }} />}
       <p className="text-xs text-muted-foreground/70">Escribe una respuesta concreta. Las respuestas abiertas o de opinion no pueden ser verificadas automaticamente.</p>
       {isCompleted ? (
         <div className="space-y-2 rounded-xl border border-border/40 bg-background/50 p-3">
@@ -1097,13 +1170,15 @@ function ForumActivity({ activity, completed, onComplete }: { activity: ContentA
     else { window.open(forumUrl, "_blank"); }
   };
 
+  const statementText = getCleanStatement(activity.statement, activity.title);
+
   if (completed) {
     return (
       <div className="space-y-3 rounded-xl border-2 border-emerald-500/30 bg-emerald-500/5 p-4">
         <p className="text-sm font-medium text-emerald-600">Participacion registrada</p>
-        {activity.statement && (
+        {statementText && (
           <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert"
-            dangerouslySetInnerHTML={{ __html: renderMarkdown(activity.statement) }} />
+            dangerouslySetInnerHTML={{ __html: renderMarkdown(statementText) }} />
         )}
       </div>
     );
@@ -1111,9 +1186,9 @@ function ForumActivity({ activity, completed, onComplete }: { activity: ContentA
 
   return (
     <div className="space-y-4">
-      {activity.statement && (
+      {statementText && (
         <div className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert"
-          dangerouslySetInnerHTML={{ __html: renderMarkdown(activity.statement) }} />
+          dangerouslySetInnerHTML={{ __html: renderMarkdown(statementText) }} />
       )}
       <div className="rounded-xl border-2 border-primary/20 bg-primary/5 p-5 space-y-4">
         <div className="flex items-start gap-3">

@@ -414,7 +414,7 @@ const CoursePreviewWorkspace = () => {
           </aside>
 
           {/* Main content area */}
-          <section className="min-w-0 rounded-2xl border border-border/60 bg-card/35 p-4 md:p-5">
+          <section className="min-w-0 rounded-2xl border border-border/60 bg-card/35 p-4 md:p-5 flex flex-col self-stretch">
             {activeStep ? (
               <>
                 <header className="mb-5 shrink-0 rounded-xl border border-border/50 bg-background/50 p-3.5 md:p-4 space-y-3">
@@ -489,34 +489,36 @@ const CoursePreviewWorkspace = () => {
                     </div>
                   </div>
                 ) : activeStep.content ? (
-                  <Suspense fallback={<div className="flex items-center justify-center p-12"><Skeleton className="h-64 w-full max-w-3xl" /></div>}>
-                    <ActivityRenderer
-                      activity={activeStep.content}
-                      completed={Boolean(completedByStep[activeStep.id])}
-                      onComplete={(activityID) => {
-                        setCompletedByStep((prev) => ({ ...prev, [activityID]: true }));
-                      }}
-                      onRunCode={async (params) => {
-                        const response = await fetch(`/api/content/${activeStep.content?.id}/submit`, {
-                          method: "POST",
-                          credentials: "include",
-                          headers: { "Content-Type": "application/json", ...csrfHeaders() },
-                          body: JSON.stringify(params),
-                        });
-                        if (!response.ok) {
-                          let errorMsg = "Failed to submit code";
-                          try { const errBody = await response.json(); if (errBody?.error) errorMsg = errBody.error; } catch { /* */ }
-                          throw new Error(errorMsg);
-                        }
-                        const payload = await response.json();
-                        return {
-                          score: payload?.result?.score || 0,
-                          feedback: payload?.result?.feedback || "",
-                          testCases: payload?.testCases || [],
-                        };
-                      }}
-                    />
-                  </Suspense>
+                  <div className="flex-1 min-h-0 flex flex-col">
+                    <Suspense fallback={<div className="flex items-center justify-center p-12"><Skeleton className="h-64 w-full max-w-3xl" /></div>}>
+                      <ActivityRenderer
+                        activity={activeStep.content}
+                        completed={Boolean(completedByStep[activeStep.id])}
+                        onComplete={(activityID) => {
+                          setCompletedByStep((prev) => ({ ...prev, [activityID]: true }));
+                        }}
+                        onRunCode={async (params) => {
+                          const response = await fetch(`/api/content/${activeStep.content?.id}/submit`, {
+                            method: "POST",
+                            credentials: "include",
+                            headers: { "Content-Type": "application/json", ...csrfHeaders() },
+                            body: JSON.stringify(params),
+                          });
+                          if (!response.ok) {
+                            let errorMsg = "Failed to submit code";
+                            try { const errBody = await response.json(); if (errBody?.error) errorMsg = errBody.error; } catch { /* */ }
+                            throw new Error(errorMsg);
+                          }
+                          const payload = await response.json();
+                          return {
+                            score: payload?.result?.score || 0,
+                            feedback: payload?.result?.feedback || "",
+                            testCases: payload?.testCases || [],
+                          };
+                        }}
+                      />
+                    </Suspense>
+                  </div>
                 ) : (
                   <div className="text-sm text-muted-foreground">No hay contenido para este paso.</div>
                 )}
@@ -525,38 +527,6 @@ const CoursePreviewWorkspace = () => {
               <div className="text-sm text-muted-foreground">No hay pasos disponibles en este módulo.</div>
             )}
           </section>
-        </div>
-
-        {/* Progress bar */}
-        <Card className="mt-4 border-border/60 bg-card/40">
-          <CardContent className="pt-4 pb-3">
-            <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
-              <span>Progreso del módulo {currentModuleIndex + 1} de {modules.length}</span>
-              <span>{progressValue}%</span>
-            </div>
-            <Progress value={progressValue} />
-          </CardContent>
-        </Card>
-
-        {/* Navigation */}
-        <div className="mt-4">
-          <Card className="border-border/60 bg-card/40">
-            <CardContent className="flex items-center justify-between gap-2 pt-4 pb-4">
-              <Button type="button" variant="outline" onClick={goToPrevious}>
-                <ChevronLeft className="mr-1 h-4 w-4" />
-                Anterior
-              </Button>
-
-              <p className="text-xs text-muted-foreground">
-                Paso {Math.min(activeStepIndex + 1, Math.max(steps.length, 1))} de {Math.max(steps.length, 1)}
-              </p>
-
-              <Button type="button" onClick={goToNext}>
-                Siguiente
-                <ChevronRight className="ml-1 h-4 w-4" />
-              </Button>
-            </CardContent>
-          </Card>
         </div>
 
         {/* Module switcher (only visible when there are multiple classes) */}

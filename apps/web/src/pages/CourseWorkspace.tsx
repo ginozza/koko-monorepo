@@ -704,36 +704,6 @@ const CourseWorkspace = () => {
             )}
           </section>
         </div>
-
-        <Card className="mt-4 border-border/60 bg-card/40">
-          <CardContent className="pt-4 pb-3">
-            <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
-              <span>Progreso del módulo {currentModuleIndex + 1} de {modules.length}</span>
-              <span>{progressValue}%</span>
-            </div>
-            <Progress value={progressValue} />
-          </CardContent>
-        </Card>
-
-        <div className="mt-4">
-          <Card className="border-border/60 bg-card/40">
-            <CardContent className="flex items-center justify-between gap-2 pt-4 pb-4">
-              <Button type="button" variant="outline" onClick={goToPrevious}>
-                <ChevronLeft className="mr-1 h-4 w-4" />
-                Anterior
-              </Button>
-
-              <p className="text-xs text-muted-foreground">
-                Paso {Math.min(activeStepIndex + 1, Math.max(steps.length, 1))} de {Math.max(steps.length, 1)}
-              </p>
-
-              <Button type="button" onClick={goToNext}>
-                Siguiente
-                <ChevronRight className="ml-1 h-4 w-4" />
-              </Button>
-            </CardContent>
-          </Card>
-        </div>
       </main>
     </div>
   );

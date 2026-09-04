@@ -203,12 +203,25 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	termsVersion := strings.TrimSpace(req.TermsVersion)
+	privacyVersion := strings.TrimSpace(req.PrivacyVersion)
+	if termsVersion == "" || privacyVersion == "" {
+		for _, doc := range h.service.ListPublishedLegalDocuments() {
+			if termsVersion == "" && doc.DocumentType == domain.LegalDocumentTerms {
+				termsVersion = doc.Version
+			}
+			if privacyVersion == "" && doc.DocumentType == domain.LegalDocumentPrivacy {
+				privacyVersion = doc.Version
+			}
+		}
+	}
+
 	token, user, requiresBilling, err := h.service.RegisterWithLegalAcceptance(
 		username,
 		email,
 		password,
 		req.BirthDate,
-		legalAcceptanceInput(r, req.TermsVersion, req.PrivacyVersion, req.BirthDate, "register_password"),
+		legalAcceptanceInput(r, termsVersion, privacyVersion, req.BirthDate, "register_password"),
 	)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "already") {

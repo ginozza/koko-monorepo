@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { AlertTriangle, FileText, Code, CheckCircle2, Loader2 } from "lucide-react";
 import { playSound } from "@/lib/sound";
 import { KokoWatermark } from "./KokoWatermark";
+import { stripLeadingTitle } from "./ActivityRenderer";
 
 interface ExamQuestion {
   id: string;
@@ -21,6 +22,7 @@ interface TestCase {
 }
 
 interface Props {
+  title?: string;
   statement?: string;
   readingContent?: string;
   examMode?: "mcq" | "code";
@@ -38,7 +40,7 @@ interface Props {
 }
 
 export function ExamRenderer({
-  statement, readingContent, examMode, examQuestions, testCases,
+  title, statement, readingContent, examMode, examQuestions, testCases,
   language, starterCode, completed, evaluatingCode, output,
   onComplete, onCodeSubmit, codeDraft, onCodeChange,
 }: Props) {
@@ -87,11 +89,13 @@ export function ExamRenderer({
             <span className="text-[10px] bg-amber-500/20 text-amber-600 rounded-full px-2 py-0.5">Código</span>
           )}
         </div>
-        {statement && <p className="text-sm font-medium text-foreground mb-2">{statement}</p>}
+        {statement && (!title || statement.trim().toLowerCase() !== title.trim().toLowerCase()) && (
+          <p className="text-sm font-medium text-foreground mb-2">{statement}</p>
+        )}
         {readingContent && (
           <div
             className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert"
-            dangerouslySetInnerHTML={{ __html: readingContent }}
+            dangerouslySetInnerHTML={{ __html: stripLeadingTitle(readingContent, title) }}
           />
         )}
 
@@ -122,11 +126,15 @@ export function ExamRenderer({
       {mode === "code" && showCode && (
         <Card className="border-border/60 bg-background/60">
           <CardContent className="space-y-3">
-            <p className="text-xs text-muted-foreground">{statement || "Escribe tu solución:"}</p>
-            <div className="overflow-hidden rounded-md border border-border/60 relative">
+            <p className="text-xs text-muted-foreground">
+              {statement && (!title || statement.trim().toLowerCase() !== title.trim().toLowerCase())
+                ? statement
+                : "Escribe tu solución:"}
+            </p>
+            <div className="overflow-hidden rounded-md border border-border/60 relative flex-1 flex flex-col min-h-[350px] h-[400px] w-full">
               <KokoWatermark />
               <KokoEditor
-                height="400px"
+                height="100%"
                 minHeight="350px"
                 language={editorLanguage}
                 value={codeDraft}

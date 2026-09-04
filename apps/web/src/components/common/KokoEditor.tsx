@@ -24,6 +24,8 @@ export const KokoEditor: React.FC<KokoEditorProps> = ({
   const [key, setKey] = useState(0);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isMountedRef = useRef(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const editorInstanceRef = useRef<any>(null);
 
   useEffect(() => {
     isMountedRef.current = false;
@@ -39,11 +41,58 @@ export const KokoEditor: React.FC<KokoEditorProps> = ({
     };
   }, [key]);
 
+  const updateLayout = () => {
+    if (!containerRef.current || !editorInstanceRef.current) return;
+    try {
+      const rect = containerRef.current.getBoundingClientRect();
+      const minH = parseInt(minHeight || "280", 10) || 280;
+      let targetH = Math.max(rect.height || 0, minH);
+      if (typeof height === "string" && height.endsWith("px")) {
+        const parsed = parseInt(height, 10);
+        if (parsed > 0) targetH = parsed;
+      } else if (typeof height === "number" && height > 0) {
+        targetH = height;
+      }
+      if (rect.width > 0 && targetH > 0) {
+        editorInstanceRef.current.layout({ width: rect.width, height: targetH });
+      } else {
+        editorInstanceRef.current.layout();
+      }
+    } catch {}
+  };
+
   const handleMount: OnMount = (editor, monaco) => {
     isMountedRef.current = true;
+    editorInstanceRef.current = editor;
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
+
+    // Multiple layout passes to guarantee Monaco calculates correct dimensions after DOM paint
+    updateLayout();
+    requestAnimationFrame(updateLayout);
+    setTimeout(updateLayout, 50);
+    setTimeout(updateLayout, 150);
+    setTimeout(updateLayout, 300);
+
     if (onMount) onMount(editor, monaco);
   };
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const ro = new ResizeObserver(() => {
+      updateLayout();
+    });
+    ro.observe(el);
+
+    const handleWindowResize = () => updateLayout();
+    window.addEventListener("resize", handleWindowResize);
+
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", handleWindowResize);
+    };
+  }, [minHeight, height]);
 
   const handleRetry = () => {
     setLoadFailed(false);
@@ -89,8 +138,12 @@ export const KokoEditor: React.FC<KokoEditorProps> = ({
 
   if (loadFailed) {
     return (
-      <div className="flex h-full w-full flex-col bg-[#1e1e1e] text-zinc-100 rounded-md border border-border/50 p-2" style={{ minHeight }}>
-        <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-2 text-xs text-amber-400/90">
+      <div
+        ref={containerRef}
+        className="koko-editor-container flex h-full w-full flex-1 flex-col bg-[#1e1e1e] text-zinc-100 rounded-md border border-border/50 p-2 min-h-0 overflow-hidden"
+        style={{ minHeight: minHeight || "280px", height: height || "100%" }}
+      >
+        <div className="flex items-center justify-between border-b border-white/10 pb-2 mb-2 text-xs text-amber-400/90 shrink-0">
           <div className="flex items-center gap-1.5">
             <AlertCircle className="h-3.5 w-3.5 text-amber-400" />
             <span>Modo básico activado (puedes programar y enviar normalmente)</span>
@@ -117,17 +170,37 @@ export const KokoEditor: React.FC<KokoEditorProps> = ({
   }
 
   return (
-    <Editor
-      key={key}
-      height={height}
-      language={language}
-      value={value}
-      onChange={onChange}
-      theme="vs-dark"
-      onMount={handleMount}
-      loading={loading || defaultLoading}
-      options={mergedOptions}
-      {...props}
-    />
+    <div
+      ref={containerRef}
+      className="koko-editor-container relative w-full h-full flex-1 flex flex-col min-h-0 overflow-hidden"
+      style={{ minHeight: minHeight || "280px", height: height || "100%" }}
+    >
+      <Editor
+        key={key}
+        height={height || "100%"}
+        width="100%"
+        className="w-full h-full flex-1 min-h-0"
+        language={language}
+        value={value}
+        onChange={onChange}
+        theme="vs-dark"
+        onMount={handleMount}
+        loading={loading || defaultLoading}
+        options={mergedOptions}
+        wrapperProps={{
+          style: {
+            width: "100%",
+            height: "100%",
+            minHeight: minHeight || "280px",
+            position: "relative",
+            flex: "1 1 0%",
+            display: "flex",
+            flexDirection: "column",
+          },
+          className: "monaco-mount-wrapper w-full h-full flex-1 flex flex-col min-h-0",
+        }}
+        {...props}
+      />
+    </div>
   );
 };

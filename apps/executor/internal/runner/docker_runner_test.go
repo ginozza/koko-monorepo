@@ -86,9 +86,36 @@ func TestBuildExecutionPlan_PythonUnbuffered(t *testing.T) {
 	}
 }
 
+func TestBuildExecutionPlan_Python_ValidationScript(t *testing.T) {
+	img, script, err := buildExecutionPlan("python", "minimal", nil, "print(1)", "python /tmp/test.py")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if img != "python:3.12-alpine" {
+		t.Errorf("expected python:3.12-alpine, got %s", img)
+	}
+	if !strings.Contains(script, "/tmp/test.sh") {
+		t.Errorf("expected test.sh execution in script: %s", script)
+	}
+}
+
+func TestBuildExecutionPlan_Cpp_ValidationScript(t *testing.T) {
+	img, script, err := buildExecutionPlan("cpp", "minimal", nil, "int main(){}", "g++ /tmp/main.cpp")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if img != "koko-sandbox-c:latest" {
+		t.Errorf("expected koko-sandbox-c:latest, got %s", img)
+	}
+	if !strings.Contains(script, "/tmp/test.sh") {
+		t.Errorf("expected test.sh execution in script: %s", script)
+	}
+}
+
 func TestBuildExecutionPlan_Unsupported(t *testing.T) {
 	_, _, err := buildExecutionPlan("brainfuck", "minimal", nil, "++", "")
 	if err == nil {
 		t.Errorf("expected error for unsupported language")
 	}
 }
+

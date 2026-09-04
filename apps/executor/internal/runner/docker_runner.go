@@ -168,6 +168,8 @@ func (b *cappedBuffer) String() string {
 }
 
 func buildExecutionPlan(language, runtimeProfile string, libraries []string, code, validationScript string) (string, string, error) {
+	code = strings.ReplaceAll(strings.ReplaceAll(code, "\r\n", "\n"), "\r", "\n")
+	validationScript = strings.ReplaceAll(strings.ReplaceAll(validationScript, "\r\n", "\n"), "\r", "\n")
 	encoded := base64.StdEncoding.EncodeToString([]byte(code))
 	profile := strings.ToLower(strings.TrimSpace(runtimeProfile))
 	if profile == "" {
@@ -183,16 +185,24 @@ func buildExecutionPlan(language, runtimeProfile string, libraries []string, cod
 		if needsFullRuntime {
 			img = "python:3.12-slim"
 		}
+		if validationScript != "" {
+			valEncoded := base64.StdEncoding.EncodeToString([]byte(validationScript))
+			return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.py && printf '%%s' '%s' | base64 -d > /tmp/test.sh && chmod +x /tmp/test.sh && sh /tmp/test.sh", installPrefix, encoded, valEncoded), nil
+		}
 		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.py && python -u /tmp/main.py", installPrefix, encoded), nil
 	case "c":
 		img := "koko-sandbox-c:latest"
 		if validationScript != "" {
 			valEncoded := base64.StdEncoding.EncodeToString([]byte(validationScript))
-			return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && printf '%%s' '%s' | base64 -d > /tmp/test.sh && chmod +x /tmp/test.sh && /tmp/test.sh", installPrefix, encoded, valEncoded), nil
+			return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && printf '%%s' '%s' | base64 -d > /tmp/test.sh && chmod +x /tmp/test.sh && bash /tmp/test.sh", installPrefix, encoded, valEncoded), nil
 		}
 		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.c && gcc /tmp/main.c -O0 -std=c11 -pthread -lm -o /tmp/main && /tmp/main", installPrefix, encoded), nil
 	case "cpp", "c++":
 		img := "koko-sandbox-c:latest"
+		if validationScript != "" {
+			valEncoded := base64.StdEncoding.EncodeToString([]byte(validationScript))
+			return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.cpp && printf '%%s' '%s' | base64 -d > /tmp/test.sh && chmod +x /tmp/test.sh && bash /tmp/test.sh", installPrefix, encoded, valEncoded), nil
+		}
 		return img, fmt.Sprintf("%sprintf '%%s' '%s' | base64 -d > /tmp/main.cpp && g++ /tmp/main.cpp -O0 -std=c++17 -pthread -o /tmp/main && /tmp/main", installPrefix, encoded), nil
 	case "rust":
 		img := "rust:1.77-slim-bookworm"

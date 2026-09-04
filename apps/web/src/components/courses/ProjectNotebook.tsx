@@ -3,6 +3,7 @@ import { KokoEditor } from "@/components/common/KokoEditor";
 import { Button } from "@/components/ui/button";
 import { KokoWatermark } from "./KokoWatermark";
 import { Play, Plus, Trash2, Loader2, CheckCircle2, Terminal } from "lucide-react";
+import { stripLeadingTitle } from "./ActivityRenderer";
 
 interface CellOutput {
   stdout: string;
@@ -19,6 +20,7 @@ interface NotebookCell {
 }
 
 interface Props {
+  title?: string;
   statement?: string;
   readingContent?: string;
   language?: string;
@@ -29,7 +31,7 @@ interface Props {
 
 const API = "/api";
 
-export function ProjectNotebook({ statement, readingContent, language, starterCode, completed, onComplete }: Props) {
+export function ProjectNotebook({ title, statement, readingContent, language, starterCode, completed, onComplete }: Props) {
   const [cells, setCells] = useState<NotebookCell[]>([
     { id: `cell-${Date.now()}`, code: starterCode || "", running: false },
   ]);
@@ -122,11 +124,13 @@ export function ProjectNotebook({ statement, readingContent, language, starterCo
           <Terminal className="h-5 w-5" />
           <span className="text-sm font-bold uppercase tracking-wide">Proyecto</span>
         </div>
-        {statement && <p className="text-sm font-medium text-foreground mb-2">{statement}</p>}
+        {statement && (!title || statement.trim().toLowerCase() !== title.trim().toLowerCase()) && (
+          <p className="text-sm font-medium text-foreground mb-2">{statement}</p>
+        )}
         {readingContent && (
           <div
             className="text-sm text-muted-foreground leading-relaxed prose prose-sm max-w-none dark:prose-invert"
-            dangerouslySetInnerHTML={{ __html: readingContent }}
+            dangerouslySetInnerHTML={{ __html: stripLeadingTitle(readingContent, title) }}
           />
         )}
       </div>
@@ -161,11 +165,11 @@ export function ProjectNotebook({ statement, readingContent, language, starterCo
             </div>
 
             {/* Code editor */}
-            <div className="border-b border-border/20 relative">
+            <div className="border-b border-border/20 relative flex flex-col w-full min-h-[90px]">
               <KokoWatermark />
               <KokoEditor
-                height={`${Math.max(60, Math.min(300, cell.code.split("\n").length * 22 + 20))}px`}
-                minHeight="60px"
+                height={`${Math.max(90, Math.min(320, cell.code.split("\n").length * 22 + 28))}px`}
+                minHeight="90px"
                 language={editorLanguage}
                 value={cell.code}
                 onChange={(value) => updateCellCode(cell.id, value || "")}
