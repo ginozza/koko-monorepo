@@ -145,11 +145,13 @@ const PricingSection = ({ hideHeading = false }: { hideHeading?: boolean }) => {
     if (billingMode === "monthly") return null;
     if (billingMode === "semester") {
       const monthlyDiscounted = Math.round(plan.numericPrice * 0.90);
-      const saving = monthlyDiscounted * 6 * 0.10 / 0.90;
-      return `($${formatCOP(Math.round(saving))} de ahorro total)`;
+      const totalSemester = monthlyDiscounted * 6;
+      return `($${formatCOP(totalSemester)} total a pagar semestral)`;
     }
     if (billingMode === "duo") {
-      return `(pago unificado por 2 cuentas)`;
+      const monthlyDiscounted = Math.round(plan.numericPrice * 0.80);
+      const totalDuo = monthlyDiscounted * 2;
+      return `($${formatCOP(totalDuo)} total a pagar al mes por 2 cuentas)`;
     }
     return null;
   };

@@ -2,13 +2,17 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 	"koko/api/internal/domain"
+	"koko/api/internal/nvidia"
+	"koko/api/internal/usecase"
 )
 
 type LabCatalogResponse struct {
@@ -289,6 +293,51 @@ func (h *Handler) ExecuteLabChallenge(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) GetLabHint(w http.ResponseWriter, r *http.Request) {
+	uCtx := r.Context().Value(userContextKey)
+	if uCtx == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "No autorizado"})
+		return
+	}
+	user := uCtx.(domain.User)
+
+	challengeID := chi.URLParam(r, "id")
+	if challengeID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "ID de parcial requerido"})
+		return
+	}
+
+	var req struct {
+		Code       string `json:"code"`
+		LastOutput string `json:"last_output"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Payload invalido"})
+		return
+	}
+
+	hint, err := h.service.GetLabHint(r.Context(), user.ID, challengeID, req.Code, req.LastOutput)
+	if err != nil {
+		if errors.Is(err, usecase.ErrChallengeNotUnlocked) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
+			return
+		}
+		if errors.Is(err, usecase.ErrChallengeNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+			return
+		}
+		var cooldownErr *nvidia.CooldownError
+		if errors.As(err, &cooldownErr) || strings.Contains(err.Error(), "espera") {
+			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"hint": hint})
 }
 
 func (h *Handler) AdminUpdateLabCatalog(w http.ResponseWriter, r *http.Request) {

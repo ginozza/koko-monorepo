@@ -41,6 +41,8 @@ type MockRepository struct {
 	passwordResetTokens map[string]passwordResetEntry
 	LegalDocuments      map[string]domain.LegalDocument
 	LegalAcceptances    []domain.LegalAcceptance
+	LabCatalog          []domain.LabChallenge
+	LabUnlocks          map[string][]domain.UserLabUnlock
 }
 
 type passwordResetEntry struct {
@@ -70,6 +72,7 @@ func NewMockRepository() *MockRepository {
 		Proposals:           make(map[string]domain.ContentProposal),
 		passwordResetTokens: make(map[string]passwordResetEntry),
 		passwordChanged:     make(map[string]int64),
+		LabUnlocks:          make(map[string][]domain.UserLabUnlock),
 		LegalDocuments: map[string]domain.LegalDocument{
 			"terms:2026-08-v1": {
 				DocumentType: domain.LegalDocumentTerms, Version: "2026-08-v1", Title: "Términos y Condiciones de Uso de Koko", DocumentURL: "/terms", ContentHash: "386a3bb9ba171861c11f4ffe5aacb19e9fcd0927ae9d37f6400090a80fdfc5b6", EffectiveAt: time.Date(2026, 8, 9, 0, 0, 0, 0, time.UTC),
@@ -901,17 +904,19 @@ func (m *MockRepository) HasBadgeAssertion(userID, badgeClassID string) bool {
 }
 
 func (m *MockRepository) GetLabCatalog() []domain.LabChallenge {
-	return nil
+	return m.LabCatalog
 }
 
 func (m *MockRepository) SaveLabCatalog(catalog []domain.LabChallenge) error {
+	m.LabCatalog = catalog
 	return nil
 }
 
 func (m *MockRepository) GetUserLabUnlocks(userID string) []domain.UserLabUnlock {
-	return nil
+	return m.LabUnlocks[userID]
 }
 
 func (m *MockRepository) SaveUserLabUnlock(unlock domain.UserLabUnlock) error {
+	m.LabUnlocks[unlock.UserID] = append(m.LabUnlocks[unlock.UserID], unlock)
 	return nil
 }

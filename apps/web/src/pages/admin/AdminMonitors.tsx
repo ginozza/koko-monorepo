@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useAdminMonitors, useMonitorMetrics } from "@/hooks/useAdminData";
 import { useCreateMonitor, useUpdateMonitor, useDeleteMonitor } from "@/hooks/useAdminMutations";
 import { AdminDataTable, type Column } from "@/components/admin/AdminDataTable";
+import { AdminStatusBadge } from "@/components/admin/AdminStatusBadge";
 import { AdminKpiCard } from "@/components/admin/AdminKpiCard";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -130,6 +131,11 @@ export default function AdminMonitors() {
           </div>
         );
       },
+    },
+    {
+      key: "status",
+      header: "Estado",
+      render: (m) => <AdminStatusBadge status={m.isActive !== false ? "active" : "inactive"} />,
     },
     {
       key: "courses",

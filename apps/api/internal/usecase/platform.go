@@ -33,6 +33,7 @@ import (
 
 	"koko/api/internal/domain"
 	"koko/api/internal/mail"
+	"koko/api/internal/nvidia"
 	"koko/api/internal/repository"
 )
 
@@ -71,6 +72,8 @@ var (
 	ErrTrialCompleted          = errors.New("free trial completed")
 	ErrIdempotencyConflict     = errors.New("idempotency conflict")
 	ErrProposalAlreadyReviewed = errors.New("proposal already reviewed")
+	ErrChallengeNotUnlocked    = errors.New("debes desbloquear este parcial antes de pedir pistas")
+	ErrChallengeNotFound       = errors.New("parcial no encontrado")
 )
 
 const (
@@ -102,7 +105,12 @@ type PlatformService struct {
 	founderEmail     string
 	storage          *StorageService
 	graphics         *GraphicsService
+	nvidiaClient     *nvidia.Client
 	proposalReviewMu sync.Mutex
+}
+
+func (s *PlatformService) SetNvidiaClient(client *nvidia.Client) {
+	s.nvidiaClient = client
 }
 
 func (s *PlatformService) Storage() *StorageService {
@@ -329,6 +337,7 @@ func NewPlatformService(repo repository.Repository, jwtSecret, executorURL, exec
 		founderName:    founderName,
 		storage:        NewStorageService(),
 		graphics:       NewGraphicsService(),
+		nvidiaClient:   nvidia.NewClient(os.Getenv("NVIDIA_API_KEY"), os.Getenv("NVIDIA_MODEL"), os.Getenv("NVIDIA_BASE_URL")),
 	}
 	return svc
 }
@@ -2616,9 +2625,6 @@ func (s *PlatformService) ListMonitorAccounts() []domain.User {
 		if user.Role != domain.RoleInstructor {
 			continue
 		}
-		if !user.IsActive {
-			continue
-		}
 		user = s.ensureUsername(user)
 		result = append(result, sanitizeUser(user))
 	}
@@ -4403,6 +4409,54 @@ func (s *PlatformService) ExecuteLab(language, validationScript, code, stdin str
 			return res, nil
 		}
 	}
+}
+
+func (s *PlatformService) GetLabHint(ctx context.Context, userID, challengeID, code, lastOutput string) (string, error) {
+	if s.nvidiaClient == nil {
+		return "", errors.New("servicio de pistas no inicializado")
+	}
+
+	// Verify user has unlocked this challenge
+	unlocks := s.GetUserLabUnlocks(userID)
+	hasAccess := false
+	for _, u := range unlocks {
+		if u.ChallengeID == challengeID {
+			hasAccess = true
+			break
+		}
+	}
+	if !hasAccess {
+		return "", ErrChallengeNotUnlocked
+	}
+
+	// Cooldown check per user
+	if err := s.nvidiaClient.CheckCooldown(userID); err != nil {
+		return "", err
+	}
+
+	// Fetch challenge details
+	catalog := s.GetLabCatalog()
+	var challenge *domain.LabChallenge
+	for _, c := range catalog {
+		if c.ID == challengeID {
+			challenge = &c
+			break
+		}
+	}
+	if challenge == nil {
+		return "", ErrChallengeNotFound
+	}
+
+	req := nvidia.HintRequest{
+		ChallengeID:     challenge.ID,
+		ChallengeTitle:  challenge.Title,
+		ChallengeTopic:  challenge.Topic,
+		ChallengePrompt: challenge.Prompt,
+		Code:            code,
+		LastOutput:      lastOutput,
+	}
+
+	return s.nvidiaClient.GenerateHint(ctx, req)
 }
 
 func normalizeClientErrorRoute(route string) string {

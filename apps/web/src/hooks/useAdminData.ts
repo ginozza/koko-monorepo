@@ -123,6 +123,7 @@ export interface MonitorAccount {
   monitorCourseIds: string[];
   hoursTaught: number;
   password?: string;
+  isActive?: boolean;
 }
 
 export function useAdminMonitors() {

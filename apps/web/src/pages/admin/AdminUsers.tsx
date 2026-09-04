@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useAuth } from "@/contexts/AuthContext";
 import { useAdminUsers } from "@/hooks/useAdminData";
 import {
   useSetUserStatus,
@@ -10,6 +11,7 @@ import { AdminDataTable, type Column } from "@/components/admin/AdminDataTable";
 import { AdminStatusBadge } from "@/components/admin/AdminStatusBadge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { StyledSelect } from "@/components/ui/StyledSelect";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,7 +29,7 @@ import {
   DialogTitle,
   DialogFooter,
 } from "@/components/ui/dialog";
-import { Search, UserX, UserCheck, Trash2, Plus, Calendar } from "lucide-react";
+import { Search, UserX, UserCheck, Trash2, Plus, Calendar, Shield } from "lucide-react";
 import type { AdminUser } from "@/hooks/useAdminData";
 import { Label } from "@/components/ui/label";
 
@@ -58,7 +60,9 @@ export default function AdminUsers() {
   const createUser = useCreateUser();
   const updatePlan = useUpdateUserPlan();
 
+  const { user: currentUser } = useAuth();
   const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<string>("all");
   const [pending, setPending] = useState<PendingAction>(null);
 
   // Modal Crear Usuario
@@ -159,15 +163,20 @@ export default function AdminUsers() {
   const filtered = useMemo(() => {
     if (!users) return [];
     const q = search.toLowerCase().trim();
-    if (!q) return users.filter((u) => u.role === "user");
-    return users.filter(
-      (u) =>
-        u.role === "user" &&
-        (u.username.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q) ||
-          u.name.toLowerCase().includes(q))
-    );
-  }, [users, search]);
+    return users.filter((u) => {
+      const role = u.role || "user";
+      const matchesRole =
+        roleFilter === "all" ||
+        role === roleFilter ||
+        (roleFilter === "user" && role === "learner");
+      const matchesSearch =
+        !q ||
+        (u.username && u.username.toLowerCase().includes(q)) ||
+        (u.email && u.email.toLowerCase().includes(q)) ||
+        (u.name && u.name.toLowerCase().includes(q));
+      return matchesRole && matchesSearch;
+    });
+  }, [users, search, roleFilter]);
 
   const handleConfirm = () => {
     if (!pending) return;
@@ -189,6 +198,31 @@ export default function AdminUsers() {
           {u.name && <span className="text-xs text-muted-foreground block">{u.name}</span>}
         </div>
       ),
+    },
+    {
+      key: "role",
+      header: "Rol",
+      render: (u) => {
+        if (u.role === "admin") {
+          return (
+            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+              Admin
+            </span>
+          );
+        }
+        if (u.role === "instructor") {
+          return (
+            <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+              Monitor
+            </span>
+          );
+        }
+        return (
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+            Estudiante
+          </span>
+        );
+      },
     },
     { key: "email", header: "Email", render: (u) => u.email },
     {
@@ -237,49 +271,56 @@ export default function AdminUsers() {
     {
       key: "actions",
       header: "Acciones",
-      render: (u) => (
-        <div className="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            title="Modificar plan y vigencia"
-            onClick={() => openPlanDialog(u)}
-          >
-            <Calendar className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />
-          </Button>
-          {u.isActive ? (
+      render: (u) => {
+        const isSelf = currentUser?.id === u.id;
+        return (
+          <div className="flex items-center gap-1">
             <Button
               variant="ghost"
               size="sm"
-              title="Suspender cuenta"
-              onClick={() =>
-                setPending({ userId: u.id, username: u.username, kind: "status", isActive: false })
-              }
+              title="Modificar plan y vigencia"
+              onClick={() => openPlanDialog(u)}
             >
-              <UserX className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <Calendar className="h-3.5 w-3.5 text-purple-600 dark:text-purple-400" />
             </Button>
-          ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              title="Reactivar cuenta"
-              onClick={() =>
-                setPending({ userId: u.id, username: u.username, kind: "status", isActive: true })
-              }
-            >
-              <UserCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            title="Eliminar permanentemente"
-            onClick={() => setPending({ userId: u.id, username: u.username, kind: "delete" })}
-          >
-            <Trash2 className="h-3.5 w-3.5 text-red-500" />
-          </Button>
-        </div>
-      ),
+            {!isSelf && (
+              u.isActive ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Suspender cuenta"
+                  onClick={() =>
+                    setPending({ userId: u.id, username: u.username, kind: "status", isActive: false })
+                  }
+                >
+                  <UserX className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Reactivar cuenta"
+                  onClick={() =>
+                    setPending({ userId: u.id, username: u.username, kind: "status", isActive: true })
+                  }
+                >
+                  <UserCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                </Button>
+              )
+            )}
+            {!isSelf && (
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Eliminar permanentemente"
+                onClick={() => setPending({ userId: u.id, username: u.username, kind: "delete" })}
+              >
+                <Trash2 className="h-3.5 w-3.5 text-red-500" />
+              </Button>
+            )}
+          </div>
+        );
+      },
       className: "w-28",
     },
   ];
@@ -288,13 +329,24 @@ export default function AdminUsers() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Estudiantes y Usuarios</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Gestión de Usuarios</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Gestiona accesos, planes, vencimientos y estados de cuentas en la plataforma.
+            Gestiona cuentas de administradores, monitores y estudiantes en la plataforma.
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <div className="relative w-72">
+          <div className="w-44">
+            <StyledSelect
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+            >
+              <option value="all">Todos los roles</option>
+              <option value="user">Estudiantes</option>
+              <option value="instructor">Monitores</option>
+              <option value="admin">Administradores</option>
+            </StyledSelect>
+          </div>
+          <div className="relative w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <Input
               placeholder="Buscar por nombre, usuario o email..."
@@ -313,6 +365,7 @@ export default function AdminUsers() {
       <AdminDataTable
         columns={columns}
         data={filtered}
+        keyField="id"
         isLoading={isLoading}
         error={error ? "Error al cargar usuarios." : undefined}
         emptyMessage="No se encontraron usuarios."

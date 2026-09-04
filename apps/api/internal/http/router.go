@@ -88,6 +88,7 @@ func (h *Handler) Router() http.Handler {
 		r.With(h.RequireAuth, h.RequirePlan).Get("/catalog", h.GetLabCatalog)
 		r.With(h.RequireAuth, h.RequirePlan).Post("/unlock/{id}", h.UnlockLabChallenge)
 		r.With(h.RequireAuth, h.RequirePlan).Post("/execute/{id}", h.ExecuteLabChallenge)
+		r.With(h.RequireAuth, h.RequirePlan).Post("/hint/{id}", h.GetLabHint)
 	})
 
 	r.With(h.RequireAuth, h.RequirePlan).Route("/shop", func(r chi.Router) {
