@@ -29,11 +29,11 @@ const plans: PlanInfo[] = [
     price: 0,
     description: "Explora la plataforma sin compromiso.",
     features: [
-      "Primer módulo de cada ruta",
-      "1 ejecución sandbox completa",
-      "Quizzes del módulo inicial",
-      "Foro y comunidad",
-      "Perfil de habilidades",
+      "Primera clase completa de Fundamentos de C",
+      "Lecturas, quizzes y práctica de código real",
+      "Acceso a la comunidad",
+      "Perfil adaptativo de habilidades",
+      "Demás clases, cursos y Koko Lab no incluidos",
     ],
     highlight: false,
   },
@@ -509,7 +509,7 @@ const Billing = () => {
                 {selected.key === "free_trial" && (
                   <div className="mb-6 flex items-center gap-2 rounded-lg bg-primary/5 border border-primary/20 p-3 text-xs text-muted-foreground">
                     <Zap className="h-4 w-4 text-primary flex-shrink-0" />
-                    <span>Acceso inmediato al primer módulo de cada ruta con 1 ejecución sandbox.</span>
+                    <span>Acceso inmediato a la primera clase completa de Fundamentos de C. No incluye parciales de Koko Lab ni cursos adicionales.</span>
                   </div>
                 )}
 

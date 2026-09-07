@@ -261,20 +261,6 @@ func (h *Handler) RequirePlan(next http.Handler) http.Handler {
 			return
 		}
 
-		if user.Plan == domain.PlanFreeTrial && user.TrialSandboxCompleted {
-			_ = h.service.RecordAccessAttempt(user.ID, usecase.AccessAttemptAuditRequest{
-				Target:  r.Method + " " + r.URL.Path,
-				Outcome: "denied",
-				Source:  "api_plan_guard",
-				Reason:  "free_trial_completed",
-			})
-			writeJSON(w, http.StatusForbidden, map[string]string{
-				"error":    "tu prueba gratuita ha finalizado",
-				"redirect": "/billing",
-			})
-			return
-		}
-
 		if !validPlans[user.Plan] {
 			_ = h.service.RecordAccessAttempt(user.ID, usecase.AccessAttemptAuditRequest{
 				Target:  r.Method + " " + r.URL.Path,

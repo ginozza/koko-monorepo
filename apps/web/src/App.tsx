@@ -25,6 +25,7 @@ const ForgotPassword = lazy(() => import("./pages/ForgotPassword.tsx"));
 const ResetPassword = lazy(() => import("./pages/ResetPassword.tsx"));
 const Billing = lazy(() => import("./pages/Billing.tsx"));
 const Dashboard = lazy(() => import("./pages/Dashboard.tsx"));
+import { RequireLabPlan } from "@/components/UpgradePlanDialog";
 const Community = lazy(() => import("./pages/Community.tsx"));
 const CommunityPostPage = lazy(() => import("./pages/CommunityPost.tsx"));
 const Courses = lazy(() => import("./pages/Courses.tsx"));
@@ -152,15 +153,15 @@ const PrivateRoutes = () => (
         <Routes>
           <Route
             path="/lab/preview/:id"
-            element={<RequireRole roles={["user"]}><LabChallengePreview /></RequireRole>}
+            element={<RequireRole roles={["user"]}><RequireLabPlan><LabChallengePreview /></RequireLabPlan></RequireRole>}
           />
           <Route
             path="/lab/workspace/:id"
-            element={<RequireRole roles={["user"]}><LabWorkspace /></RequireRole>}
+            element={<RequireRole roles={["user"]}><RequireLabPlan><LabWorkspace /></RequireLabPlan></RequireRole>}
           />
           <Route
             path="/lab"
-            element={<RequireRole roles={["user"]}><LabCatalog /></RequireRole>}
+            element={<RequireRole roles={["user"]}><RequireLabPlan><LabCatalog /></RequireLabPlan></RequireRole>}
           />
           <Route
             path="/dashboard"

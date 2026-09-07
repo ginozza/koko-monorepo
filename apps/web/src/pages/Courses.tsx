@@ -10,6 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Binary, BookOpen, BrainCircuit, MonitorCog, TreePine, Network, Database, Search, Shield, Atom } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { isTrialLearner } from "@/components/UpgradePlanDialog";
 import PlatformHeader from "@/components/layout/PlatformHeader";
 import LandingFooter from "@/components/landing/LandingFooter";
 
@@ -286,6 +287,11 @@ const Courses = () => {
           <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
             Explora nuestras rama y conoce cada curso.
           </p>
+          {isTrialLearner(user) && (
+            <div className="mt-4 rounded-xl border border-primary/30 bg-primary/10 p-3.5 text-xs text-foreground">
+              <span className="font-semibold text-primary">Alcance de tu prueba gratuita:</span> Tienes acceso a la primera clase completa del curso <strong>Fundamentos del Lenguaje C para Sistemas Operativos</strong> (lecturas, quizzes y práctica en sandbox con código real). Para acceder a las demás clases y a los otros cursos o parciales de Koko Lab, adquiere un plan de pago.
+            </div>
+          )}
         </div>
 
         <div className="relative mb-4">

@@ -430,21 +430,13 @@ func TestUpdateProfileRejectsInvalidLink(t *testing.T) {
 	}
 }
 
-func TestUpdateMembershipToBase(t *testing.T) {
+func TestUpdateMembershipRequiresPayment(t *testing.T) {
 	fx := newTestFixture()
 	auth := authHeader(t, fx.service, "guided@koko.dev", "guided123")
 
 	resp := performRequest(fx.router, http.MethodPatch, "/auth/membership", auth, []byte(`{"plan":"base"}`))
-	if resp.Code != http.StatusOK {
-		t.Fatalf("expected 200 updating membership, got %d", resp.Code)
-	}
-
-	var updated domain.User
-	if err := json.NewDecoder(resp.Body).Decode(&updated); err != nil {
-		t.Fatalf("failed decoding membership response: %v", err)
-	}
-	if updated.Plan != domain.PlanBase {
-		t.Fatalf("expected downgraded plan base, got %q", updated.Plan)
+	if resp.Code != http.StatusForbidden || !strings.Contains(resp.Body.String(), "payment_required") {
+		t.Fatalf("expected payment requirement, got %d: %s", resp.Code, resp.Body)
 	}
 }
 
@@ -1407,7 +1399,8 @@ func TestGetProfileByID(t *testing.T) {
 
 func TestGetContentNotFound(t *testing.T) {
 	fx := newTestFixture()
-	resp := performRequest(fx.router, http.MethodGet, "/content/nonexistent", "", nil)
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodGet, "/content/nonexistent", auth, nil)
 	if resp.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", resp.Code)
 	}
@@ -1423,7 +1416,8 @@ func TestGetModuleNotFound(t *testing.T) {
 
 func TestGetLessonNotFound(t *testing.T) {
 	fx := newTestFixture()
-	resp := performRequest(fx.router, http.MethodGet, "/lessons/nonexistent", "", nil)
+	auth := authHeader(t, fx.service, "user@koko.dev", "user123")
+	resp := performRequest(fx.router, http.MethodGet, "/lessons/nonexistent", auth, nil)
 	if resp.Code != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d", resp.Code)
 	}

@@ -28,15 +28,9 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Debug logs
-  useEffect(() => {
-    console.log('[AuthContext] loading:', loading, 'user:', user, 'error:', error);
-  }, [loading, user, error]);
-
   const refreshUser = async () => {
     setLoading(true);
     setError(null);
-    console.log('[AuthContext] refreshUser called');
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);

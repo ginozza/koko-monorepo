@@ -10,6 +10,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { csrfHeaders } from "@/lib/csrf";
 import { playSound } from "@/lib/sound";
 import { toast } from "sonner";
+import { UpgradePlanDialog, isTrialLearner } from "@/components/UpgradePlanDialog";
 
 interface GuidedCourse {
   id: string;
@@ -79,6 +80,8 @@ const CourseWorkspace = () => {
   const { courseID } = useParams<{ courseID: string }>();
   const [loading, setLoading] = useState(true);
   const { user } = useAuth();
+  const isTrial = isTrialLearner(user);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
   const [course, setCourse] = useState<GuidedCourse | null>(null);
   const [modules, setModules] = useState<Module[]>([]);
   const [lessonsByModule, setLessonsByModule] = useState<Record<string, Lesson[]>>({});
@@ -98,7 +101,7 @@ const CourseWorkspace = () => {
         method: "PUT",
         credentials: "include",
         headers: { "Content-Type": "application/json", ...csrfHeaders() },
-        body: JSON.stringify({ classIndex: classIdx, pageIndex: pageIdx, viewMode: "page", activityScores: scores, completed: false }),
+        body: JSON.stringify({ classIndex: isTrial ? 0 : classIdx, pageIndex: isTrial ? Math.min(pageIdx, 6) : pageIdx, viewMode: "page", activityScores: scores, completed: false }),
       });
     } catch { /* intentionally empty */ }
   };
@@ -164,8 +167,10 @@ const CourseWorkspace = () => {
         const metaData = metaRes.ok ? await metaRes.json() : null;
 
         if (progressData?.activityScores) {
-          setCurrentModuleIndex(progressData.classIndex ?? 0);
-          setActiveStepIndex(progressData.pageIndex ?? 0);
+          const targetModule = isTrial ? 0 : (progressData.classIndex ?? 0);
+          const targetPage = isTrial ? 0 : (progressData.pageIndex ?? 0);
+          setCurrentModuleIndex(targetModule);
+          setActiveStepIndex(targetPage);
           setActivityScores(progressData.activityScores);
           const completed: Record<string, boolean> = {};
           Object.entries(progressData.activityScores || {}).forEach(([id, score]) => {
@@ -174,12 +179,12 @@ const CourseWorkspace = () => {
           setCompletedByStep(completed);
 
           // Restore completed state from saved progress
-          if (progressData.completed) {
+          if (!isTrial && progressData.completed) {
             setCourseCompleted(true);
           }
 
           // Show banner if: student already completed AND course was updated after their last progress save
-          if (progressData.completed && metaData?.updatedAt && progressData.updatedAt) {
+          if (!isTrial && progressData.completed && metaData?.updatedAt && progressData.updatedAt) {
             const courseUpdated = new Date(metaData.updatedAt).getTime();
             const studentProgress = new Date(progressData.updatedAt).getTime();
             if (courseUpdated > studentProgress) {
@@ -190,10 +195,12 @@ const CourseWorkspace = () => {
       } catch { /* intentionally empty */ }
     };
     void load();
-  }, [courseID, user]);
+  }, [courseID, user, isTrial]);
+
+  const activeModuleIndex = isTrial ? 0 : currentModuleIndex;
 
   useEffect(() => {
-    const currentModule = modules[currentModuleIndex];
+    const currentModule = modules[activeModuleIndex];
     const lIds = currentModule?.lessonIds || [];
     if (!currentModule?.id || !lIds.length) {
       return;
@@ -244,16 +251,15 @@ const CourseWorkspace = () => {
           ...current,
           ...nextContentByLesson,
         }));
-        setActiveStepIndex(0);
       } catch (error) {
         console.error("Failed to load module lessons/content:", error);
       }
     };
 
     loadModuleData();
-  }, [currentModuleIndex, modules]);
+  }, [activeModuleIndex, modules, user, isTrial]);
 
-  const currentModule = modules[currentModuleIndex];
+  const currentModule = modules[activeModuleIndex];
   const moduleLessons = currentModule ? lessonsByModule[currentModule.id] || [] : [];
 
   const steps = useMemo<WorkspaceStep[]>(() => {
@@ -299,7 +305,7 @@ const CourseWorkspace = () => {
   }, [activeStepIndex, steps.length]);
 
   const activeStep = steps[activeStepIndex];
-  const isProLocked = course?.requiresPlan === "pro" && user?.plan !== "pro" && user?.plan !== "plus";
+  const isProLocked = !isTrial && course?.requiresPlan === "pro" && user?.plan !== "pro" && user?.plan !== "plus";
 
   const progressValue = useMemo(() => {
     if (!steps.length) return 0;
@@ -318,6 +324,10 @@ const CourseWorkspace = () => {
   };
 
   const finishCourse = async () => {
+    if (isTrial) {
+      setUpgradeOpen(true);
+      return;
+    }
     // Guard: if already completed (loaded from saved progress), do nothing
     if (courseCompleted) return;
 
@@ -347,6 +357,11 @@ const CourseWorkspace = () => {
   const goToNext = () => {
     if (activeStepIndex < steps.length - 1) {
       setActiveStepIndex((value) => value + 1);
+      return;
+    }
+
+    if (isTrial) {
+      setUpgradeOpen(true);
       return;
     }
 
@@ -519,6 +534,7 @@ const CourseWorkspace = () => {
 
   return (
     <div className="bn-page select-none">
+      <UpgradePlanDialog open={upgradeOpen} onOpenChange={setUpgradeOpen} />
       <main className="bn-container py-6 md:py-8 flex flex-col min-h-[calc(100vh-64px)]">
         <div className="mb-1 shrink-0">
           <Link
@@ -532,6 +548,11 @@ const CourseWorkspace = () => {
 
         <div className="mb-4 shrink-0">
           <h1 className="text-2xl font-bold text-foreground">{course.title}</h1>
+          {isTrial && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              Prueba gratuita: incluye la primera clase completa (lecturas, quizzes y práctica de código). Para continuar con las clases 2 a {modules.length || 8}, adquiere un plan.
+            </p>
+          )}
         </div>
 
         {hasNewContent && (
@@ -586,6 +607,16 @@ const CourseWorkspace = () => {
                 );
               })}
             </div>
+            {isTrial && (
+              <div className="mt-3 p-3 rounded-xl border border-primary/20 bg-primary/5 shrink-0">
+                <p className="text-xs text-muted-foreground mb-2">
+                  Prueba gratuita: incluye la primera clase completa. Para continuar con las clases 2 a {modules.length || 8}, adquiere un plan.
+                </p>
+                <Button variant="outline" size="sm" className="w-full" onClick={() => setUpgradeOpen(true)}>
+                  Desbloquear clases 2 a {modules.length || 8}
+                </Button>
+              </div>
+            )}
           </aside>
 
           <section className="min-w-0 rounded-2xl border border-border/60 bg-card/35 p-4 md:p-5 flex flex-col self-stretch">
@@ -714,12 +745,8 @@ const CourseWorkspace = () => {
                             if (errBody?.redirect) errorMsg += "|redirect:" + errBody.redirect;
                           } catch { /* ignore parse errors */ }
 
-                          if (response.status === 403 && errorMsg.includes("prueba gratuita")) {
-                            toast.error("Prueba gratuita finalizada", {
-                              description: "Has alcanzado el limite de ejecuciones de tu prueba gratuita.",
-                              action: { label: "Ver planes", onClick: () => window.location.href = "/billing" },
-                              duration: 8000,
-                            });
+                          if (response.status === 403) {
+                            setUpgradeOpen(true);
                           } else if (response.status === 429) {
                             toast.error("Demasiadas ejecuciones", {
                               description: "Has alcanzado el limite de ejecuciones por minuto. Espera unos segundos.",

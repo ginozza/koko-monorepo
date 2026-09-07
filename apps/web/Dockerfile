@@ -10,7 +10,7 @@ COPY . .
 # Build args injected by docker-compose (VITE_* vars must be available at build time)
 ARG VITE_GOOGLE_CLIENT_ID
 ENV VITE_GOOGLE_CLIENT_ID=${VITE_GOOGLE_CLIENT_ID}
-ARG VITE_PLAUSIBLE_URL
+ARG VITE_PLAUSIBLE_URL=https://plausible.kokoacademy.xyz
 ENV VITE_PLAUSIBLE_URL=${VITE_PLAUSIBLE_URL}
 
 # Build in production mode; lovable-tagger is skipped (not development mode)

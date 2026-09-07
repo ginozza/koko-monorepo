@@ -44,8 +44,8 @@ func (h *Handler) Router() http.Handler {
 	r.Get("/guided-courses", h.ListGuidedCourses)
 	r.Get("/guided-courses/{id}", h.GetGuidedCourse)
 	r.Get("/modules/{id}", h.GetModule)
-	r.Get("/lessons/{id}", h.GetLesson)
-	r.Get("/content/{id}", h.GetContent)
+	r.With(h.RequireAuth, h.RequirePlan).Get("/lessons/{id}", h.GetLesson)
+	r.With(h.RequireAuth, h.RequirePlan).Get("/content/{id}", h.GetContent)
 
 	// Public read-only endpoints for marketing pages.
 	r.Get("/public/profiles/{username}", h.GetPublicProfilePublic)
@@ -85,10 +85,10 @@ func (h *Handler) Router() http.Handler {
 	r.Route("/lab", func(r chi.Router) {
 		// A previously unlocked partial remains reopenable, but only while the
 		// learner has an active plan. RequirePlan also handles expired plans.
-		r.With(h.RequireAuth, h.RequirePlan).Get("/catalog", h.GetLabCatalog)
-		r.With(h.RequireAuth, h.RequirePlan).Post("/unlock/{id}", h.UnlockLabChallenge)
-		r.With(h.RequireAuth, h.RequirePlan).Post("/execute/{id}", h.ExecuteLabChallenge)
-		r.With(h.RequireAuth, h.RequirePlan).Post("/hint/{id}", h.GetLabHint)
+		r.With(h.RequireAuth, h.RequirePlan, h.RequirePaidPlan).Get("/catalog", h.GetLabCatalog)
+		r.With(h.RequireAuth, h.RequirePlan, h.RequirePaidPlan).Post("/unlock/{id}", h.UnlockLabChallenge)
+		r.With(h.RequireAuth, h.RequirePlan, h.RequirePaidPlan).Post("/execute/{id}", h.ExecuteLabChallenge)
+		r.With(h.RequireAuth, h.RequirePlan, h.RequirePaidPlan).Post("/hint/{id}", h.GetLabHint)
 	})
 
 	r.With(h.RequireAuth, h.RequirePlan).Route("/shop", func(r chi.Router) {

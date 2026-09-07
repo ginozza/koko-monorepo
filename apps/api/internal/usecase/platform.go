@@ -1033,6 +1033,11 @@ func (s *PlatformService) UpdateMembership(userID, planRaw string) (domain.User,
 	if plan != domain.PlanBase && plan != domain.PlanPro && plan != domain.PlanPlus && plan != domain.PlanFreeTrial {
 		return domain.User{}, errors.New("invalid plan")
 	}
+	// Paid subscriptions are activated by verified payments or the audited admin
+	// endpoint, never by a learner's self-service membership request.
+	if plan != domain.PlanFreeTrial {
+		return domain.User{}, ErrPaymentRequired
+	}
 
 	user.Plan = plan
 	expiresAt := time.Now().Add(30 * 24 * time.Hour)
@@ -1380,8 +1385,12 @@ func (s *PlatformService) ListMyCourseProgress(userID string) []domain.CoursePro
 }
 
 func (s *PlatformService) SaveCourseProgress(userID, courseID string, req CourseProgressUpsertRequest) (domain.CourseProgress, error) {
-	if _, ok := s.repo.GetUser(userID); !ok {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
 		return domain.CourseProgress{}, errors.New("user not found")
+	}
+	if IsTrialLearner(user) && !s.TrialProgressAllowed(strings.TrimSpace(courseID), req) {
+		return domain.CourseProgress{}, ErrTrialCompleted
 	}
 
 	courseID = strings.TrimSpace(courseID)
@@ -1491,10 +1500,14 @@ func (s *PlatformService) GetMyCourseEnrollment(userID, courseID string) (domain
 }
 
 func (s *PlatformService) EnrollInCourse(userID, courseID string) (domain.CourseEnrollment, error) {
-	if _, ok := s.repo.GetUser(userID); !ok {
+	user, ok := s.repo.GetUser(userID)
+	if !ok {
 		return domain.CourseEnrollment{}, errors.New("user not found")
 	}
 	courseID = strings.TrimSpace(courseID)
+	if IsTrialLearner(user) && courseID != TrialCourseID {
+		return domain.CourseEnrollment{}, ErrTrialCompleted
+	}
 	if courseID == "" {
 		return domain.CourseEnrollment{}, errors.New("invalid course id")
 	}
@@ -1948,7 +1961,7 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 		return SubmissionReport{}, errors.New("user not found")
 	}
 	user = s.ensureUsername(user)
-	if user.Plan == domain.PlanFreeTrial && user.TrialSandboxCompleted {
+	if IsTrialLearner(user) && !s.TrialContentAllowed(contentID) {
 		return SubmissionReport{}, ErrTrialCompleted
 	}
 
@@ -2146,10 +2159,6 @@ func (s *PlatformService) SubmitContent(userID, contentID string, req ExecuteReq
 		score = int(float64(passedCount) / float64(len(testCases)) * 100)
 	}
 	passed := score == 100 && !hasSyntheticTestCase
-	if user.Plan == domain.PlanFreeTrial && passed && !user.TrialSandboxCompleted {
-		user.TrialSandboxCompleted = true
-		s.repo.SaveUser(user)
-	}
 
 	xpAwarded := s.applyProgress(userID, content, score)
 	feedback := fmt.Sprintf("%d/%d casos correctos.", passedCount, len(testCases))
@@ -2302,6 +2311,7 @@ func (s *PlatformService) CreatePost(userID, title, body, category string) (doma
 	}
 
 	post := domain.CommunityPost{
+		ID:        "post-" + uuid.NewString(),
 		AuthorID:  userID,
 		Author:    user.Name,
 		Category:  normalizedCategory,
@@ -2339,6 +2349,7 @@ func (s *PlatformService) CreatePostReply(userID, postID, body string) (domain.C
 	}
 
 	reply := domain.CommunityReply{
+		ID:                 "reply-" + uuid.NewString(),
 		PostID:             postID,
 		AuthorID:           userID,
 		Author:             user.Name,

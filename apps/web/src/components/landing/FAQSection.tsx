@@ -24,7 +24,7 @@ const faqItems = [
   },
   {
     q: "¿Hay periodo de prueba gratuito?",
-    a: "Sí. Al registrarte obtienes acceso gratuito al primer módulo de cada ruta, con una ejecución de código incluida. Puedes explorar la plataforma, leer teoría, hacer quizzes y probar el editor sin pagar.",
+    a: "Sí. Al registrarte obtienes acceso gratuito a la primera clase completa del curso Fundamentos del Lenguaje C para Sistemas Operativos (con todas sus lecturas, quizzes y práctica de código en sandbox real). Para desbloquear las demás clases, los demás cursos y los parciales de Koko Lab, debes adquirir un plan.",
   },
   {
     q: "¿Cómo se ejecuta el código?",

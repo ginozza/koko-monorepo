@@ -577,6 +577,10 @@ func (h *Handler) UpdateMembership(w http.ResponseWriter, r *http.Request) {
 
 	updated, err := h.service.UpdateMembership(user.ID, req.Plan)
 	if err != nil {
+		if errors.Is(err, usecase.ErrPaymentRequired) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Debes completar el pago para activar este plan.", "code": "payment_required", "redirect": "/billing"})
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -668,21 +672,33 @@ func (h *Handler) GetModule(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetLesson(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
 	item, ok := h.service.GetLesson(chi.URLParam(r, "id"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "lesson not found"})
 		return
 	}
-	writeJSONCached(w, http.StatusOK, item, 300)
+	if user, ok := currentUser(r); ok && usecase.IsTrialLearner(user) {
+		if !h.service.TrialLessonAllowed(item.ID) {
+			writeUpgradeRequired(w)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, item)
 }
 
 func (h *Handler) GetContent(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if user, ok := currentUser(r); ok && usecase.IsTrialLearner(user) && !h.service.TrialContentAllowed(chi.URLParam(r, "id")) {
+		writeUpgradeRequired(w)
+		return
+	}
 	item, ok := h.service.GetContent(chi.URLParam(r, "id"))
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "content not found"})
 		return
 	}
-	writeJSONCached(w, http.StatusOK, item, 300)
+	writeJSON(w, http.StatusOK, item)
 }
 
 func (h *Handler) GetProgressMe(w http.ResponseWriter, r *http.Request) {
@@ -882,6 +898,10 @@ func (h *Handler) SaveMyCourseProgress(w http.ResponseWriter, r *http.Request) {
 
 	item, err := h.service.SaveCourseProgress(user.ID, courseID, req)
 	if err != nil {
+		if errors.Is(err, usecase.ErrTrialCompleted) {
+			writeUpgradeRequired(w)
+			return
+		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
@@ -917,6 +937,7 @@ func (h *Handler) EnrollInCourse(w http.ResponseWriter, r *http.Request) {
 	courseID := strings.TrimSpace(chi.URLParam(r, "courseID"))
 	item, err := h.service.EnrollInCourse(user.ID, courseID)
 	if err != nil {
+		if errors.Is(err, usecase.ErrTrialCompleted) { writeUpgradeRequired(w); return }
 		errText := strings.ToLower(strings.TrimSpace(err.Error()))
 		switch {
 		case strings.Contains(errText, "not found"):
@@ -1077,10 +1098,7 @@ func (h *Handler) SubmitContent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, usecase.ErrTrialCompleted) {
-			writeJSON(w, http.StatusForbidden, map[string]string{
-				"error":    "tu prueba gratuita ha finalizado",
-				"redirect": "/billing",
-			})
+			writeUpgradeRequired(w)
 			return
 		}
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})

@@ -241,3 +241,9 @@ export interface LiveRoomSnapshot {
   participants: LiveParticipant[];
   messages: LiveMessage[];
 }
+/** 403 returned when a trial learner requests subscriber-only material. */
+export interface UpgradeRequiredResponse {
+  error: string;
+  code: "upgrade_required";
+  redirect: "/billing";
+}

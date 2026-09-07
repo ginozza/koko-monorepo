@@ -11,7 +11,8 @@ import { Globe, MousePointer, Users, Eye, ExternalLink, TrendingUp, Monitor, Sma
 import { Link } from "react-router-dom";
 
 const PROXY = "/api/admin/analytics";
-const SITE = "localhost";
+const SITE = import.meta.env.VITE_PLAUSIBLE_SITE || (typeof window !== "undefined" && window.location.hostname !== "localhost" ? "kokoacademy.xyz" : "localhost");
+const PLAUSIBLE_DASHBOARD_URL = import.meta.env.VITE_PLAUSIBLE_URL || (typeof window !== "undefined" && window.location.hostname !== "localhost" ? "https://plausible.kokoacademy.xyz" : "http://localhost:8000");
 const PERIOD = "30d";
 const COLORS = ["#6366f1", "#14b8a6", "#f59e0b", "#ef4444", "#8b5cf6", "#3b82f6", "#ec4899", "#22c55e"];
 
@@ -89,7 +90,7 @@ export default function AdminAnalytics() {
           <p className="text-sm text-muted-foreground mt-1">Trafico del sitio publico — ultimos {PERIOD}</p>
         </div>
         <Button variant="outline" size="sm" asChild>
-          <a href="http://localhost:8000" target="_blank" rel="noopener noreferrer">
+          <a href={PLAUSIBLE_DASHBOARD_URL} target="_blank" rel="noopener noreferrer">
             <ExternalLink className="h-3.5 w-3.5 mr-1" /> Abrir Plausible
           </a>
         </Button>
