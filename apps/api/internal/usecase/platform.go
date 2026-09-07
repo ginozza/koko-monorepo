@@ -3031,6 +3031,8 @@ func (s *PlatformService) UpdateUserPlan(actorID, targetUserID string, planStr s
 	return sanitizeUser(target), nil
 }
 
+var ErrAccountDeletionFailed = errors.New("account deletion failed")
+
 func (s *PlatformService) PermanentlyDeleteUserAccount(actorID, targetUserID string) error {
 	actorID = strings.TrimSpace(actorID)
 	if actorID == "" {
@@ -3059,7 +3061,11 @@ func (s *PlatformService) PermanentlyDeleteUserAccount(actorID, targetUserID str
 		return errors.New("cannot delete admin account")
 	}
 
-	if deleted := s.repo.HardDeleteUser(targetUserID); !deleted {
+	deleted, err := s.repo.HardDeleteUser(targetUserID)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrAccountDeletionFailed, err)
+	}
+	if !deleted {
 		return errors.New("target user not found")
 	}
 

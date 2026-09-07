@@ -64,6 +64,7 @@ export default function AdminUsers() {
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [pending, setPending] = useState<PendingAction>(null);
+  const [actionError, setActionError] = useState("");
 
   // Modal Crear Usuario
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -178,14 +179,19 @@ export default function AdminUsers() {
     });
   }, [users, search, roleFilter]);
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!pending) return;
-    if (pending.kind === "status") {
-      setStatus.mutate({ userId: pending.userId, isActive: pending.isActive ?? false });
-    } else {
-      hardDelete.mutate(pending.userId);
+    setActionError("");
+    try {
+      if (pending.kind === "status") {
+        await setStatus.mutateAsync({ userId: pending.userId, isActive: pending.isActive ?? false });
+      } else {
+        await hardDelete.mutateAsync(pending.userId);
+      }
+      setPending(null);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "No se pudo completar la operación.");
     }
-    setPending(null);
   };
 
   const columns: Column<AdminUser>[] = [
@@ -372,7 +378,9 @@ export default function AdminUsers() {
       />
 
       {/* Confirmación Suspender / Reactivar / Borrar */}
-      <AlertDialog open={!!pending} onOpenChange={() => setPending(null)}>
+      <AlertDialog open={!!pending} onOpenChange={(open) => {
+        if (!open && !setStatus.isPending && !hardDelete.isPending) { setPending(null); setActionError(""); }
+      }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>
@@ -390,13 +398,14 @@ export default function AdminUsers() {
                   : `¿Desactivar a @${pending?.username}? No podrá acceder a la plataforma mientras esté suspendido.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {actionError && <p role="alert" className="text-sm text-destructive">{actionError}</p>}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogCancel disabled={setStatus.isPending || hardDelete.isPending}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleConfirm}
+              onClick={(event) => { event.preventDefault(); void handleConfirm(); }}
               disabled={setStatus.isPending || hardDelete.isPending}
             >
-              Confirmar
+              {setStatus.isPending || hardDelete.isPending ? "Procesando..." : "Confirmar"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

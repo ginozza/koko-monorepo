@@ -9,7 +9,10 @@ async function fetchJSON(url: string, opts?: RequestInit) {
     credentials: "include",
     headers: { ...csrfHeaders(), ...(opts?.headers as Record<string, string> || {}) },
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(typeof body?.error === "string" ? body.error : `No se pudo completar la operación (HTTP ${res.status}).`);
+  }
   return res.json();
 }
 
@@ -36,7 +39,8 @@ export function useHardDeleteUser() {
   return useMutation({
     mutationFn: (userId: string) =>
       fetchJSON(`${API}/users/${userId}`, { method: "DELETE" }),
-    onSuccess: () => {
+    onSuccess: (_data, userId) => {
+      qc.setQueryData<Array<{ id: string }>>(["admin", "users"], (users) => users?.filter((user) => user.id !== userId));
       qc.invalidateQueries({ queryKey: ["admin", "users"] });
       qc.invalidateQueries({ queryKey: ["admin", "metrics"] });
     },

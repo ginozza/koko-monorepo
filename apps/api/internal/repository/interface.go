@@ -16,7 +16,7 @@ type Repository interface {
 	SetUserPassword(userID, hashedPassword string) bool
 	ListUsers() []domain.User
 	ListRankings(limit int) []domain.RankingEntry
-	HardDeleteUser(id string) bool
+	HardDeleteUser(id string) (bool, error)
 
 	// Legal documents and acceptance evidence.
 	ListPublishedLegalDocuments() []domain.LegalDocument

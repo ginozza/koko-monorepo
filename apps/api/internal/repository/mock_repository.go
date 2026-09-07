@@ -183,7 +183,11 @@ func (m *MockRepository) ListRankings(limit int) []domain.RankingEntry {
 	}
 	return entries
 }
-func (m *MockRepository) HardDeleteUser(id string) bool { delete(m.Users, id); return true }
+func (m *MockRepository) HardDeleteUser(id string) (bool, error) {
+	if _, exists := m.Users[id]; !exists { return false, nil }
+	delete(m.Users, id)
+	return true, nil
+}
 
 func (m *MockRepository) Authenticate(email, password string) (domain.User, bool) {
 	u, ok := m.GetUserByEmail(email)

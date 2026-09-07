@@ -2009,13 +2009,33 @@ func (r *PostgresRepository) GetContent(id string) (domain.ContentItem, bool) {
 	c.SetExtraFromJSON(extra)
 	return c, true
 }
-func (r *PostgresRepository) HardDeleteUser(id string) bool {
-	res, err := r.db.Exec(`DELETE FROM users WHERE id = $1`, id)
+func (r *PostgresRepository) HardDeleteUser(id string) (bool, error) {
+	tx, err := r.db.Begin()
 	if err != nil {
-		return false
+		return false, err
 	}
-	rows, _ := res.RowsAffected()
-	return rows > 0
+	defer tx.Rollback()
+	var targetID string
+	err = tx.QueryRow(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, id).Scan(&targetID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, query := range hardDeleteUserStatements {
+		if _, err := tx.Exec(query, id); err != nil {
+			return false, fmt.Errorf("delete account dependencies: %w", err)
+		}
+	}
+	if _, err := tx.Exec(`DELETE FROM users WHERE id = $1`, id); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	r.redis.Del(context.Background(), "user:cache:"+id)
+	return true, nil
 }
 
 func (r *PostgresRepository) GetAuthRateLimitConfig() domain.AuthRateLimitConfig {

@@ -3,7 +3,8 @@
 #
 # Uso: docker compose -f infra/plausible-docker-compose.yml --env-file .env up -d
 # Acceso: http://localhost:8000
-# Primer login: crear cuenta con cualquier email (primer usuario es admin)
+# Configuración de AWS/Namecheap: infra/PLAUSIBLE-AWS.md
+# Genera PLAUSIBLE_SECRET_KEY con: openssl rand -base64 48
 
 services:
   plausible-db:
@@ -26,6 +27,9 @@ services:
     image: clickhouse/clickhouse-server:24-alpine
     container_name: plausible-clickhouse
     restart: unless-stopped
+    volumes:
+      - plausible-clickhouse-data:/var/lib/clickhouse
+      - plausible-clickhouse-logs:/var/log/clickhouse-server
     ulimits:
       nofile: 262144
     healthcheck:
@@ -43,11 +47,11 @@ services:
       plausible-clickhouse:
         condition: service_healthy
     environment:
-      - BASE_URL=http://localhost:8000
+      - BASE_URL=${PLAUSIBLE_URL:-http://localhost:8000}
       - DATABASE_URL=postgres://plausible:plausible@plausible-db:5432/plausible
       - CLICKHOUSE_DATABASE_URL=http://plausible-clickhouse:8123/plausible
-      - SECRET_KEY_BASE=${PLAUSIBLE_SECRET_KEY:-plausible-dev-key-change-in-production-64chars}
-      - DISABLE_REGISTRATION=false
+      - SECRET_KEY_BASE=${PLAUSIBLE_SECRET_KEY:?Define PLAUSIBLE_SECRET_KEY con openssl rand -base64 48}
+      - DISABLE_REGISTRATION=${PLAUSIBLE_DISABLE_REGISTRATION:-invite_only}
       - ENABLE_EMAIL_VERIFICATION=false
     command: sh -c "/entrypoint.sh db createdb && /entrypoint.sh db migrate"
     restart: "no"
@@ -57,13 +61,13 @@ services:
     container_name: plausible
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
-      - BASE_URL=http://localhost:8000
+      - BASE_URL=${PLAUSIBLE_URL:-http://localhost:8000}
       - DATABASE_URL=postgres://plausible:plausible@plausible-db:5432/plausible
       - CLICKHOUSE_DATABASE_URL=http://plausible-clickhouse:8123/plausible
-      - SECRET_KEY_BASE=${PLAUSIBLE_SECRET_KEY:-plausible-dev-key-change-in-production-64chars}
-      - DISABLE_REGISTRATION=false
+      - SECRET_KEY_BASE=${PLAUSIBLE_SECRET_KEY:?Define PLAUSIBLE_SECRET_KEY con openssl rand -base64 48}
+      - DISABLE_REGISTRATION=${PLAUSIBLE_DISABLE_REGISTRATION:-invite_only}
       - ENABLE_EMAIL_VERIFICATION=false
     depends_on:
       plausible-migrate:
@@ -71,3 +75,5 @@ services:
 
 volumes:
   plausible-pgdata:
+  plausible-clickhouse-data:
+  plausible-clickhouse-logs:

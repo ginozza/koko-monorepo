@@ -1815,6 +1815,11 @@ func (h *Handler) AdminHardDeleteUser(w http.ResponseWriter, r *http.Request) {
 
 	err := h.service.PermanentlyDeleteUserAccount(user.ID, chi.URLParam(r, "id"))
 	if err != nil {
+		if errors.Is(err, usecase.ErrAccountDeletionFailed) {
+			log.Printf("account deletion failed: %v", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "No se pudo confirmar la eliminación. Actualiza la lista e intenta de nuevo; si persiste, revisa los registros del servidor."})
+			return
+		}
 		errText := strings.ToLower(strings.TrimSpace(err.Error()))
 		switch {
 		case strings.Contains(errText, "not found"):
@@ -2255,40 +2260,7 @@ func (h *Handler) AdminUpdateCosts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) AdminAnalyticsProxy(w http.ResponseWriter, r *http.Request) {
-	plausibleURL := os.Getenv("PLAUSIBLE_URL")
-	plausibleKey := os.Getenv("PLAUSIBLE_API_KEY")
-	if plausibleURL == "" {
-		plausibleURL = "http://host.docker.internal:8000"
-	}
-
-	target := plausibleURL + "/api/v1/stats" + strings.TrimPrefix(r.URL.Path, "/api/admin/analytics")
-	if r.URL.RawQuery != "" {
-		target += "?" + r.URL.RawQuery
-	}
-
-	req, err := http.NewRequestWithContext(r.Context(), "GET", target, nil)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "analytics proxy error"})
-		return
-	}
-	if plausibleKey != "" {
-		req.Header.Set("Authorization", "Bearer "+plausibleKey)
-	}
-
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		writeJSON(w, http.StatusBadGateway, map[string]string{"error": "analytics unreachable"})
-		return
-	}
-	defer resp.Body.Close()
-
-	for k, vs := range resp.Header {
-		for _, v := range vs {
-			w.Header().Add(k, v)
-		}
-	}
-	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, resp.Body)
+	proxyAnalytics(w, r)
 }
 
 func (h *Handler) AdminSyncCatalogCourses(w http.ResponseWriter, r *http.Request) {

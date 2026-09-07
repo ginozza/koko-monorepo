@@ -1,3 +1,4 @@
+import { fetchAnalytics, breakdownName, type AnalyticsBreakdown } from "@/lib/analytics";
 import { useQuery } from "@tanstack/react-query";
 import { AdminKpiCard } from "@/components/admin/AdminKpiCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,70 +18,71 @@ const PERIOD = "30d";
 const COLORS = ["#6366f1", "#14b8a6", "#f59e0b", "#ef4444", "#8b5cf6", "#3b82f6", "#ec4899", "#22c55e"];
 
 interface TimeseriesPoint { date: string; visitors: number; }
-interface BreakdownItem { name: string; visitors: number; }
+type BreakdownItem = AnalyticsBreakdown;
 interface AggregateResult { results: { visitors: { value: number }; pageviews: { value: number }; bounce_rate: { value: number }; visit_duration: { value: number } } };
-interface RealtimeResult { results: number[] };
+type RealtimeResult = number | { results: number[] };
 
 export default function AdminAnalytics() {
-  const { data: aggregate, isLoading: aggLoading } = useQuery<AggregateResult>({
+  const { data: aggregate, isLoading: aggLoading, error: aggError } = useQuery<AggregateResult>({
     queryKey: ["analytics", "aggregate"],
-    queryFn: () => fetch(`${PROXY}/aggregate?site_id=${SITE}&period=${PERIOD}&metrics=visitors,pageviews,bounce_rate,visit_duration`, { credentials: "include" }).then(r => r.json()),
+    queryFn: () => fetchAnalytics<AggregateResult>(`${PROXY}/aggregate?site_id=${SITE}&period=${PERIOD}&metrics=visitors,pageviews,bounce_rate,visit_duration`),
     staleTime: 60_000,
   });
 
-  const { data: timeseries, isLoading: tsLoading } = useQuery<{ results: TimeseriesPoint[] }>({
+  const { data: timeseries, isLoading: tsLoading, error: tsError } = useQuery<{ results: TimeseriesPoint[] }>({
     queryKey: ["analytics", "timeseries"],
-    queryFn: () => fetch(`${PROXY}/timeseries?site_id=${SITE}&period=${PERIOD}&interval=date`, { credentials: "include" }).then(r => r.json()),
+    queryFn: () => fetchAnalytics<{ results: TimeseriesPoint[] }>(`${PROXY}/timeseries?site_id=${SITE}&period=${PERIOD}&interval=date`),
     staleTime: 60_000,
   });
 
-  const { data: topPages } = useQuery<{ results: BreakdownItem[] }>({
+  const { data: topPages, error: pagesError } = useQuery<{ results: BreakdownItem[] }>({
     queryKey: ["analytics", "pages"],
-    queryFn: () => fetch(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=event:page&limit=8`, { credentials: "include" }).then(r => r.json()),
+    queryFn: () => fetchAnalytics<{ results: BreakdownItem[] }>(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=event:page&limit=8`),
     staleTime: 60_000,
   });
 
-  const { data: sources } = useQuery<{ results: BreakdownItem[] }>({
+  const { data: sources, error: sourcesError } = useQuery<{ results: BreakdownItem[] }>({
     queryKey: ["analytics", "sources"],
-    queryFn: () => fetch(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=visit:source&limit=8`, { credentials: "include" }).then(r => r.json()),
+    queryFn: () => fetchAnalytics<{ results: BreakdownItem[] }>(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=visit:source&limit=8`),
     staleTime: 60_000,
   });
 
-  const { data: countries } = useQuery<{ results: BreakdownItem[] }>({
+  const { data: countries, error: countriesError } = useQuery<{ results: BreakdownItem[] }>({
     queryKey: ["analytics", "countries"],
-    queryFn: () => fetch(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=visit:country&limit=8`, { credentials: "include" }).then(r => r.json()),
+    queryFn: () => fetchAnalytics<{ results: BreakdownItem[] }>(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=visit:country&limit=8`),
     staleTime: 5 * 60_000,
   });
 
-  const { data: devices } = useQuery<{ results: BreakdownItem[] }>({
+  const { data: devices, error: devicesError } = useQuery<{ results: BreakdownItem[] }>({
     queryKey: ["analytics", "devices"],
-    queryFn: () => fetch(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=visit:device&limit=5`, { credentials: "include" }).then(r => r.json()),
+    queryFn: () => fetchAnalytics<{ results: BreakdownItem[] }>(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=visit:device&limit=5`),
     staleTime: 5 * 60_000,
   });
 
-  const { data: browsers } = useQuery<{ results: BreakdownItem[] }>({
+  const { data: browsers, error: browsersError } = useQuery<{ results: BreakdownItem[] }>({
     queryKey: ["analytics", "browsers"],
-    queryFn: () => fetch(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=visit:browser&limit=6`, { credentials: "include" }).then(r => r.json()),
+    queryFn: () => fetchAnalytics<{ results: BreakdownItem[] }>(`${PROXY}/breakdown?site_id=${SITE}&period=${PERIOD}&property=visit:browser&limit=6`),
     staleTime: 5 * 60_000,
   });
 
-  const { data: realtime } = useQuery<RealtimeResult>({
+  const { data: realtime, error: realtimeError } = useQuery<RealtimeResult>({
     queryKey: ["analytics", "realtime"],
-    queryFn: () => fetch(`${PROXY}/realtime/visitors?site_id=${SITE}`, { credentials: "include" }).then(r => r.json()),
+    queryFn: () => fetchAnalytics<RealtimeResult>(`${PROXY}/realtime/visitors?site_id=${SITE}`),
     staleTime: 30_000,
     refetchInterval: 30_000,
   });
 
+  const analyticsError = [aggError, tsError, pagesError, sourcesError, countriesError, devicesError, browsersError, realtimeError].find(Boolean);
   const a = aggregate?.results;
 
-  const pageData = (topPages?.results ?? []).map(p => ({ name: p.name.replace(/\/$/, "") || "/", visitas: p.visitors }));
-  const sourceData = (sources?.results ?? []).map(s => ({ name: s.name === "" ? "Directo" : s.name, visitas: s.visitors }));
-  const countryData = (countries?.results ?? []).map(c => ({ name: c.name, visitas: c.visitors }));
-  const deviceData = (devices?.results ?? []).map(d => ({ name: d.name === "Mobile" ? "Celular" : d.name === "Desktop" ? "Escritorio" : d.name, visitas: d.visitors }));
-  const browserData = (browsers?.results ?? []).map(b => ({ name: b.name, visitas: b.visitors }));
+  const pageData = (topPages?.results ?? []).map(p => ({ name: breakdownName(p, "page").replace(/\/$/, "") || "/", visitas: p.visitors }));
+  const sourceData = (sources?.results ?? []).map(s => ({ name: breakdownName(s, "source") || "Directo", visitas: s.visitors }));
+  const countryData = (countries?.results ?? []).map(c => ({ name: breakdownName(c, "country"), visitas: c.visitors }));
+  const deviceData = (devices?.results ?? []).map(d => ({ name: breakdownName(d, "device") === "Mobile" ? "Celular" : breakdownName(d, "device") === "Desktop" ? "Escritorio" : breakdownName(d, "device"), visitas: d.visitors }));
+  const browserData = (browsers?.results ?? []).map(b => ({ name: breakdownName(b, "browser"), visitas: b.visitors }));
 
   const formatDuration = (s: number) => { const m = Math.floor(s / 60); return `${m}m ${Math.floor(s % 60)}s`; };
-  const realtimeVisitors = realtime?.results?.[0] ?? null;
+  const realtimeVisitors = typeof realtime === "number" ? realtime : realtime?.results?.[0] ?? null;
 
   return (
     <div className="space-y-6">
@@ -95,6 +97,12 @@ export default function AdminAnalytics() {
           </a>
         </Button>
       </div>
+
+      {analyticsError && <div role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
+        <p className="font-semibold">No se pudo cargar la analítica</p>
+        <p className="mt-1">{analyticsError instanceof Error ? analyticsError.message : "Revisa la configuración de Plausible."}</p>
+        <p className="mt-1 text-muted-foreground">Los gráficos vacíos no significan que no haya visitas.</p>
+      </div>}
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
