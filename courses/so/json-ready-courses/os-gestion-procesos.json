@@ -38,17 +38,17 @@
           "type": "mcq",
           "prompt": "En un laboratorio se te pide crear un arreglo dinámico para procesar datos estadísticos. ¿En qué segmento de memoria se alojará este arreglo?",
           "options": [
-            "Segmento de texto",
             "Heap",
+            "Segmento de texto",
             "Pila (Stack)",
             "Segmento de datos inicializados"
           ],
           "correctIndexes": [
-            1
+            0
           ],
           "optionExplanations": [
-            "El texto es para código.",
             "Correcto. El heap es para memoria dinámica (malloc).",
+            "El texto es para código.",
             "La pila es para variables locales estáticas.",
             "Los datos son para variables globales."
           ],
@@ -195,18 +195,18 @@
           "prompt": "Durante la ejecución del problema 'hermandad', un hijo hace un read() de un pipe vacío. ¿A qué estado pasa este proceso?",
           "options": [
             "Ejecución",
+            "Bloqueado",
             "Listo",
-            "Terminado",
-            "Bloqueado"
+            "Terminado"
           ],
           "correctIndexes": [
-            3
+            1
           ],
           "optionExplanations": [
             "Ya no puede seguir ejecutando.",
+            "Correcto. Pasa a Bloqueado esperando I/O (datos en el pipe).",
             "No está listo porque espera un evento (datos).",
-            "No ha finalizado.",
-            "Correcto. Pasa a Bloqueado esperando I/O (datos en el pipe)."
+            "No ha finalizado."
           ],
           "estimatedMinutes": 3
         },
@@ -330,19 +330,19 @@
           "type": "mcq",
           "prompt": "Imagina un sistema donde el cambio de contexto tarda 1 milisegundo (ms). Si configuramos el Quantum de Round Robin en 1 ms, ¿cuál es el porcentaje de CPU desperdiciado en sobrecarga (overhead)?",
           "options": [
+            "100%",
             "0%",
             "10%",
-            "50%",
-            "100%"
+            "50%"
           ],
           "correctIndexes": [
-            2
+            3
           ],
           "optionExplanations": [
+            "El procesador sí ejecuta procesos, no está 100% en overhead.",
             "El cambio de contexto consume tiempo físico.",
             "1 ms de trabajo por cada 1 ms de cambio de contexto.",
-            "Correcto. El procesador pasa 1 ms cambiando de contexto y 1 ms ejecutando. Mitad y mitad (50% desperdicio).",
-            "El procesador sí ejecuta procesos, no está 100% en overhead."
+            "Correcto. El procesador pasa 1 ms cambiando de contexto y 1 ms ejecutando. Mitad y mitad (50% desperdicio)."
           ],
           "estimatedMinutes": 5
         },
@@ -367,19 +367,19 @@
           "type": "mcq",
           "prompt": "Al dividir el análisis de un arreglo de 1000 elementos entre 4 hijos, ¿qué estructura usa el SO para recordar dónde iba ejecutando cada hijo en su propio bucle for?",
           "options": [
-            "Tabla de Inodos",
+            "Descriptor de pipe",
             "Segmento de texto",
             "BCP",
-            "Descriptor de pipe"
+            "Tabla de Inodos"
           ],
           "correctIndexes": [
             2
           ],
           "optionExplanations": [
-            "Sistema de archivos.",
+            "El pipe es para comunicación, no guarda estado de ejecución.",
             "El código no cambia ni guarda estado.",
             "Correcto. El BCP guarda el contador de programa (PC) y registros.",
-            "El pipe es para comunicación, no guarda estado de ejecución."
+            "Sistema de archivos."
           ],
           "estimatedMinutes": 3
         },

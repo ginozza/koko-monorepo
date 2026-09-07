@@ -37,19 +37,19 @@
           "type": "mcq",
           "prompt": "¿Cuál fue el hito técnico principal demostrado por el compilador de Fortran en 1957?",
           "options": [
-            "La invención de los primeros circuitos integrados basados en silicio.",
-            "La viabilidad de generar código máquina optimizado de forma automática que rivalizaba con el código escrito a mano.",
             "El reemplazo definitivo de las operaciones aritméticas por lógica puramente booleana.",
-            "La automatización del almacenamiento de datos en memorias magnéticas."
+            "La invención de los primeros circuitos integrados basados en silicio.",
+            "La automatización del almacenamiento de datos en memorias magnéticas.",
+            "La viabilidad de generar código máquina optimizado de forma automática que rivalizaba con el código escrito a mano."
           ],
           "correctIndexes": [
-            1
+            3
           ],
           "optionExplanations": [
-            "Los circuitos integrados no fueron inventados por el compilador Fortran.",
-            "Correcto. El compilador de Fortran demostró que la traducción automática podía producir código muy eficiente, lo que impulsó la adopción de lenguajes de alto nivel.",
             "Falso. Fortran estaba altamente enfocado en operaciones aritméticas (Formula Translation).",
-            "Falso. Esto no está relacionado con el hito del compilador."
+            "Los circuitos integrados no fueron inventados por el compilador Fortran.",
+            "Falso. Esto no está relacionado con el hito del compilador.",
+            "Correcto. El compilador de Fortran demostró que la traducción automática podía producir código muy eficiente, lo que impulsó la adopción de lenguajes de alto nivel."
           ],
           "estimatedMinutes": 3
         },
@@ -147,17 +147,17 @@
           "prompt": "¿Cuál es la principal diferencia entre el código fuente original y el Árbol de Sintaxis Abstracta (AST)?",
           "options": [
             "El AST es un archivo binario ejecutable mientras que el código fuente es texto plano.",
-            "El AST elimina elementos de puntuación redundantes y representa la estructura lógica jerárquica de las operaciones.",
             "El AST contiene el código traducido al lenguaje ensamblador del hardware destino.",
+            "El AST elimina elementos de puntuación redundantes y representa la estructura lógica jerárquica de las operaciones.",
             "No hay diferencia; el AST es simplemente el código fuente guardado en un array bidimensional."
           ],
           "correctIndexes": [
-            1
+            2
           ],
           "optionExplanations": [
             "Falso. El AST es una estructura de datos en memoria, no un archivo binario ejecutable.",
-            "Correcto. El AST refleja la jerarquía de las operaciones y descarta los detalles puramente sintácticos como paréntesis o puntos y comas.",
             "Falso. El AST sigue siendo una representación abstracta del Front-end, el ensamblador lo genera el Back-end.",
+            "Correcto. El AST refleja la jerarquía de las operaciones y descarta los detalles puramente sintácticos como paréntesis o puntos y comas.",
             "Falso."
           ],
           "estimatedMinutes": 3
@@ -235,18 +235,18 @@
           "prompt": "¿Por qué la Tabla de Símbolos debe tener soporte para manejar jerarquías o pilas de scopes (ámbitos)?",
           "options": [
             "Porque permite que diferentes variables en distintas funciones puedan usar el mismo nombre sin interferir entre sí (reglas de visibilidad).",
-            "Porque la memoria RAM física de las computadoras modernas está organizada en forma de pila estructurada.",
             "Para poder almacenar matrices multidimensionales y punteros dobles en un solo registro hash.",
-            "Para garantizar que todas las variables globales se guarden en el caché L1 del procesador."
+            "Para garantizar que todas las variables globales se guarden en el caché L1 del procesador.",
+            "Porque la memoria RAM física de las computadoras modernas está organizada en forma de pila estructurada."
           ],
           "correctIndexes": [
             0
           ],
           "optionExplanations": [
             "Correcto. El manejo jerárquico permite resolver conflictos de nombres respetando los scopes locales de cada bloque.",
-            "Falso. Esto no tiene que ver con la estructura física de la RAM.",
             "Falso.",
-            "Falso."
+            "Falso.",
+            "Falso. Esto no tiene que ver con la estructura física de la RAM."
           ],
           "estimatedMinutes": 3
         },
@@ -380,19 +380,19 @@
           "type": "mcq",
           "prompt": "¿Qué estructura de datos es construida por el analizador sintáctico para representar jerárquicamente la lógica del código fuente eliminando la sintaxis redundante?",
           "options": [
-            "La Tabla de Símbolos",
+            "El Grafo de Flujo de Control",
             "El Código de Tres Direcciones (TAC)",
             "El Árbol de Sintaxis Abstracta (AST)",
-            "El Grafo de Flujo de Control"
+            "La Tabla de Símbolos"
           ],
           "correctIndexes": [
             2
           ],
           "optionExplanations": [
-            "Falso. La Tabla de Símbolos guarda información semántica y de contexto.",
+            "Falso. Esto se usa en optimización.",
             "Falso. El TAC es una representación intermedia plana generada posteriormente.",
             "Correcto. El AST (Abstract Syntax Tree) representa la jerarquía lógica del programa limpia de puntuación.",
-            "Falso. Esto se usa en optimización."
+            "Falso. La Tabla de Símbolos guarda información semántica y de contexto."
           ],
           "estimatedMinutes": 3
         },

@@ -39,18 +39,18 @@
           "prompt": "¿Cuál es la función principal del Registro Base en el esquema simple de traducción de memoria?",
           "options": [
             "Definir el tamaño máximo que el proceso puede ocupar en disco",
-            "Establecer la dirección física donde comienza el proceso para sumar a la dirección lógica",
+            "Determinar la prioridad del proceso para el planificador de CPU",
             "Limitar el número de procesos que pueden estar en memoria al mismo tiempo",
-            "Determinar la prioridad del proceso para el planificador de CPU"
+            "Establecer la dirección física donde comienza el proceso para sumar a la dirección lógica"
           ],
           "correctIndexes": [
-            1
+            3
           ],
           "optionExplanations": [
             "Incorrecto. El registro base se usa para memoria RAM, no disco.",
-            "Correcto. La dirección física se calcula como (Dirección Lógica + Registro Base).",
+            "Incorrecto. El planificador de CPU no usa registros de memoria para prioridades.",
             "Incorrecto. El registro base no gestiona la cantidad de procesos.",
-            "Incorrecto. El planificador de CPU no usa registros de memoria para prioridades."
+            "Correcto. La dirección física se calcula como (Dirección Lógica + Registro Base)."
           ],
           "estimatedMinutes": 3
         },
@@ -190,19 +190,19 @@
           "type": "mcq",
           "prompt": "¿Qué sucede inmediatamente después de que ocurre un fallo de página (page fault) válido?",
           "options": [
-            "El proceso se termina forzosamente (segmentation fault)",
-            "La CPU espera activamente a que el disco devuelva la página",
             "El proceso es bloqueado, se programa la lectura desde el disco y la CPU se asigna a otro proceso",
-            "El TLB se limpia y el programa debe ser reiniciado desde cero"
+            "El TLB se limpia y el programa debe ser reiniciado desde cero",
+            "La CPU espera activamente a que el disco devuelva la página",
+            "El proceso se termina forzosamente (segmentation fault)"
           ],
           "correctIndexes": [
-            2
+            0
           ],
           "optionExplanations": [
-            "Incorrecto. Si es válido (acceso legal), no es un segfault.",
-            "Incorrecto. Esperar activamente al disco desperdiciaría valiosos milisegundos de CPU.",
             "Correcto. El SO transfiere el control a otro proceso mientras se carga la página, aprovechando la multitarea.",
-            "Incorrecto. Un fallo de página es un evento transparente manejable; no requiere reinicios."
+            "Incorrecto. Un fallo de página es un evento transparente manejable; no requiere reinicios.",
+            "Incorrecto. Esperar activamente al disco desperdiciaría valiosos milisegundos de CPU.",
+            "Incorrecto. Si es válido (acceso legal), no es un segfault."
           ],
           "estimatedMinutes": 3
         },
@@ -265,19 +265,19 @@
           "type": "mcq",
           "prompt": "¿Qué problema fundamental resuelve la Paginación en comparación con la Asignación Contigua?",
           "options": [
-            "La fragmentación interna",
-            "La fragmentación externa",
             "El tiempo de acceso al disco duro",
-            "La protección entre procesos"
+            "La protección entre procesos",
+            "La fragmentación externa",
+            "La fragmentación interna"
           ],
           "correctIndexes": [
-            1
+            2
           ],
           "optionExplanations": [
-            "Incorrecto. La paginación genera fragmentación interna en el último marco.",
-            "Correcto. Al permitir bloques fijos no contiguos, desaparecen los huecos inutilizables, eliminando la fragmentación externa.",
             "Incorrecto. Esto se relaciona con memoria virtual/TLB, pero no es la razón vs asignación contigua.",
-            "Incorrecto. Ambos esquemas ofrecen protección a través del SO y MMU."
+            "Incorrecto. Ambos esquemas ofrecen protección a través del SO y MMU.",
+            "Correcto. Al permitir bloques fijos no contiguos, desaparecen los huecos inutilizables, eliminando la fragmentación externa.",
+            "Incorrecto. La paginación genera fragmentación interna en el último marco."
           ],
           "estimatedMinutes": 3
         },

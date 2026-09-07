@@ -24,18 +24,18 @@
           "title": "Quiz: Un lenguaje diseñado para hablar casi directamente con la máquina",
           "statement": "¿Por qué C es considerado un lenguaje de \"nivel medio\" en el contexto de sistemas operativos?",
           "options": [
-            "Porque es lo suficientemente abstracto para leerse con comodidad pero permite control directo de la memoria byte por byte.",
             "Porque solo puede compilarse en computadores PDP-7 y otras arquitecturas antiguas.",
             "Porque oculta el control de memoria detrás de capas de abstracción como los recolectores de basura.",
+            "Porque es lo suficientemente abstracto para leerse con comodidad pero permite control directo de la memoria byte por byte.",
             "Porque es idéntico al lenguaje ensamblador pero con sintaxis en inglés."
           ],
           "correctIndexes": [
-            0
+            2
           ],
           "optionExplanations": [
-            "Correcto, combina abstracción humana con control detallado del hardware.",
             "Falso, una de las ventajas de C es que fue diseñado para ser portable.",
             "Falso, C no tiene recolector de basura automático y requiere gestión manual de memoria.",
+            "Correcto, combina abstracción humana con control detallado del hardware.",
             "Falso, es más abstracto que el ensamblador y no es idéntico a este."
           ],
           "estimatedMinutes": 3
@@ -53,19 +53,19 @@
           "title": "Quiz: Anatomía de un programa mínimo en C",
           "statement": "¿Qué significa la instrucción `return 0;` al final de la función `main` en un programa C en sistemas Unix/Linux?",
           "options": [
+            "Que el programa imprimirá un cero en la pantalla.",
             "Que el programa terminó exitosamente sin errores.",
-            "Que el programa falló con el código de error 0.",
             "Que la función devuelve el control al preprocesador.",
-            "Que el programa imprimirá un cero en la pantalla."
+            "Que el programa falló con el código de error 0."
           ],
           "correctIndexes": [
-            0
+            1
           ],
           "optionExplanations": [
+            "Falso, retornar un valor al sistema operativo no imprime nada en la terminal.",
             "Exactamente, por convención, retornar 0 indica éxito.",
-            "Falso, retornar valores distintos de cero es lo que indica un error.",
             "Falso, el valor se devuelve al sistema operativo, no al preprocesador.",
-            "Falso, retornar un valor al sistema operativo no imprime nada en la terminal."
+            "Falso, retornar valores distintos de cero es lo que indica un error."
           ],
           "estimatedMinutes": 3
         },
@@ -82,19 +82,19 @@
           "title": "Quiz: Compilando y ejecutando: su primer ciclo de trabajo",
           "statement": "¿Cuál es el propósito principal de utilizar la bandera `-Wall` al compilar un programa con `gcc`?",
           "options": [
-            "Activar todas las advertencias del compilador para detectar patrones sospechosos que podrían causar bugs.",
-            "Crear un \"muro\" de seguridad que evita que el programa se ejecute si no tiene permisos de administrador.",
             "Obligar a `gcc` a ignorar automáticamente los errores de sintaxis leves.",
-            "Optimizar el código final para que ocupe el menor espacio posible en el disco."
+            "Crear un \"muro\" de seguridad que evita que el programa se ejecute si no tiene permisos de administrador.",
+            "Optimizar el código final para que ocupe el menor espacio posible en el disco.",
+            "Activar todas las advertencias del compilador para detectar patrones sospechosos que podrían causar bugs."
           ],
           "correctIndexes": [
-            0
+            3
           ],
           "optionExplanations": [
-            "Correcto, `-Wall` significa \"warnings all\" y es fundamental para detectar errores preventivamente.",
-            "Falso, `-Wall` no está relacionado con permisos de ejecución ni seguridad del sistema.",
             "Falso, el compilador nunca ignora errores de sintaxis; de hecho `-Wall` los hace más estrictos.",
-            "Falso, las banderas de optimización son otras (como -O2 o -O3)."
+            "Falso, `-Wall` no está relacionado con permisos de ejecución ni seguridad del sistema.",
+            "Falso, las banderas de optimización son otras (como -O2 o -O3).",
+            "Correcto, `-Wall` significa \"warnings all\" y es fundamental para detectar errores preventivamente."
           ],
           "estimatedMinutes": 3
         },
@@ -137,18 +137,18 @@
           "statement": "A diferencia de lenguajes de alto nivel como Python, ¿qué ocurre cuando se declara una variable como `int contador;` en C?",
           "options": [
             "El sistema operativo reserva una porción exacta y fija de memoria que se interpretará como un número entero.",
+            "No se reserva memoria hasta que se le asigne un valor específico.",
             "La variable puede cambiar libremente de tipo (de entero a texto) durante la ejecución.",
-            "Se crea una referencia a un objeto dinámico que crecerá según sea necesario.",
-            "No se reserva memoria hasta que se le asigne un valor específico."
+            "Se crea una referencia a un objeto dinámico que crecerá según sea necesario."
           ],
           "correctIndexes": [
             0
           ],
           "optionExplanations": [
             "Correcto, C requiere conocer el tamaño exacto de la variable en memoria al compilar.",
+            "Falso, la memoria se reserva en la declaración, independientemente de la inicialización.",
             "Falso, C tiene un tipado estático fuerte, las variables no pueden cambiar de tipo.",
-            "Falso, las variables primitivas tienen tamaños fijos y no son objetos dinámicos.",
-            "Falso, la memoria se reserva en la declaración, independientemente de la inicialización."
+            "Falso, las variables primitivas tienen tamaños fijos y no son objetos dinámicos."
           ],
           "estimatedMinutes": 3
         },
@@ -165,19 +165,19 @@
           "title": "Quiz: Los tipos de datos primitivos de C",
           "statement": "Según la lectura, ¿cómo gestiona C internamente las variables de tipo `char`?",
           "options": [
-            "Las almacena internamente como números enteros basados en su valor en la tabla ASCII.",
             "Utiliza una cadena de texto inmutable de un solo elemento, similar a Python.",
             "Usa internamente el tipo `float` para representar su posición en el abecedario.",
-            "Requiere que se invoque la función `ascii()` para convertirlas a números."
+            "Requiere que se invoque la función `ascii()` para convertirlas a números.",
+            "Las almacena internamente como números enteros basados en su valor en la tabla ASCII."
           ],
           "correctIndexes": [
-            0
+            3
           ],
           "optionExplanations": [
-            "Correcto, un carácter es en realidad un pequeño número entero en C (ej. \"A\" es 65).",
             "Falso, en C un `char` es un tipo numérico primitivo de 1 byte, no una cadena.",
             "Falso, los `char` son enteros, no números de punto flotante (`float`).",
-            "Falso, al ser enteros, se pueden usar directamente en operaciones matemáticas."
+            "Falso, al ser enteros, se pueden usar directamente en operaciones matemáticas.",
+            "Correcto, un carácter es en realidad un pequeño número entero en C (ej. \"A\" es 65)."
           ],
           "estimatedMinutes": 3
         },
@@ -194,18 +194,18 @@
           "title": "Quiz: Comunicándose con el usuario: `printf` y `scanf`",
           "statement": "Al utilizar la función `scanf` para leer un dato ingresado por el usuario, ¿por qué es obligatorio colocar un operador `&` antes del nombre de la variable (ej. `&edad`)?",
           "options": [
-            "Porque `scanf` necesita saber la dirección de memoria donde debe escribir el valor leído.",
             "Porque `&` le indica al compilador que la variable debe limpiarse antes de leer.",
             "Para convertir automáticamente el texto ingresado al tipo de dato de la variable.",
+            "Porque `scanf` necesita saber la dirección de memoria donde debe escribir el valor leído.",
             "Porque el operador `&` verifica que el usuario no haya ingresado texto vacío."
           ],
           "correctIndexes": [
-            0
+            2
           ],
           "optionExplanations": [
-            "Correcto, `scanf` requiere un puntero (dirección) para poder modificar el contenido de la variable.",
             "Falso, `&` solo obtiene la dirección de memoria, no limpia nada.",
             "Falso, la conversión la dicta el especificador de formato (como `%d`), no el operador `&`.",
+            "Correcto, `scanf` requiere un puntero (dirección) para poder modificar el contenido de la variable.",
             "Falso, la validación de entrada debe realizarse de otras maneras."
           ],
           "estimatedMinutes": 3
@@ -249,8 +249,8 @@
           "statement": "En las versiones clásicas de C (antes de incluir `<stdbool.h>`), ¿cómo evalúa el lenguaje la veracidad de una condición en un `if`?",
           "options": [
             "Cualquier valor distinto de 0 se considera verdadero, y 0 se considera falso.",
-            "Solo el valor 1 es verdadero, y 0 es falso; cualquier otro número produce un error.",
             "Devuelve verdadero solo si la variable es de tipo entero positivo.",
+            "Solo el valor 1 es verdadero, y 0 es falso; cualquier otro número produce un error.",
             "C clásico no permite el uso de `if` sin declarar antes un tipo booleano explícito."
           ],
           "correctIndexes": [
@@ -258,8 +258,8 @@
           ],
           "optionExplanations": [
             "Correcto, en C, 0 es equivalente a `false` y todo lo demás es `true`.",
-            "Falso, cualquier valor no nulo (incluso números negativos) es evaluado como verdadero.",
             "Falso, números enteros negativos también se evalúan como verdaderos.",
+            "Falso, cualquier valor no nulo (incluso números negativos) es evaluado como verdadero.",
             "Falso, C permite estructuras de control evaluando directamente los enteros numéricos."
           ],
           "estimatedMinutes": 3
@@ -277,18 +277,18 @@
           "title": "Quiz: Bucles: Repitiendo tareas con while",
           "statement": "¿Cuál es el caso de uso principal del bucle `while` en programación de sistemas, según la lectura?",
           "options": [
+            "Para ejecutar un bloque de código exactamente una vez, independientemente de la condición.",
             "Para tareas que no tienen un límite fijo de iteraciones, como el event loop o la escucha activa de procesos.",
             "Exclusivamente para recorrer arreglos donde se conoce el tamaño exacto en tiempo de compilación.",
-            "Para ejecutar un bloque de código exactamente una vez, independientemente de la condición.",
             "Para reemplazar cualquier declaración condicional `if-else` en el código fuente."
           ],
           "correctIndexes": [
-            0
+            1
           ],
           "optionExplanations": [
+            "Falso, si la condición inicial es falsa, el bucle `while` puede iterar cero veces.",
             "Correcto, el `while` es ideal cuando la cantidad de iteraciones depende de eventos dinámicos.",
             "Falso, para recorrer iteraciones fijas suele preferirse el bucle `for`.",
-            "Falso, si la condición inicial es falsa, el bucle `while` puede iterar cero veces.",
             "Falso, `while` es para repetición, mientras que `if-else` es para bifurcación de flujo."
           ],
           "estimatedMinutes": 3
@@ -306,19 +306,19 @@
           "title": "Quiz: El bucle for: Iteración estructurada",
           "statement": "¿Qué ventaja ofrece declarar la variable de inicialización (ej. `int i = 0`) directamente dentro de la declaración del bucle `for`?",
           "options": [
-            "La variable solo existirá dentro del bloque del bucle, manteniendo la memoria ordenada y evitando errores de alcance.",
-            "Evita que el bucle entre en iteraciones infinitas, ya que el compilador lo optimiza.",
             "Permite usar la misma variable `i` globalmente en cualquier otra función del programa sin redeclararla.",
-            "Incrementa el rendimiento del programa al utilizar registros de hardware especiales para los bucles."
+            "La variable solo existirá dentro del bloque del bucle, manteniendo la memoria ordenada y evitando errores de alcance.",
+            "Incrementa el rendimiento del programa al utilizar registros de hardware especiales para los bucles.",
+            "Evita que el bucle entre en iteraciones infinitas, ya que el compilador lo optimiza."
           ],
           "correctIndexes": [
-            0
+            1
           ],
           "optionExplanations": [
-            "Correcto, limita el \"scope\" (alcance) de la variable al bucle, una práctica excelente.",
-            "Falso, la inicialización no previene de ninguna forma un bucle infinito (ej. `for(int i=0; ; i++)`).",
             "Falso, la variable será local al bucle y no podrá usarse fuera de él.",
-            "Falso, no afecta al rendimiento en sí mismo comparado con declararla justo antes."
+            "Correcto, limita el \"scope\" (alcance) de la variable al bucle, una práctica excelente.",
+            "Falso, no afecta al rendimiento en sí mismo comparado con declararla justo antes.",
+            "Falso, la inicialización no previene de ninguna forma un bucle infinito (ej. `for(int i=0; ; i++)`)."
           ],
           "estimatedMinutes": 3
         },
@@ -360,19 +360,19 @@
           "title": "Quiz: La memoria como una calle numerada",
           "statement": "¿Cuál es una de las principales características que distingue a C de lenguajes como Python y que es fundamental para los sistemas operativos?",
           "options": [
-            "La capacidad de acceder y manipular directamente las direcciones de memoria de las variables.",
+            "La imposibilidad de conocer en qué dirección de la RAM residen los datos del programa.",
             "La gestión automatizada de memoria mediante un recolector de basura eficiente.",
             "El soporte integrado nativo para el diseño de interfaces gráficas.",
-            "La imposibilidad de conocer en qué dirección de la RAM residen los datos del programa."
+            "La capacidad de acceder y manipular directamente las direcciones de memoria de las variables."
           ],
           "correctIndexes": [
-            0
+            3
           ],
           "optionExplanations": [
-            "Correcto, C permite trabajar con direcciones de memoria directamente mediante punteros.",
+            "Falso, C te permite explícitamente conocer y alterar direcciones de memoria.",
             "Falso, C no tiene recolector de basura; la gestión de memoria es manual.",
             "Falso, C no tiene herramientas de interfaz gráfica en su núcleo o biblioteca estándar.",
-            "Falso, C te permite explícitamente conocer y alterar direcciones de memoria."
+            "Correcto, C permite trabajar con direcciones de memoria directamente mediante punteros."
           ],
           "estimatedMinutes": 3
         },
@@ -389,19 +389,19 @@
           "title": "Quiz: El operador `&`: obteniendo una dirección",
           "statement": "Al declarar un puntero en C, como `int *puntero;`, ¿qué significa el tipo especificado (`int`) en la declaración?",
           "options": [
-            "Indica al compilador cómo debe interpretar los bytes almacenados en la dirección a la que apunta el puntero.",
-            "Determina el tamaño en bytes que ocupará la propia variable `puntero` en la memoria del sistema.",
             "Limita el valor numérico máximo de la dirección de memoria que el puntero puede guardar.",
-            "Transforma el puntero en una variable entera normal que ya no puede almacenar direcciones de memoria."
+            "Transforma el puntero en una variable entera normal que ya no puede almacenar direcciones de memoria.",
+            "Indica al compilador cómo debe interpretar los bytes almacenados en la dirección a la que apunta el puntero.",
+            "Determina el tamaño en bytes que ocupará la propia variable `puntero` en la memoria del sistema."
           ],
           "correctIndexes": [
-            0
+            2
           ],
           "optionExplanations": [
-            "Correcto, le dice al compilador que los datos en esa dirección deben tratarse como un entero.",
-            "Falso, el tamaño de todos los punteros suele ser fijo independientemente del tipo (ej. 8 bytes).",
             "Falso, no restringe el rango de la dirección, sino el tipo de dato subyacente.",
-            "Falso, el `*` es precisamente lo que define que es un puntero a esa dirección."
+            "Falso, el `*` es precisamente lo que define que es un puntero a esa dirección.",
+            "Correcto, le dice al compilador que los datos en esa dirección deben tratarse como un entero.",
+            "Falso, el tamaño de todos los punteros suele ser fijo independientemente del tipo (ej. 8 bytes)."
           ],
           "estimatedMinutes": 3
         },
@@ -420,8 +420,8 @@
           "options": [
             "Modifica o accede al contenido de la dirección de memoria apuntada por el puntero.",
             "Cambia la dirección a la que apunta el puntero por la dirección 25 en la memoria RAM.",
-            "Multiplica el puntero por 25 para saltar rápidamente en la memoria.",
-            "Libera el espacio de memoria reservado por el sistema para ese puntero."
+            "Libera el espacio de memoria reservado por el sistema para ese puntero.",
+            "Multiplica el puntero por 25 para saltar rápidamente en la memoria."
           ],
           "correctIndexes": [
             0
@@ -429,8 +429,8 @@
           "optionExplanations": [
             "Correcto, el operador `*` se usa para leer o escribir en el valor final, no en el puntero mismo.",
             "Falso, para cambiar el destino del puntero se le asigna otra dirección (ej. `p = &otra_variable`).",
-            "Falso, el asterisco `*` en un puntero significa desreferenciar, no es el operador matemático.",
-            "Falso, la liberación de memoria se realiza con funciones como `free()`."
+            "Falso, la liberación de memoria se realiza con funciones como `free()`.",
+            "Falso, el asterisco `*` en un puntero significa desreferenciar, no es el operador matemático."
           ],
           "estimatedMinutes": 3
         },
@@ -472,19 +472,19 @@
           "title": "Quiz: Memoria contigua con un nombre",
           "statement": "¿Qué comportamiento particular ocurre en C cuando se utiliza el nombre de un arreglo (ej. `numeros`) sin corchetes en una expresión?",
           "options": [
-            "Se evalúa como la dirección de memoria del primer elemento del arreglo (`&numeros[0]`).",
             "Retorna el número total de elementos que contiene el arreglo.",
-            "Imprime de forma automática todos los elementos almacenados en el arreglo por pantalla.",
-            "Genera siempre un error de sintaxis porque los corchetes son obligatorios."
+            "Se evalúa como la dirección de memoria del primer elemento del arreglo (`&numeros[0]`).",
+            "Genera siempre un error de sintaxis porque los corchetes son obligatorios.",
+            "Imprime de forma automática todos los elementos almacenados en el arreglo por pantalla."
           ],
           "correctIndexes": [
-            0
+            1
           ],
           "optionExplanations": [
-            "Correcto, el nombre de un arreglo es esencialmente un puntero constante a su inicio.",
             "Falso, para saber el tamaño debe calcularse explícitamente (ej. `sizeof(numeros)/sizeof(int)`).",
-            "Falso, usar solo el nombre no imprime nada, requiere un bucle e imprimir cada elemento.",
-            "Falso, no genera un error de sintaxis y su uso es muy común en C."
+            "Correcto, el nombre de un arreglo es esencialmente un puntero constante a su inicio.",
+            "Falso, no genera un error de sintaxis y su uso es muy común en C.",
+            "Falso, usar solo el nombre no imprime nada, requiere un bucle e imprimir cada elemento."
           ],
           "estimatedMinutes": 3
         },
@@ -501,19 +501,19 @@
           "title": "Quiz: Aritmética de punteros: sumar no es sumar bytes",
           "statement": "En aritmética de punteros, si se tiene un puntero a entero `int *p` y se realiza la operación `p + 1`, ¿cuántos bytes avanza realmente el puntero en memoria?",
           "options": [
-            "Avanza el número de bytes equivalente al tamaño del tipo de dato al que apunta (ej. 4 bytes para un int).",
-            "Siempre avanza un único byte, independientemente del tipo de dato.",
+            "Avanza a la siguiente página de memoria física asignada por el sistema operativo.",
             "Avanza hasta encontrar el carácter nulo (`\\0`) que marca el final.",
-            "Avanza a la siguiente página de memoria física asignada por el sistema operativo."
+            "Avanza el número de bytes equivalente al tamaño del tipo de dato al que apunta (ej. 4 bytes para un int).",
+            "Siempre avanza un único byte, independientemente del tipo de dato."
           ],
           "correctIndexes": [
-            0
+            2
           ],
           "optionExplanations": [
-            "Correcto, la aritmética de punteros está tipada y avanza según el tamaño de la estructura.",
-            "Falso, avanzar un solo byte para un entero de 4 bytes corrompería la lectura de los datos.",
+            "Falso, un avance de \"+1\" va al siguiente elemento adyacente, no a un salto gigantesco.",
             "Falso, eso se relaciona con las cadenas de texto, no con la aritmética general de punteros.",
-            "Falso, un avance de \"+1\" va al siguiente elemento adyacente, no a un salto gigantesco."
+            "Correcto, la aritmética de punteros está tipada y avanza según el tamaño de la estructura.",
+            "Falso, avanzar un solo byte para un entero de 4 bytes corrompería la lectura de los datos."
           ],
           "estimatedMinutes": 3
         },
@@ -531,18 +531,18 @@
           "statement": "¿Qué sucede en C si intentas acceder a un índice de arreglo que está más allá de su tamaño declarado (ej. `numeros[10]` en un arreglo de tamaño 5)?",
           "options": [
             "El lenguaje no verifica los límites y se producirá un comportamiento indefinido o un potencial fallo de segmentación.",
+            "El arreglo regresará silenciosamente al índice 0, como un comportamiento circular.",
             "El compilador generará inmediatamente un error y detendrá el proceso de compilación.",
-            "C aumentará dinámicamente el tamaño del arreglo para alojar el nuevo elemento sin problemas.",
-            "El arreglo regresará silenciosamente al índice 0, como un comportamiento circular."
+            "C aumentará dinámicamente el tamaño del arreglo para alojar el nuevo elemento sin problemas."
           ],
           "correctIndexes": [
             0
           ],
           "optionExplanations": [
             "Correcto, C no tiene chequeo de límites, lo cual requiere gran responsabilidad del programador.",
+            "Falso, el programa simplemente leerá memoria aleatoria fuera del arreglo.",
             "Falso, el compilador (salvo ciertas advertencias de análisis estático) suele permitirlo.",
-            "Falso, en C el tamaño de los arreglos estáticos es inmutable.",
-            "Falso, el programa simplemente leerá memoria aleatoria fuera del arreglo."
+            "Falso, en C el tamaño de los arreglos estáticos es inmutable."
           ],
           "estimatedMinutes": 3
         },
@@ -584,19 +584,19 @@
           "title": "Quiz: Agrupando datos relacionados: `struct`",
           "statement": "Al acceder a los campos de un `struct` a través de un puntero a dicha estructura, ¿qué operador se utiliza comúnmente en C?",
           "options": [
-            "La flecha `->`, que es una forma abreviada de desreferenciar el puntero y acceder al campo.",
             "El punto `.`, que C convierte automáticamente según si se trata de un valor o un puntero.",
             "El doble punto `::`, utilizado típicamente para resolver espacios de nombres en C.",
-            "La arroba `@`, que indica al compilador que se está accediendo a un miembro referenciado."
+            "La arroba `@`, que indica al compilador que se está accediendo a un miembro referenciado.",
+            "La flecha `->`, que es una forma abreviada de desreferenciar el puntero y acceder al campo."
           ],
           "correctIndexes": [
-            0
+            3
           ],
           "optionExplanations": [
-            "Correcto, `p->campo` es una abreviatura indispensable para `(*p).campo`.",
             "Falso, el punto `.` solo funciona cuando se tiene la variable directa de la estructura, no su puntero.",
             "Falso, este operador pertenece a C++ y no a C.",
-            "Falso, la arroba `@` no es un operador válido en este contexto."
+            "Falso, la arroba `@` no es un operador válido en este contexto.",
+            "Correcto, `p->campo` es una abreviatura indispensable para `(*p).campo`."
           ],
           "estimatedMinutes": 3
         },
@@ -613,18 +613,18 @@
           "title": "Quiz: Cómo viajan los datos hacia una función: por valor, siempre",
           "statement": "¿Cuál es el mecanismo principal mediante el cual C pasa los argumentos hacia una función?",
           "options": [
+            "Mediante variables globales que el sistema vincula automáticamente según los nombres.",
             "Siempre por valor (una copia de los datos), requiriendo el envío explícito de punteros si se desea modificar la variable original.",
             "Por referencia en la mayoría de los casos, a menos que se especifique lo contrario explícitamente en los parámetros.",
-            "Mediante variables globales que el sistema vincula automáticamente según los nombres.",
             "Dependiendo del tamaño del dato: los primitivos van por valor y los `struct` por referencia."
           ],
           "correctIndexes": [
-            0
+            1
           ],
           "optionExplanations": [
+            "Falso, los argumentos se pasan en los registros o el stack de la llamada, no mediante globales.",
             "Correcto, C carece de paso por referencia genuino; todo, incluso los punteros, viaja como copia del valor.",
             "Falso, en lenguajes como C++ existe el paso por referencia nativa, en C no.",
-            "Falso, los argumentos se pasan en los registros o el stack de la llamada, no mediante globales.",
             "Falso, incluso los `struct` enormes se pasan copiando todo su tamaño por valor."
           ],
           "estimatedMinutes": 3
@@ -642,18 +642,18 @@
           "title": "Quiz: Retornando punteros (Ojo con las variables locales)",
           "statement": "Según la lectura, ¿por qué está terminantemente prohibido retornar un puntero a una variable local desde una función?",
           "options": [
-            "Porque el espacio de memoria de esa variable local se destruye o reutiliza al finalizar la función, dejando un puntero inválido (colgante).",
-            "Porque las variables locales no poseen direcciones de memoria reales en C.",
             "Porque rompe el modelo de paso por valor y produce errores de sintaxis irrecuperables.",
+            "Porque las variables locales no poseen direcciones de memoria reales en C.",
+            "Porque el espacio de memoria de esa variable local se destruye o reutiliza al finalizar la función, dejando un puntero inválido (colgante).",
             "Porque obliga a quien llama a la función a utilizar el operador `free()`, algo exclusivo para el heap."
           ],
           "correctIndexes": [
-            0
+            2
           ],
           "optionExplanations": [
-            "Correcto, es el clásico problema del \"dangling pointer\" que apuntará a basura o memoria liberada.",
-            "Falso, todas las variables locales en el stack poseen una dirección de memoria.",
             "Falso, el compilador permitirá esta acción (quizás arrojando un \"warning\"), pero el error ocurrirá al ejecutar.",
+            "Falso, todas las variables locales en el stack poseen una dirección de memoria.",
+            "Correcto, es el clásico problema del \"dangling pointer\" que apuntará a basura o memoria liberada.",
             "Falso, la memoria de las variables locales (stack) se libera automáticamente, usar `free()` sobre ellas corrompe el programa."
           ],
           "estimatedMinutes": 3
@@ -696,19 +696,19 @@
           "title": "Quiz: El mapa de memoria: cuatro regiones, cuatro propósitos",
           "statement": "Según el mapa de memoria descrito, ¿cuál de las siguientes regiones debe gestionar el programador manualmente en C (reservando y liberando espacio explícitamente)?",
           "options": [
-            "El Heap (montón), donde reside la memoria solicitada dinámicamente con `malloc`.",
-            "El Stack (pila), donde se guardan las variables locales al invocar funciones.",
             "El segmento de código (text), donde viven las instrucciones binarias y ensamblador.",
-            "El segmento de datos estáticos, que aloja las variables globales."
+            "El Stack (pila), donde se guardan las variables locales al invocar funciones.",
+            "El segmento de datos estáticos, que aloja las variables globales.",
+            "El Heap (montón), donde reside la memoria solicitada dinámicamente con `malloc`."
           ],
           "correctIndexes": [
-            0
+            3
           ],
           "optionExplanations": [
-            "Correcto, la gestión del Heap es completamente manual en C.",
-            "Falso, el Stack lo gestiona automáticamente el compilador en cada entrada y salida de función.",
             "Falso, este segmento suele ser de solo lectura y el programador no lo altera en ejecución normal.",
-            "Falso, la memoria global persiste durante toda la ejecución y no requiere liberación manual."
+            "Falso, el Stack lo gestiona automáticamente el compilador en cada entrada y salida de función.",
+            "Falso, la memoria global persiste durante toda la ejecución y no requiere liberación manual.",
+            "Correcto, la gestión del Heap es completamente manual en C."
           ],
           "estimatedMinutes": 3
         },
@@ -726,18 +726,18 @@
           "statement": "¿Cuál es la principal diferencia funcional entre reservar memoria con `malloc` y hacerlo mediante `calloc`?",
           "options": [
             "`calloc` inicializa automáticamente todos los bytes reservados en cero, mientras que `malloc` deja el contenido previo (basura) inalterado.",
-            "`malloc` solo puede reservar memoria para números enteros, mientras que `calloc` soporta cualquier tipo de variable.",
+            "`malloc` reserva el espacio en el Heap, pero `calloc` lo reserva en el Stack o Pila.",
             "`calloc` incluye su propio mecanismo de liberación de memoria (`free`), eximiendo al programador de esa labor.",
-            "`malloc` reserva el espacio en el Heap, pero `calloc` lo reserva en el Stack o Pila."
+            "`malloc` solo puede reservar memoria para números enteros, mientras que `calloc` soporta cualquier tipo de variable."
           ],
           "correctIndexes": [
             0
           ],
           "optionExplanations": [
             "Correcto, `calloc` incluye una etapa de inicialización para limpiar la memoria obtenida.",
-            "Falso, ambas devuelven punteros `void*` que pueden ser usados para cualquier tipo.",
+            "Falso, ambas funciones actúan sobre la memoria dinámica en la región del Heap.",
             "Falso, la memoria obtenida con `calloc` también debe ser devuelta mediante `free()`.",
-            "Falso, ambas funciones actúan sobre la memoria dinámica en la región del Heap."
+            "Falso, ambas devuelven punteros `void*` que pueden ser usados para cualquier tipo."
           ],
           "estimatedMinutes": 3
         },
@@ -754,19 +754,19 @@
           "title": "Quiz: Memory Leaks y Free",
           "statement": "¿Qué problema crítico ocurre en programas de larga duración si el programador omite llamar a la función `free` tras usar memoria dinámica?",
           "options": [
-            "Se produce una fuga de memoria (memory leak) que podría agotar paulatinamente la memoria RAM disponible.",
             "El sistema operativo invoca instantáneamente un proceso de recolección de basura para recuperar el espacio.",
-            "El entorno de compilación (gcc) corrige automáticamente el código fuente en tiempo de ejecución.",
-            "C cierra el programa automáticamente para proteger el resto del sistema."
+            "Se produce una fuga de memoria (memory leak) que podría agotar paulatinamente la memoria RAM disponible.",
+            "C cierra el programa automáticamente para proteger el resto del sistema.",
+            "El entorno de compilación (gcc) corrige automáticamente el código fuente en tiempo de ejecución."
           ],
           "correctIndexes": [
-            0
+            1
           ],
           "optionExplanations": [
-            "Correcto, en C el sistema no limpia la memoria dinámica no reclamada, ocasionando su agotamiento.",
             "Falso, C no posee un recolector de basura (Garbage Collector).",
-            "Falso, el compilador no puede intervenir ni corregir el binario en tiempo de ejecución de esta forma.",
-            "Falso, el programa no se detiene a menos que el sistema operativo se quede sin memoria (OOM killer)."
+            "Correcto, en C el sistema no limpia la memoria dinámica no reclamada, ocasionando su agotamiento.",
+            "Falso, el programa no se detiene a menos que el sistema operativo se quede sin memoria (OOM killer).",
+            "Falso, el compilador no puede intervenir ni corregir el binario en tiempo de ejecución de esta forma."
           ],
           "estimatedMinutes": 3
         },

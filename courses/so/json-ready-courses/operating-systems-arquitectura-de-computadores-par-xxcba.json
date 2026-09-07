@@ -40,8 +40,8 @@
           "options": [
             "La limitación en la velocidad de la ALU para realizar cálculos matemáticos complejos.",
             "La limitación de ancho de banda al compartir el bus de comunicación entre CPU y memoria para datos e instrucciones.",
-            "La incapacidad del sistema para procesar interrupciones de hardware rápidamente.",
-            "La falta de espacio en el disco duro para almacenar programas grandes."
+            "La falta de espacio en el disco duro para almacenar programas grandes.",
+            "La incapacidad del sistema para procesar interrupciones de hardware rápidamente."
           ],
           "correctIndexes": [
             1
@@ -49,8 +49,8 @@
           "optionExplanations": [
             "Incorrecto. La ALU suele ser muy rápida y no es la causa del cuello de botella estructural.",
             "Correcto. Al compartir el mismo bus para instrucciones y datos, la memoria no puede seguir el ritmo de la CPU, forzándola a esperar.",
-            "Incorrecto. Esto se relaciona con el controlador de interrupciones, no con el modelo de Von Neumann.",
-            "Incorrecto. El espacio de disco no es parte del modelo del cuello de botella entre CPU y RAM."
+            "Incorrecto. El espacio de disco no es parte del modelo del cuello de botella entre CPU y RAM.",
+            "Incorrecto. Esto se relaciona con el controlador de interrupciones, no con el modelo de Von Neumann."
           ],
           "estimatedMinutes": 3
         },
@@ -177,19 +177,19 @@
           "type": "mcq",
           "prompt": "¿Cuál es la función del 'Dirty Bit' (bit de suciedad) en una política de Write-Back?",
           "options": [
-            "Indicar que el bloque de caché contiene un error y debe ser borrado.",
             "Señalar que el bloque en caché ha sido modificado y es diferente a la copia en la memoria principal.",
             "Obligar al sistema a escribir el dato a la memoria principal inmediatamente.",
-            "Marcar que el bloque es el menos recientemente usado y debe ser desalojado."
+            "Marcar que el bloque es el menos recientemente usado y debe ser desalojado.",
+            "Indicar que el bloque de caché contiene un error y debe ser borrado."
           ],
           "correctIndexes": [
-            1
+            0
           ],
           "optionExplanations": [
-            "Incorrecto. No señala errores de datos.",
             "Correcto. Indica que el dato es más reciente que el de la memoria RAM, y debe guardarse en la RAM antes de ser reemplazado.",
             "Incorrecto. Esa es la definición de Write-Through, que no usa Dirty Bits.",
-            "Incorrecto. Eso está relacionado con algoritmos de reemplazo como LRU, no con la política de escritura."
+            "Incorrecto. Eso está relacionado con algoritmos de reemplazo como LRU, no con la política de escritura.",
+            "Incorrecto. No señala errores de datos."
           ],
           "estimatedMinutes": 3
         },
@@ -269,18 +269,18 @@
           "prompt": "¿Qué ocurre si la CPU realiza una predicción de salto incorrecta (mispredict) en su pipeline?",
           "options": [
             "El programa falla (crash) y lanza una excepción síncrona.",
-            "Debe descartar (flush) las instrucciones cargadas incorrectamente en el pipeline y sufrir una penalización de ciclos.",
             "El procesador reescribe el código para evitar ese salto en el futuro.",
-            "La CPU pasa a ejecutar el código en el disco duro."
+            "La CPU pasa a ejecutar el código en el disco duro.",
+            "Debe descartar (flush) las instrucciones cargadas incorrectamente en el pipeline y sufrir una penalización de ciclos."
           ],
           "correctIndexes": [
-            1
+            3
           ],
           "optionExplanations": [
             "Incorrecto. No hay un error a nivel de programa, es solo una penalización de rendimiento.",
-            "Correcto. Todo el trabajo especulativo posterior a la predicción se desecha, vaciando el pipeline e iniciando con las instrucciones correctas.",
             "Incorrecto. El procesador no puede alterar el binario; solo guarda un registro en su tabla de historial para futuras decisiones.",
-            "Incorrecto."
+            "Incorrecto.",
+            "Correcto. Todo el trabajo especulativo posterior a la predicción se desecha, vaciando el pipeline e iniciando con las instrucciones correctas."
           ],
           "estimatedMinutes": 3
         },
@@ -320,19 +320,19 @@
           "type": "mcq",
           "prompt": "¿Cuál es la principal característica estructural que define la arquitectura de Von Neumann?",
           "options": [
-            "Procesadores multi-núcleo integrados en la misma pastilla de silicio.",
+            "Separación estricta de cachés para instrucciones (L1i) y datos (L1d).",
             "El almacenamiento de datos e instrucciones en el mismo espacio de memoria, compartiendo el mismo bus.",
             "Uso exclusivo de registros para todas las operaciones, sin acceder a la memoria externa.",
-            "Separación estricta de cachés para instrucciones (L1i) y datos (L1d)."
+            "Procesadores multi-núcleo integrados en la misma pastilla de silicio."
           ],
           "correctIndexes": [
             1
           ],
           "optionExplanations": [
-            "Incorrecto. Esto es un diseño moderno, no de Von Neumann de 1945.",
+            "Incorrecto. Eso se acerca más a una arquitectura Harvard.",
             "Correcto. Es la base de este modelo, lo que facilita la programación pero genera el cuello de botella.",
             "Incorrecto. Eso haría inútil la máquina.",
-            "Incorrecto. Eso se acerca más a una arquitectura Harvard."
+            "Incorrecto. Esto es un diseño moderno, no de Von Neumann de 1945."
           ],
           "estimatedMinutes": 3
         },

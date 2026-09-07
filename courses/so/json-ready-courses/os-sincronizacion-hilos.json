@@ -115,18 +115,18 @@
           "type": "mcq",
           "prompt": "¿Cuál de las siguientes operaciones sobre una variable global entera `x` es INMUNE a las condiciones de carrera sin usar sincronización explícita en C (asumiendo que múltiples hilos la ejecutan concurrentemente)?",
           "options": [
-            "x = x * 2;",
             "x++;",
             "Ninguna operación de lectura-modificación-escritura en C es atómica por defecto y todas pueden sufrir condiciones de carrera.",
+            "x = x * 2;",
             "x = 5; (Si los hilos siempre asignan el mismo valor estático 5)"
           ],
           "correctIndexes": [
-            2
+            1
           ],
           "optionExplanations": [
             "Falso",
-            "Falso",
             "Correcto. A nivel del lenguaje C (sin usar atómicos), el compilador no garantiza atomicidad para operaciones de read-modify-write.",
+            "Falso",
             "Aunque no cambie el valor lógico final, en arquitecturas no alineadas o con memorias caché complejas, incluso las asignaciones pueden no ser seguras."
           ],
           "estimatedMinutes": 3
@@ -208,18 +208,18 @@
           "prompt": "¿Cuál es la diferencia principal entre `pthread_cond_signal` y `pthread_cond_broadcast`?",
           "options": [
             "Signal envía un mensaje, mientras que broadcast envía datos adjuntos al mensaje.",
-            "Signal despierta al menos a un hilo esperando en la CV, mientras que broadcast despierta a todos los hilos esperando en la CV.",
+            "Signal es para procesos diferentes, broadcast para hilos del mismo proceso.",
             "Signal es más rápido pero inseguro, broadcast garantiza exclusión mutua.",
-            "Signal es para procesos diferentes, broadcast para hilos del mismo proceso."
+            "Signal despierta al menos a un hilo esperando en la CV, mientras que broadcast despierta a todos los hilos esperando en la CV."
           ],
           "correctIndexes": [
-            1
+            3
           ],
           "optionExplanations": [
             "Falso",
-            "Correcto. Signal optimiza el despertar cuando sabes que solo un hilo puede proceder (ej. hay un solo nuevo elemento disponible), mientras que broadcast es útil cuando un cambio de estado permite que múltiples hilos puedan avanzar.",
             "Falso",
-            "Falso"
+            "Falso",
+            "Correcto. Signal optimiza el despertar cuando sabes que solo un hilo puede proceder (ej. hay un solo nuevo elemento disponible), mientras que broadcast es útil cuando un cambio de estado permite que múltiples hilos puedan avanzar."
           ],
           "estimatedMinutes": 3
         },
@@ -283,17 +283,17 @@
           "type": "mcq",
           "prompt": "¿Cuál es la estrategia más común y práctica en ingeniería de software para prevenir los deadlocks rompiendo la condición de **Espera Circular**?",
           "options": [
-            "Permitir que el Sistema Operativo mate (kill) hilos aleatoriamente cuando detecta bajo uso de CPU.",
             "Establecer un ORDEN GLOBAL y estricto para adquirir los candados (Mutex), y requerir que todos los hilos adquieran los candados respetando ese mismo orden.",
+            "Permitir que el Sistema Operativo mate (kill) hilos aleatoriamente cuando detecta bajo uso de CPU.",
             "Obligar a que los hilos liberen su mutex si el segundo mutex está ocupado, usando esperas de 10 segundos.",
             "Usar semáforos en lugar de mutex."
           ],
           "correctIndexes": [
-            1
+            0
           ],
           "optionExplanations": [
-            "Falso.",
             "Correcto. Si todos los hilos DEBEN adquirir el Mutex 1 antes que el Mutex 2, el Hilo B nunca podrá adquirir el Mutex 2 de antemano. La espera circular es imposible.",
+            "Falso.",
             "Falso.",
             "Falso."
           ],
@@ -345,17 +345,17 @@
           "options": [
             "El programa funciona igual pero más lento.",
             "Es una excelente práctica para asegurar consistencia.",
-            "Causa un DEADLOCK inminente si el buffer se llena.",
-            "El compilador lanza un error de advertencia por inversión de prioridades."
+            "El compilador lanza un error de advertencia por inversión de prioridades.",
+            "Causa un DEADLOCK inminente si el buffer se llena."
           ],
           "correctIndexes": [
-            2
+            3
           ],
           "optionExplanations": [
             "Falso.",
             "Falso.",
-            "Correcto. Si el buffer está lleno, el productor adquiere el mutex y se bloquea esperando espacios vacíos. El consumidor, que podría vaciar un espacio, se quedará bloqueado indefinidamente tratando de adquirir el mutex que retiene el productor.",
-            "Falso."
+            "Falso.",
+            "Correcto. Si el buffer está lleno, el productor adquiere el mutex y se bloquea esperando espacios vacíos. El consumidor, que podría vaciar un espacio, se quedará bloqueado indefinidamente tratando de adquirir el mutex que retiene el productor."
           ],
           "estimatedMinutes": 3
         },
@@ -412,18 +412,18 @@
           "type": "mcq",
           "prompt": "¿Cuál de las siguientes afirmaciones describe mejor la diferencia entre un Hilo y un Proceso en sistemas modernos?",
           "options": [
+            "Un hilo debe usar Inter-Process Communication (IPC) para comunicarse con hilos del mismo proceso.",
             "Un proceso no tiene memoria; toda su memoria reside en los hilos.",
             "Un hilo tiene su propia pila (stack) pero comparte el espacio de memoria global y el heap del proceso padre.",
-            "Un hilo debe usar Inter-Process Communication (IPC) para comunicarse con hilos del mismo proceso.",
             "El sistema operativo planifica procesos pero no tiene conocimiento de los hilos."
           ],
           "correctIndexes": [
-            1
+            2
           ],
           "optionExplanations": [
+            "Falso, la memoria compartida facilita la comunicación.",
             "Falso.",
             "Correcto. La pila almacena las variables locales y secuencias de llamadas, manteniéndolas privadas, pero el heap y data global son compartidos.",
-            "Falso, la memoria compartida facilita la comunicación.",
             "Falso, los OS modernos soportan hilos a nivel de kernel (1:1)."
           ],
           "estimatedMinutes": 3
@@ -443,18 +443,18 @@
           "type": "mcq",
           "prompt": "En la solución con semáforos del problema Productor-Consumidor (tamaño buffer N), ¿con qué valores se inicializan típicamente los semáforos `vacios` y `llenos` respectivamente?",
           "options": [
-            "vacios=0, llenos=0",
             "vacios=1, llenos=1",
             "vacios=N, llenos=0",
+            "vacios=0, llenos=0",
             "vacios=0, llenos=N"
           ],
           "correctIndexes": [
-            2
+            1
           ],
           "optionExplanations": [
             "Falso",
-            "Falso",
             "Correcto. Originalmente todo el buffer está disponible (vacios=N) y no hay elementos para consumir (llenos=0).",
+            "Falso",
             "Falso, sería al revés."
           ],
           "estimatedMinutes": 3

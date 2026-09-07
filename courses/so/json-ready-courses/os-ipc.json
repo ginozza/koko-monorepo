@@ -38,19 +38,19 @@
           "type": "mcq",
           "prompt": "En el ejercicio 'bisnieto', se comunican jerarquías de procesos. ¿Cuál mecanismo de IPC se usó para despertar a los procesos en pause()?",
           "options": [
-            "Tuberías anónimas",
-            "Señales",
             "Memoria Compartida",
-            "Sockets"
+            "Sockets",
+            "Tuberías anónimas",
+            "Señales"
           ],
           "correctIndexes": [
-            1
+            3
           ],
           "optionExplanations": [
-            "No usaron tuberías.",
-            "Correcto. Se usó kill(pid, SIGUSR1).",
             "No compartieron variables.",
-            "No se usó red."
+            "No se usó red.",
+            "No usaron tuberías.",
+            "Correcto. Se usó kill(pid, SIGUSR1)."
           ],
           "estimatedMinutes": 3
         },
@@ -117,18 +117,18 @@
           "prompt": "En el laboratorio de secuencias genéticas, se pasan estructuras de estadísticas (struct) a través del pipe. Para leer esta estructura del pipe, ¿qué descriptor usamos asumiendo 'int fd[2]'?",
           "options": [
             "fd[0]",
-            "fd[1]",
             "fd[2]",
-            "No se puede pasar un struct, solo strings"
+            "No se puede pasar un struct, solo strings",
+            "fd[1]"
           ],
           "correctIndexes": [
             0
           ],
           "optionExplanations": [
             "Correcto. fd[0] es el extremo de lectura.",
-            "fd[1] es para escribir.",
             "El arreglo solo tiene 2 elementos.",
-            "Un pipe maneja bytes crudos, se puede pasar cualquier struct enviando su tamaño."
+            "Un pipe maneja bytes crudos, se puede pasar cualquier struct enviando su tamaño.",
+            "fd[1] es para escribir."
           ],
           "estimatedMinutes": 3
         },
@@ -194,18 +194,18 @@
           "type": "mcq",
           "prompt": "¿Cuál es la principal ventaja de la memoria compartida frente a los Pipes?",
           "options": [
-            "Es bidireccional.",
             "No requiere sincronización.",
             "Es la más rápida porque evita la copia de datos a través del kernel.",
+            "Es bidireccional.",
             "Funciona a través de la red (sockets)."
           ],
           "correctIndexes": [
-            2
+            1
           ],
           "optionExplanations": [
-            "Aunque permite lectura/escritura, esa no es su principal ventaja de diseño frente al rendimiento.",
             "Falso, requiere mucha sincronización (ej. semáforos) justamente porque es concurrente.",
             "Correcto. Los procesos leen y escriben en la misma RAM física.",
+            "Aunque permite lectura/escritura, esa no es su principal ventaja de diseño frente al rendimiento.",
             "No funciona en red, solo en la misma máquina."
           ],
           "estimatedMinutes": 3
