@@ -33,13 +33,15 @@ describe("PathsSection", () => {
 
   it("shows Sistemas Operativos as featured", () => {
     renderPathsSection();
-    expect(screen.getByText("Ruta destacada")).toBeInTheDocument();
+    expect(screen.getByText("Sistemas Operativos")).toBeInTheDocument();
   });
 
   it("shows module counts", () => {
     renderPathsSection();
-    expect(screen.getByText("9 modulos")).toBeInTheDocument();
-    expect(screen.getByText("8 modulos")).toBeInTheDocument();
-    expect(screen.getByText("10 modulos")).toBeInTheDocument();
+    expect(screen.getByText("6 Módulos")).toBeInTheDocument();
+    expect(screen.getByText("4 Módulos")).toBeInTheDocument();
+    expect(screen.getByText("5 Módulos")).toBeInTheDocument();
   });
 });
+
+

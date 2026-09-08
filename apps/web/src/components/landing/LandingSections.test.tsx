@@ -23,16 +23,17 @@ function renderComponent(Component: React.ComponentType) {
 describe("Landing Sections", () => {
   it("HeroSection renders main heading", () => {
     renderComponent(HeroSection);
-    expect(screen.getByText(/Construye bases solidas/)).toBeInTheDocument();
+    expect(screen.getByText(/Deja de ser un espectador/)).toBeInTheDocument();
   });
 
   it("HowItWorksSection renders section heading", () => {
     renderComponent(HowItWorksSection);
-    expect(screen.getByText(/Como funciona/)).toBeInTheDocument();
+    expect(screen.getByText(/Diseñado para/)).toBeInTheDocument();
   });
 
   it("WhyDifferentSection renders section heading", () => {
     renderComponent(WhyDifferentSection);
-    expect(screen.getByText(/Por que es diferente/)).toBeInTheDocument();
+    expect(screen.getByText(/Por qu. es diferente/)).toBeInTheDocument();
   });
 });
+

@@ -73,7 +73,7 @@ describe("Billing", () => {
     expect(screen.getByText("Plus")).toBeDefined();
   });
 
-  it("shows annual toggle and switches price display", async () => {
+  it("shows semester toggle and switches price display", async () => {
     mockAuthUser({ id: "u1", email: "test@koko.dev", role: "user", plan: "base" });
     renderBilling();
 
@@ -82,16 +82,16 @@ describe("Billing", () => {
     });
 
     const mensualBtn = screen.getByText("Mensual");
-    const anualBtn = screen.getByText("Anual");
+    const semestralBtn = screen.getByText("Semestral");
 
     expect(mensualBtn).toBeDefined();
-    expect(anualBtn).toBeDefined();
+    expect(semestralBtn).toBeDefined();
 
     // Click annual toggle
-    fireEvent.click(anualBtn);
+    fireEvent.click(semestralBtn);
 
     await waitFor(() => {
-      const badges = screen.getAllByText("Ahorra 15%");
+      const badges = screen.getAllByText("Ahorra 10%");
       expect(badges.length).toBeGreaterThanOrEqual(1);
     });
   });
@@ -255,3 +255,4 @@ describe("Billing", () => {
     });
   });
 });
+

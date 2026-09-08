@@ -937,6 +937,10 @@ type CheckoutResponse struct {
 	AmountCOP int    `json:"amountCop"`
 	Signature string `json:"signature"`
 	PublicKey string `json:"publicKey"`
+	AmountInCents int `json:"amountInCents"`
+	Currency string `json:"currency"`
+	Months int `json:"months"`
+	Mode string `json:"mode"`
 }
 
 // Transaction represents a payment transaction initialized with Wompi.
@@ -946,6 +950,12 @@ type Transaction struct {
 	Reference          string    `json:"reference"`
 	WompiTransactionID *string   `json:"wompiTransactionId,omitempty"`
 	AmountCOP          int       `json:"amountCop"`
+	AmountInCents      int       `json:"amountInCents"`
+	Currency           string    `json:"currency"`
+	PeriodMonths       int       `json:"periodMonths"`
+	CheckoutKey        string    `json:"-"`
+	FulfillmentStatus  string    `json:"fulfillmentStatus"`
+	AppliedAt          *time.Time `json:"appliedAt,omitempty"`
 	Plan               Plan      `json:"plan"`
 	Status             string    `json:"status"` // pending, approved, declined, error
 	SessionID          *string   `json:"sessionId,omitempty"`

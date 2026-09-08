@@ -1,3 +1,4 @@
+import AutoRenewal from "@/components/billing/AutoRenewal";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Lock, Sparkles, GraduationCap, Eye } from "lucide-react";
@@ -459,13 +460,13 @@ const Profile = () => {
   const onCancelMembership = async () => {
     setUpdatingMembership(true);
     try {
-      const response = await fetch(`${API_URL}/auth/membership`, {
-        method: "PATCH",
+      const response = await fetch(`${API_URL}/billing/cancel`, {
+        method: "POST",
         credentials: "include",
         headers: {
-          "Content-Type": "application/json",
+          "Content-Type": "application/json", ...csrfHeaders(),
         },
-        body: JSON.stringify({ plan: "base" }),
+        
       });
 
       if (!response.ok) {
@@ -481,7 +482,7 @@ const Profile = () => {
       const updatedUser = (await response.json()) as SessionUser;
       setUser(updatedUser);
       toast.success("Membresía actualizada", {
-        description: "Tu plan ahora es Base.",
+        description: "La renovación quedó cancelada. Conservas el acceso hasta el vencimiento.",
       });
     } catch (error) {
       console.error(error);
@@ -822,6 +823,7 @@ const Profile = () => {
                       ) : null}
                     </div>
 
+                    <AutoRenewal />
                     <div className="mt-4 flex flex-wrap gap-2">
                       <Button type="button" onClick={onUpgradeMembership} disabled={user?.plan === "plus"}>
                         {user?.plan === "plus" ? "Plan Plus activo" : user?.plan === "pro" ? "Mejorar a Plus" : user?.plan === "free_trial" ? "Elegir plan" : "Mejorar membresía"}
@@ -829,15 +831,15 @@ const Profile = () => {
 
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button type="button" variant="outline" disabled={updatingMembership || user?.plan === "base"}>
+                          <Button type="button" variant="outline" disabled={updatingMembership || user?.plan === "free_trial"}>
                             {updatingMembership ? "Actualizando..." : "Cancelar membresía"}
                           </Button>
                         </AlertDialogTrigger>
                         <AlertDialogContent>
                           <AlertDialogHeader>
-                            <AlertDialogTitle>¿Cancelar membresía guiada?</AlertDialogTitle>
+                            <AlertDialogTitle>¿Cancelar la renovación?</AlertDialogTitle>
                             <AlertDialogDescription>
-                              Se cambiará tu plan a Base. Podrás volver a mejorar tu membresía cuando quieras.
+                              Se detendrán los próximos cobros. Conservarás tu plan hasta terminar el período pagado.
                             </AlertDialogDescription>
                           </AlertDialogHeader>
                           <AlertDialogFooter>

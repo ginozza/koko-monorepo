@@ -15,8 +15,8 @@ var hardDeleteUserStatements = []string{
 	`DELETE FROM user_progress WHERE user_id = $1`,
 	`DELETE FROM session_poll_votes WHERE user_id = $1`,
 	`DELETE FROM mentoring_bookings WHERE user_id = $1 OR session_id IN (SELECT id FROM mentoring_sessions WHERE monitor_id = $1)`,
+	`DELETE FROM mentoring_payment_holds WHERE session_id IN (SELECT id FROM mentoring_sessions WHERE monitor_id=$1)`,
 	`DELETE FROM mentoring_sessions WHERE monitor_id = $1`,
 	`DELETE FROM content_proposals WHERE author_id = $1`,
-	`DELETE FROM payment_events WHERE user_id = $1`,
 	`DELETE FROM ob_assertions WHERE user_id = $1`,
 }

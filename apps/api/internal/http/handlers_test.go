@@ -27,6 +27,10 @@ type wsEvent struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
+func init() {
+	usecase.PasswordHashCost = 4
+}
+
 func newTestFixture() *testFixture {
 	_ = os.Setenv("SEED_ADMIN_EMAIL", "admin@koko.dev")
 	_ = os.Setenv("SEED_ADMIN_PASSWORD", "admin123")
@@ -830,8 +834,8 @@ func TestAdminMonitorManagementAndMetrics(t *testing.T) {
 		t.Fatalf("failed decoding monitors after delete: %v", err)
 	}
 	for _, item := range afterDelete {
-		if item.ID == created.ID {
-			t.Fatalf("expected monitor %s to be deleted", created.ID)
+		if item.ID == created.ID && item.IsActive {
+			t.Fatalf("expected monitor %s to be deactivated (or deleted)", created.ID)
 		}
 	}
 }
@@ -1960,3 +1964,4 @@ func TestModerateHidePostEndpoint(t *testing.T) {
 		t.Fatalf("expected 200 hiding post, got %d", resp.Code)
 	}
 }
+

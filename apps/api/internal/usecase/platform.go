@@ -395,8 +395,10 @@ func (s *PlatformService) SeedDemoUsers() {
 	}
 }
 
+var PasswordHashCost = 12
+
 func HashPassword(password string) (string, error) {
-	hashed, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), PasswordHashCost)
 	return string(hashed), err
 }
 
@@ -467,7 +469,7 @@ func (s *PlatformService) RegisterWithLegalAcceptance(username, email, password,
 		return "", domain.User{}, false, err
 	}
 
-	hashed, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	hashed, err := bcrypt.GenerateFromPassword([]byte(password), PasswordHashCost)
 	if err != nil {
 		return "", domain.User{}, false, err
 	}
@@ -681,7 +683,7 @@ func (s *PlatformService) ResetPassword(tokenWithEmail, newPassword string) erro
 		return err
 	}
 
-	hashed, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	hashed, err := bcrypt.GenerateFromPassword([]byte(newPassword), PasswordHashCost)
 	if err != nil {
 		return err
 	}
@@ -2676,7 +2678,7 @@ func (s *PlatformService) CreateUser(actorID string, req AdminCreateUserRequest)
 		}
 	}
 
-	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), PasswordHashCost)
 	if err != nil {
 		return domain.User{}, err
 	}
@@ -2762,7 +2764,7 @@ func (s *PlatformService) CreateMonitorAccount(actorID string, req AdminCreateMo
 		return domain.User{}, errors.New("invalid taught hours")
 	}
 
-	hashed, hashErr := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hashed, hashErr := bcrypt.GenerateFromPassword([]byte(req.Password), PasswordHashCost)
 	if hashErr != nil {
 		return domain.User{}, hashErr
 	}
@@ -2855,7 +2857,7 @@ func (s *PlatformService) UpdateMonitorAccount(actorID, monitorID string, req Ad
 		if password == "" {
 			return domain.User{}, errors.New("password cannot be empty")
 		}
-		hashed, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+		hashed, err := bcrypt.GenerateFromPassword([]byte(password), PasswordHashCost)
 		if err != nil {
 			return domain.User{}, err
 		}
@@ -6227,73 +6229,7 @@ func (s *PlatformService) ListTransactions() []domain.Transaction {
 	return s.repo.(*repository.PostgresRepository).ListTransactions()
 }
 
-// CreateSessionCheckout initializes a Wompi payment for a mentoring session.
-func (s *PlatformService) CreateSessionCheckout(userID, sessionID string) (*domain.CheckoutResponse, error) {
-	repo := s.repo.(*repository.PostgresRepository)
 
-	user, ok := repo.GetUser(userID)
-	if !ok {
-		return nil, errors.New("usuario no encontrado")
-	}
-
-	if user.Plan != domain.PlanBase {
-		return nil, errors.New("solo los usuarios con plan Base necesitan pagar por sesión")
-	}
-
-	session, ok := repo.GetSession(sessionID)
-	if !ok {
-		return nil, errors.New("sesión no encontrada")
-	}
-
-	if session.Status != domain.SessionStatusUpcoming {
-		return nil, errors.New("esta sesión ya no está disponible")
-	}
-
-	if session.ScheduledAt.Before(time.Now()) {
-		return nil, errors.New("esta sesión ya pasó")
-	}
-
-	if session.PricePerSeat <= 0 {
-		return nil, errors.New("esta sesión no requiere pago")
-	}
-
-	// Check not already booked
-	for _, b := range repo.ListUserBookings(userID) {
-		if b.ID == sessionID {
-			return nil, errors.New("ya estás agendado para esta sesión")
-		}
-	}
-
-	reference := uuid.New().String()
-	tx := domain.Transaction{
-		ID:          uuid.New().String(),
-		UserID:      userID,
-		Reference:   reference,
-		AmountCOP:   session.PricePerSeat,
-		Plan:        "mentoring",
-		Status:      "pending",
-		SessionID:   &sessionID,
-		PaymentType: "mentoring",
-	}
-
-	if err := repo.SaveTransaction(tx); err != nil {
-		return nil, err
-	}
-
-	integritySecret := os.Getenv("WOMPI_INTEGRITY_SECRET")
-	pubKey := os.Getenv("WOMPI_PUBLIC_KEY")
-
-	rawString := fmt.Sprintf("%s%dCOP%s", reference, session.PricePerSeat, integritySecret)
-	hash := sha256.Sum256([]byte(rawString))
-	signature := hex.EncodeToString(hash[:])
-
-	return &domain.CheckoutResponse{
-		Reference: reference,
-		AmountCOP: session.PricePerSeat,
-		Signature: signature,
-		PublicKey: pubKey,
-	}, nil
-}
 
 func (s *PlatformService) ConfirmTransaction(reference string, wompiID string, status string, paymentSourceID *int) error {
 	repo := s.repo.(*repository.PostgresRepository)
@@ -6589,3 +6525,4 @@ func (s *PlatformService) GetUserLabUnlocks(userID string) []domain.UserLabUnloc
 func (s *PlatformService) SaveUserLabUnlock(unlock domain.UserLabUnlock) error {
 	return s.repo.SaveUserLabUnlock(unlock)
 }
+

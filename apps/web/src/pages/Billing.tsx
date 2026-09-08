@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
+import AutoRenewal from "@/components/billing/AutoRenewal";
 import KokoLogo from "@/components/ui/KokoLogo";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { setBillingRequired, setSelectedBillingPlan, getSelectedBillingPlan, clearBillingState, createCheckout } from "@/lib/billing";
+import { setBillingRequired, setSelectedBillingPlan, getSelectedBillingPlan, clearBillingState, createCheckout, syncPayment, clearCheckoutKey } from "@/lib/billing";
 import { Check, Clock, Zap, Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { ErrorModal } from "@/components/ui/error-modal";
@@ -40,7 +41,7 @@ const plans: PlanInfo[] = [
   {
     key: "base",
     name: "Base",
-    price: 29900,
+    price: 14900,
     description: "Aprendizaje autodidacta con todas las rutas.",
     features: [
       "Acceso a todos los cursos y rutas",
@@ -55,8 +56,7 @@ const plans: PlanInfo[] = [
   {
     key: "pro",
     name: "Pro",
-    price: 69900,
-    previousPrice: 89900,
+    price: 59000,
     description: "Aprendizaje guiado con mentorías grupales.",
     features: [
       "Todo lo de Base",
@@ -72,8 +72,7 @@ const plans: PlanInfo[] = [
   {
     key: "plus",
     name: "Plus",
-    price: 99900,
-    previousPrice: 149900,
+    price: 89000,
     description: "La experiencia más completa, con atención prioritaria.",
     features: [
       "Todo lo de Pro",
@@ -160,7 +159,9 @@ const Billing = () => {
     }
     return "pro";
   });
-  const [isAnnual, setIsAnnual] = useState(false);
+  const [mode, setMode] = useState(() => ["monthly", "semester", "duo"].includes(searchParams.get("mode") || "") ? searchParams.get("mode")! : "monthly");
+  const isAnnual = mode === "semester";
+  const priceFactor = mode === "semester" ? 5.4 : mode === "duo" ? 1.6 : 1;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [acceptedCheckout, setAcceptedCheckout] = useState(false);
@@ -194,12 +195,27 @@ const Billing = () => {
   }, [incomingPlan]);
 
   const selected = useMemo(() => plans.find((p) => p.key === selectedPlan) || plans[2], [selectedPlan]);
-  const sidebarPrice = isAnnual && selected.price !== 0
-    ? Math.round(selected.price * 0.85)
-    : selected.price;
+  const sidebarPrice = Math.round(selected.price * priceFactor);
   const sidebarPrevPrice = selected.previousPrice !== undefined && isAnnual
     ? Math.round(selected.previousPrice * 0.85)
     : selected.previousPrice;
+
+  const confirmPayment = async (reference:string,id:string) => {
+    const payment = await syncPayment(reference,id);
+    if(payment.status !== 'PENDING') clearCheckoutKey(selectedPlan+':'+mode);
+    if(payment.status === 'APPROVED' && payment.fulfillmentStatus === 'applied') {
+      await refreshUser(); clearBillingState();
+      navigate(payment.paymentType === 'mentoring' ? '/live-mentoring' : '/profile', {replace:true}); return;
+    }
+    setError(payment.status === 'PENDING' ? 'Tu pago sigue pendiente. Espera la confirmación de Wompi; no hagas otra compra.' : payment.status === 'APPROVED' ? 'El pago fue recibido y requiere revisión. Contacta a soporte con la referencia '+reference+'. No repitas la compra.' : 'El pago no fue aprobado. Revisa el medio de pago antes de intentarlo de nuevo.');
+  };
+  useEffect(() => {
+    const reference=searchParams.get('reference'), id=searchParams.get('id');
+    if(!user || !reference || !id)return;
+    void confirmPayment(reference,id).catch(err=>setError(err.message));
+  // The return parameters identify one canonical transaction.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[searchParams,user?.id]);
 
   const openWompiWidget = async () => {
     if (!acceptedCheckout) {
@@ -211,7 +227,7 @@ const Billing = () => {
     setError("");
 
     try {
-      const mode = searchParams.get("mode") || "monthly";
+      
       const checkout = await createCheckout(selectedPlan, mode);
 
       if (!checkout.publicKey) {
@@ -225,11 +241,11 @@ const Billing = () => {
 
       const widget = new window.WidgetCheckout({
         currency: "COP",
-        amountInCents: checkout.amountCop,
+        amountInCents: checkout.amountInCents,
         reference: checkout.reference,
         publicKey: checkout.publicKey,
         signature: { integrity: checkout.signature },
-        redirectUrl: window.location.origin + "/dashboard?payment=success",
+        redirectUrl: window.location.origin + "/billing?reference=" + encodeURIComponent(checkout.reference),
         taxInCents: { vat: 0, consumption: 0 },
         customerData: {
           email: user?.email || "",
@@ -238,30 +254,10 @@ const Billing = () => {
       });
 
       widget.open(async (result) => {
-        if (result.transaction?.status === "APPROVED") {
-          await refreshUser();
-          clearBillingState();
-          navigate("/dashboard?payment=success", { replace: true });
-          return;
-        }
-
-        setSubmitting(false);
-
-        // User closed the widget without completing payment
-        if (!result.transaction && !result.error) {
-          return;
-        }
-
-        if (result.error) {
-          setError(result.error.messages?.join(", ") || "El pago fue rechazado. Intenta de nuevo.");
-        } else if (result.transaction) {
-          const status = result.transaction.status;
-          if (status === "VOIDED" || status === "DECLINED") {
-            // Silent — user cancelled or card was declined, let them try again
-          } else {
-            setError("El pago no pudo ser procesado. Intenta de nuevo.");
-          }
-        }
+        try { if (result.transaction?.id) await confirmPayment(checkout.reference,result.transaction.id);
+        else if(result.error) setError(result.error.messages?.join(", ") || "No se pudo procesar el pago.");
+        } catch(err){setError(err instanceof Error ? err.message : "No se pudo verificar el pago. No repitas la compra.");}
+        finally {setSubmitting(false);}
       });
     } catch (err) {
       setSubmitting(false);
@@ -340,9 +336,9 @@ const Billing = () => {
           <div className="flex items-center justify-center gap-3 mb-8">
             <div className="inline-flex items-center rounded-xl border border-border/50 bg-card p-1">
               <button
-                onClick={() => setIsAnnual(false)}
+                onClick={() => setMode("monthly")}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
-                  !isAnnual
+                  mode === "monthly"
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
@@ -350,19 +346,20 @@ const Billing = () => {
                 Mensual
               </button>
               <button
-                onClick={() => setIsAnnual(true)}
+                onClick={() => setMode("semester")}
                 className={`px-4 py-2 rounded-lg text-sm font-medium transition-all ${
                   isAnnual
                     ? "bg-primary text-primary-foreground shadow-sm"
                     : "text-muted-foreground hover:text-foreground"
                 }`}
               >
-                Anual
+                Semestral
               </button>
+              <button onClick={() => setMode('duo')} className={"px-4 py-2 rounded-lg text-sm " + (mode==='duo'?'bg-primary text-primary-foreground':'')}>Dúo</button>
             </div>
             {isAnnual && (
               <span className="bg-success/10 text-success text-xs rounded-full px-2 py-0.5 font-medium">
-                Ahorra 15%
+                Ahorra 10%
               </span>
             )}
           </div>
@@ -372,9 +369,7 @@ const Billing = () => {
             <div className="grid gap-4 sm:grid-cols-2">
               {plans.map((plan) => {
                 const active = selectedPlan === plan.key;
-                const effectivePrice = isAnnual && plan.price !== 0
-                  ? Math.round(plan.price * 0.85)
-                  : plan.price;
+                const effectivePrice = Math.round(plan.price * priceFactor);
                 const effectivePrevPrice = plan.previousPrice !== undefined && isAnnual
                   ? Math.round(plan.previousPrice * 0.85)
                   : plan.previousPrice;
@@ -421,12 +416,12 @@ const Billing = () => {
                       )}
                       {plan.price !== 0 && (
                         <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground/70">
-                          COP/mes
+                          COP {mode === "semester" ? "/ 6 meses" : mode === "duo" ? "/ mes · 2 personas" : "/ mes"}
                         </span>
                       )}
                       {isAnnual && plan.price !== 0 && (
                         <span className="bg-success/10 text-success text-xs rounded-full px-2 py-0.5 font-medium">
-                          Ahorra 15%
+                          Ahorra 10%
                         </span>
                       )}
                     </p>
@@ -463,17 +458,17 @@ const Billing = () => {
                         : `$${formatPrice(sidebarPrice)}`}
                     </span>
                     {selected.price !== 0 && (
-                      <span className="text-sm text-muted-foreground">COP/mes</span>
+                      <span className="text-sm text-muted-foreground">COP {mode === "semester" ? "/ 6 meses" : mode === "duo" ? "/ mes · 2 personas" : "/ mes"}</span>
                     )}
                   </div>
                   {sidebarPrevPrice !== undefined && (
                     <p className="mt-1 text-xs text-muted-foreground/60">
-                      Antes <span className="line-through">${formatPrice(sidebarPrevPrice)} COP/mes</span>
+                      Antes <span className="line-through">${formatPrice(sidebarPrevPrice)} COP {mode === "semester" ? "/ 6 meses" : mode === "duo" ? "/ mes · 2 personas" : "/ mes"}</span>
                     </p>
                   )}
                   {isAnnual && selected.price !== 0 && (
                     <p className="mt-2 text-xs text-success font-medium">
-                      Facturación anual · Ahorra 15%
+                      Pago por seis meses · Ahorra 10%
                     </p>
                   )}
                   {selected.key === "free_trial" && (
@@ -576,6 +571,8 @@ const Billing = () => {
               </div>
             </div>
           </div>
+
+          <AutoRenewal />
 
           {/* Refund guarantee notice */}
           <div className="mt-8 text-center">

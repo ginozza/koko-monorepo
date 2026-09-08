@@ -186,13 +186,20 @@ func (h *Handler) Router() http.Handler {
 	})
 
 	// Payment routes
-	r.With(h.RequireAuth).Post("/payments", h.CreatePayment)
+	r.With(h.RequireAuth).Post("/payments", h.RetiredPaymentEndpoint)
 	r.With(h.RequireAuth).Get("/payments/{id}", h.GetPayment)
 	r.With(h.RequireAuth).Get("/payments/{id}/activity-summary", h.GetPaymentActivitySummary)
 	r.With(h.RequireAuth).Post("/payments/{id}/refund-check", h.CheckRefund)
-	r.Post("/payments/webhook", h.PaymentWebhook)
+	r.Post("/payments/webhook", h.RetiredPaymentEndpoint)
 
 		// Billing & Wompi
+ r.Get("/billing/catalog",h.BillingCatalog)
+ r.With(h.RequireAuth).Get("/billing/renewal/config",h.RenewalConfig)
+ r.With(h.RequireAuth).Post("/billing/renewal/authorize",h.AuthorizeRenewal)
+ r.With(h.RequireAuth).Get("/billing/subscription",h.BillingState)
+ r.With(h.RequireAuth).Post("/billing/cancel",h.CancelBilling)
+ r.With(h.RequireAuth).Get("/billing/transactions/{reference}",h.BillingTransaction)
+ r.With(h.RequireAuth).Post("/billing/transactions/{reference}/sync",h.SyncBillingTransaction)
 		r.With(h.RequireAuth).Post("/billing/checkout", h.BillingCheckout)
 		r.With(h.RequireAuth).Get("/billing/invites", h.GetSubscriptionInvites)
 		r.With(h.RequireAuth).Post("/billing/redeem", h.RedeemSubscriptionInvite)

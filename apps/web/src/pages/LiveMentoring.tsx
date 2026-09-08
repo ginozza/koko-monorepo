@@ -1,3 +1,4 @@
+import { checkoutKey, clearCheckoutKey, syncPayment } from "@/lib/billing";
 import { useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -381,16 +382,16 @@ const LiveMentoring = () => {
         const err = await checkoutRes.json().catch(() => ({}));
         throw new Error((err as { error?: string }).error || "Error al iniciar el pago");
       }
-      const checkout = await checkoutRes.json() as { reference: string; amountCop: number; signature: string; publicKey: string };
+      const checkout = await checkoutRes.json() as { reference: string; amountInCents: number; signature: string; publicKey: string };
 
       await loadWompiScript();
       const widget = new window.WidgetCheckout({
         currency: "COP",
-        amountInCents: checkout.amountCop,
+        amountInCents: checkout.amountInCents,
         reference: checkout.reference,
         publicKey: checkout.publicKey,
         signature: { integrity: checkout.signature },
-        redirectUrl: window.location.origin + "/live-mentoring?paid=" + sessionID,
+        redirectUrl: window.location.origin + "/billing?reference=" + encodeURIComponent(checkout.reference),
         customerData: {
           email: user?.email || "",
           fullName: user?.name || "",

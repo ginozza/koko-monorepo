@@ -21,6 +21,7 @@ function renderComponent() {
 describe("CommunitySection", () => {
   it("renders without crashing", () => {
     renderComponent();
-    expect(screen.getByText(/comunidad que aprende/)).toBeInTheDocument();
+    expect(screen.getByText(/Comunidad Integrada/)).toBeInTheDocument();
   });
 });
+

@@ -78,6 +78,7 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	go service.RunBillingMaintenance(ctx)
 
 	go func() {
 		log.Printf("Koko API listening on %s", server.Addr)

@@ -43,6 +43,7 @@ export const clearBillingState = () => {
 export type CheckoutResponse = {
   reference: string;
   amountCop: number;
+  amountInCents: number;
   signature: string;
   publicKey: string;
 };
@@ -50,9 +51,9 @@ export type CheckoutResponse = {
 export const createCheckout = async (plan: string, mode?: string): Promise<CheckoutResponse> => {
   const res = await fetch("/api/billing/checkout", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...csrfHeaders() },
+    headers: { "Content-Type": "application/json", ...csrfHeaders(), "Idempotency-Key": checkoutKey(`${plan}:${mode || "monthly"}`) },
     credentials: "include",
-    body: JSON.stringify({ plan, mode: mode || "monthly" }),
+    body: JSON.stringify({ plan, mode: mode || "monthly", accepted: true }),
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
@@ -60,3 +61,17 @@ export const createCheckout = async (plan: string, mode?: string): Promise<Check
   }
   return res.json();
 };
+
+export function checkoutKey(scope: string): string {
+ const key = 'koko:checkout:' + scope;
+ try { const prior = sessionStorage.getItem(key); if (prior) return prior;
+ const value = crypto.randomUUID(); sessionStorage.setItem(key, value); return value;
+ } catch { return crypto.randomUUID(); }
+}
+export function clearCheckoutKey(scope: string) { try { sessionStorage.removeItem('koko:checkout:' + scope); } catch { /* storage unavailable */ } }
+export type VerifiedTransaction = {status:string; fulfillmentStatus:string; reference:string; paymentType:string};
+export async function syncPayment(reference:string,id:string):Promise<VerifiedTransaction> {
+ const response = await fetch('/api/billing/transactions/'+encodeURIComponent(reference)+'/sync', {
+ method:'POST',credentials:'include',headers:{'Content-Type':'application/json',...csrfHeaders()},body:JSON.stringify({id})});
+ const result=await response.json();if(!response.ok)throw new Error(result.error||'No se pudo verificar el pago. No repitas la compra.');return result;
+}

@@ -250,80 +250,12 @@ func (r *PostgresRepository) ListUsers() []domain.User {
 
 // --- Wompi Transactions and Subscriptions ---
 
-func (r *PostgresRepository) SaveTransaction(tx domain.Transaction) error {
-	wompiTxID := sql.NullString{}
-	if tx.WompiTransactionID != nil {
-		wompiTxID.String = *tx.WompiTransactionID
-		wompiTxID.Valid = true
-	}
-	sessionID := sql.NullString{}
-	if tx.SessionID != nil {
-		sessionID.String = *tx.SessionID
-		sessionID.Valid = true
-	}
-
-	_, err := r.db.Exec(`
-		INSERT INTO transactions (id, user_id, reference, wompi_transaction_id, amount_cop, plan, status, session_id, payment_type, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW())
-		ON CONFLICT (id) DO UPDATE SET
-			wompi_transaction_id = EXCLUDED.wompi_transaction_id,
-			status = EXCLUDED.status,
-			updated_at = NOW()`,
-		tx.ID, tx.UserID, tx.Reference, wompiTxID, tx.AmountCOP, tx.Plan, tx.Status, sessionID, tx.PaymentType, tx.CreatedAt,
-	)
-	return err
+func (r *PostgresRepository) SaveTransaction(t domain.Transaction) error {
+ if t.CheckoutKey=="" { t.CheckoutKey=t.ID }
+ _,err:=r.CreateBillingIntent(t);return err
 }
-
-func (r *PostgresRepository) GetTransactionByReference(reference string) (domain.Transaction, bool) {
-	row := r.db.QueryRow(`
-		SELECT id, user_id, reference, wompi_transaction_id, amount_cop, plan, status,
-		       COALESCE(session_id, ''), COALESCE(payment_type, 'plan'), created_at, updated_at
-		FROM transactions WHERE reference = $1`, reference)
-
-	var tx domain.Transaction
-	var wompiTxID, sessionID sql.NullString
-	err := row.Scan(&tx.ID, &tx.UserID, &tx.Reference, &wompiTxID, &tx.AmountCOP, &tx.Plan, &tx.Status,
-		&sessionID, &tx.PaymentType, &tx.CreatedAt, &tx.UpdatedAt)
-	if err != nil {
-		return tx, false
-	}
-	if wompiTxID.Valid {
-		tx.WompiTransactionID = &wompiTxID.String
-	}
-	if sessionID.Valid && sessionID.String != "" {
-		tx.SessionID = &sessionID.String
-	}
-	return tx, true
-}
-
-func (r *PostgresRepository) ListTransactions() []domain.Transaction {
-	rows, err := r.db.Query(`
-		SELECT id, user_id, reference, wompi_transaction_id, amount_cop, plan, status,
-		       COALESCE(session_id, ''), COALESCE(payment_type, 'plan'), created_at, updated_at
-		FROM transactions ORDER BY created_at DESC LIMIT 500`)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-
-	var txs []domain.Transaction
-	for rows.Next() {
-		var tx domain.Transaction
-		var wompiTxID, sessionID sql.NullString
-		if err := rows.Scan(&tx.ID, &tx.UserID, &tx.Reference, &wompiTxID, &tx.AmountCOP, &tx.Plan, &tx.Status,
-			&sessionID, &tx.PaymentType, &tx.CreatedAt, &tx.UpdatedAt); err != nil {
-			continue
-		}
-		if wompiTxID.Valid {
-			tx.WompiTransactionID = &wompiTxID.String
-		}
-		if sessionID.Valid && sessionID.String != "" {
-			tx.SessionID = &sessionID.String
-		}
-		txs = append(txs, tx)
-	}
-	return txs
-}
+func (r *PostgresRepository) GetTransactionByReference(reference string)(domain.Transaction,bool){t,err:=r.BillingTransaction(reference);return t,err==nil}
+func (r *PostgresRepository) ListTransactions()[]domain.Transaction{return r.BillingTransactions()}
 
 func (r *PostgresRepository) GetUserSubscription(userID string) domain.UserSubscription {
 	var sub domain.UserSubscription
@@ -1063,29 +995,7 @@ func (r *PostgresRepository) DeleteSession(id string) bool {
 	return rows > 0
 }
 
-func (r *PostgresRepository) BookSession(userID, sessionID string) error {
-	// Atomic: only insert if capacity not exceeded and user not already booked
-	res, err := r.db.Exec(`
-		INSERT INTO mentoring_bookings (user_id, session_id)
-		SELECT $1, $2
-		WHERE EXISTS (
-			SELECT 1 FROM mentoring_sessions
-			WHERE id = $2 AND current_attendees < max_attendees
-		)
-		AND NOT EXISTS (
-			SELECT 1 FROM mentoring_bookings WHERE user_id = $1 AND session_id = $2
-		)`, userID, sessionID)
-	if err != nil {
-		return err
-	}
-	rows, _ := res.RowsAffected()
-	if rows == 0 {
-		return fmt.Errorf("session is full or already booked")
-	}
-	// Increment counter
-	_, err = r.db.Exec(`UPDATE mentoring_sessions SET current_attendees = current_attendees + 1 WHERE id = $1`, sessionID)
-	return err
-}
+func (r *PostgresRepository) BookSession(userID,sessionID string)error{return r.bookSessionAtomic(userID,sessionID)}
 
 // ListSessionsStartingSoon returns upcoming sessions starting between now and the given window end.
 func (r *PostgresRepository) ListSessionsStartingSoon(windowEnd time.Time) []domain.MentoringSession {
@@ -1139,7 +1049,7 @@ func (r *PostgresRepository) ListBookedUsersForSession(sessionID string) []domai
 
 func (r *PostgresRepository) ListUserBookings(userID string) []domain.MentoringSession {
 	rows, err := r.db.Query(`
-		SELECT s.id, s.monitor_id, s.monitor_name, s.monitor_username, s.course_id, s.course_ids, s.title, s.description, s.platform, s.session_url, s.recording_url, s.scheduled_at, s.duration_minutes, s.status, s.max_attendees, s.current_attendees, s.created_at, s.updated_at 
+		SELECT s.id, s.monitor_id, s.monitor_name, s.monitor_username, s.course_id, s.course_ids, s.title, s.description, s.platform, s.session_url, s.recording_url, s.scheduled_at, s.duration_minutes, s.status, s.max_attendees, s.current_attendees, s.price_per_seat, s.created_at, s.updated_at 
 		FROM mentoring_sessions s
 		JOIN mentoring_bookings b ON s.id = b.session_id
 		WHERE b.user_id = $1
@@ -2274,7 +2184,7 @@ func (r *PostgresRepository) GetContentCatalogVersion(version int) (domain.Conte
 
 func (r *PostgresRepository) ListPaymentEvents() []domain.PaymentEvent {
 	rows, err := r.db.Query(`
-		SELECT id, user_id, plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at
+		SELECT id, COALESCE(user_id,''), plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at
 		FROM payment_events ORDER BY created_at DESC`)
 	if err != nil {
 		return nil
@@ -2338,7 +2248,7 @@ func (r *PostgresRepository) CreatePayment(payment domain.PaymentEvent) error {
 
 func (r *PostgresRepository) GetPaymentByKey(idempotencyKey string) (domain.PaymentEvent, bool) {
 	row := r.db.QueryRow(`
-		SELECT id, user_id, plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at
+		SELECT id, COALESCE(user_id,''), plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at
 		FROM payment_events WHERE idempotency_key = $1`, idempotencyKey)
 	e := scanPaymentEventFromRow(row)
 	if e.ID == "" {
@@ -2349,7 +2259,7 @@ func (r *PostgresRepository) GetPaymentByKey(idempotencyKey string) (domain.Paym
 
 func (r *PostgresRepository) GetPayment(id string) (domain.PaymentEvent, bool) {
 	row := r.db.QueryRow(`
-		SELECT id, user_id, plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at
+		SELECT id, COALESCE(user_id,''), plan, amount_cop, status, idempotency_key, provider, provider_reference, provider_payload, confirmed_at, created_at
 		FROM payment_events WHERE id = $1`, id)
 	e := scanPaymentEventFromRow(row)
 	if e.ID == "" {
