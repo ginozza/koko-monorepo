@@ -2054,7 +2054,7 @@ func (r *PostgresRepository) SyncApprovedCourse(lp domain.LearningPath, gc domai
 	}
 
 	// 2. Guided course
-	_, err = tx.Exec(`INSERT INTO guided_courses (id, learning_path_id, title, description, video_url, requires_plan, module_ids, monitor_ids) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO UPDATE SET learning_path_id=EXCLUDED.learning_path_id, title=EXCLUDED.title, description=EXCLUDED.description, video_url=EXCLUDED.video_url, requires_plan=EXCLUDED.requires_plan, module_ids=EXCLUDED.module_ids, monitor_ids=EXCLUDED.monitor_ids`,
+	_, err = tx.Exec(`INSERT INTO guided_courses (id, learning_path_id, title, description, video_url, requires_plan, module_ids, monitor_ids, status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'published') ON CONFLICT (id) DO UPDATE SET learning_path_id=EXCLUDED.learning_path_id, title=EXCLUDED.title, description=EXCLUDED.description, video_url=EXCLUDED.video_url, requires_plan=EXCLUDED.requires_plan, module_ids=EXCLUDED.module_ids, monitor_ids=EXCLUDED.monitor_ids, status='published'`,
 		gc.ID, gc.LearningPathID, gc.Title, gc.Description, gc.VideoURL, gc.RequiresPlan, pq.Array(gc.ModuleIDs), pq.Array(gc.MonitorIDs))
 	if err != nil {
 		return fmt.Errorf("upsert guided_course: %w", err)
