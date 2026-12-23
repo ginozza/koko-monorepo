@@ -1,9 +1,11 @@
 
+import os
+
 import requests
 import sys
 
 def upload(code):
-    token = "***REMOVED***"
+    token = os.environ["KOKO_TOKEN"]
     generate_url = "http://localhost:3002/api/instructor/media/generate"
     headers = {"Authorization": f"Bearer {token}"}
     gen_res = requests.post(generate_url, headers=headers, json={"code": code})

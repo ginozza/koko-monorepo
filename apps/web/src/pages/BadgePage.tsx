@@ -150,11 +150,7 @@ const BadgePage = () => {
             {/* Signature */}
             <div className="flex items-end justify-center gap-8 pt-2">
               <div className="text-center min-w-[160px]">
-                {(mainMonitor?.username === "jsimancas.monitor" || mainMonitor?.name?.toLowerCase().includes("juan simancas")) ? (
-                  <img src="/signatures/firma-juan-simancas.svg" alt="Firma" className="h-12 mx-auto object-contain" />
-                ) : (
-                  <div className="h-12" />
-                )}
+                <div className="h-12" />
                 <div className="border-b-2 border-border/60 w-36 mx-auto" />
                 <p className="text-[10px] text-muted-foreground mt-1">Firma</p>
                 <p className="text-[10px] font-semibold text-foreground">Monitor responsable</p>

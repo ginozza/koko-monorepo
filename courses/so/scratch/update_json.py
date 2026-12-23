@@ -1,6 +1,6 @@
 import json
 
-file_path = r'c:\Users\Juan Simancas\Documents\Projects\koko\courses\so\json-ready-courses\ai-1784964896686-fifajl.json'
+file_path = r'courses\so\json-ready-courses\ai-1784964896686-fifajl.json'
 
 with open(file_path, 'r', encoding='utf-8') as f:
     data = json.load(f)

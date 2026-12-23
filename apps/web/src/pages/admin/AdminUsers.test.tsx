@@ -22,9 +22,9 @@ const mockUsers = [
   },
   {
     id: "u-monitor-1",
-    name: "Juan Monitor",
-    username: "jsimancas.monitor",
-    email: "jsimancas+monitor@kokoacademy.xyz",
+    name: "Monitor de prueba",
+    username: "monitor.test",
+    email: "monitor.test@koko.edu",
     role: "instructor",
     plan: "base",
     isActive: true,
@@ -115,7 +115,7 @@ describe("AdminUsers", () => {
 
     await waitFor(() => {
       expect(screen.getByText("@admin")).toBeInTheDocument();
-      expect(screen.getByText("@jsimancas.monitor")).toBeInTheDocument();
+      expect(screen.getByText("@monitor.test")).toBeInTheDocument();
       expect(screen.getByText("@instructor")).toBeInTheDocument();
       expect(screen.getByText("@estudiante1")).toBeInTheDocument();
     });

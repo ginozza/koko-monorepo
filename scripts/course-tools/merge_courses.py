@@ -87,7 +87,7 @@ def restructure_class(cls, class_idx):
     return cls
 
 def main():
-    base_dir = r"c:\Users\Juan Simancas\Documents\Projects\koko\courses\json-ready-courses"
+    base_dir = r"courses\json-ready-courses"
     os_file = os.path.join(base_dir, "operating-systems-procesos-planificacion-y-gestion-3bdpg.json")
     ipc_file = os.path.join(base_dir, "ipc-unix-intro-x7k9m2.json")
     

@@ -106,7 +106,7 @@ Asegúrate de que el socket de Docker está expuesto. En Linux/WSL2 suele estar 
 ```bash
 # La llave SSH está en ~/.ssh/koko-prod.pem
 # El usuario es ubuntu (NO ec2-user)
-ssh -i ~/.ssh/koko-prod.pem ubuntu@REDACTED_IP
+ssh -i ~/.ssh/koko-prod.pem ubuntu@<EC2_PUBLIC_IP>
 ```
 
 > **Nota para Windows:** Si falla con "Permission denied (publickey)", arregla los permisos de la llave:
@@ -118,7 +118,7 @@ ssh -i ~/.ssh/koko-prod.pem ubuntu@REDACTED_IP
 
 ```bash
 # 1. Conectarse
-ssh -i ~/.ssh/koko-prod.pem ubuntu@REDACTED_IP
+ssh -i ~/.ssh/koko-prod.pem ubuntu@<EC2_PUBLIC_IP>
 
 # 2. Actualizar código
 cd ~/koko-monorepo

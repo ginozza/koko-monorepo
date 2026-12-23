@@ -1,7 +1,7 @@
 import json
 import os
 
-filepath = r'c:\Users\Juan Simancas\Documents\Projects\koko\courses\so\json-ready-courses\os-sincronizacion-hilos.json'
+filepath = r'courses\so\json-ready-courses\os-sincronizacion-hilos.json'
 
 with open(filepath, 'r', encoding='utf-8') as f:
     data = json.load(f)

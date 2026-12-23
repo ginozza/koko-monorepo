@@ -15,11 +15,8 @@ const Privacy = () => {
         <div className="prose prose-slate max-w-none text-warm-gray space-y-6">
           <section>
             <h2 className="text-2xl font-serif font-semibold text-foreground mb-4">I. Identificación del Responsable del Tratamiento.</h2>
-            <p><strong>Nombre o razón social:</strong> Juan Manuel Simancas Martínez (persona natural comerciante)</p>
-            <p><strong>NIT:</strong> REDACTED_NIT</p>
-            <p><strong>Dirección física:</strong> REDACTED_ADDRESS</p>
-            <p><strong>Correo electrónico:</strong> REDACTED_EMAIL</p>
-            <p><strong>Teléfono:</strong> REDACTED_PHONE</p>
+            <p><strong>Nombre o razón social:</strong> Koko Academy</p>
+            <p><strong>Correo electrónico:</strong> soporte@kokoacademy.xyz</p>
             <p><strong>Sitio web:</strong> https://kokoacademy.xyz</p>
             <p>Koko actúa como <strong>Responsable del Tratamiento</strong> de los datos personales recolectados a través de la plataforma.</p>
           </section>
@@ -145,7 +142,7 @@ const Privacy = () => {
             </ul>
 
             <h3 className="text-lg font-serif font-semibold text-foreground mt-4 mb-2">10.3 Medios para ejercer los derechos.</h3>
-            <p>Las consultas y reclamos deben dirigirse a: <a href="mailto:REDACTED_EMAIL" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">REDACTED_EMAIL</a></p>
+            <p>Las consultas y reclamos deben dirigirse a: <a href="mailto:soporte@kokoacademy.xyz" className="text-terracotta underline underline-offset-2 hover:text-terracotta-hover">soporte@kokoacademy.xyz</a></p>
             <p>La solicitud debe incluir: (i) nombre completo del titular, (ii) correo electrónico asociado a la cuenta Koko, (iii) descripción clara del derecho que desea ejercer, (iv) documentos o evidencia que soporten la solicitud si aplica.</p>
           </section>
 

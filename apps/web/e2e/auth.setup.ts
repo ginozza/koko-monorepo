@@ -8,8 +8,8 @@ const __dirname = path.dirname(__filename);
 const AUTH_FILE_INSTRUCTOR = path.join(__dirname, ".auth", "instructor.json");
 const AUTH_FILE_STUDENT = path.join(__dirname, ".auth", "student.json");
 
-const INSTRUCTOR_EMAIL = process.env.E2E_INSTRUCTOR_EMAIL || "jsimancas+monitor@kokoacademy.xyz";
-const INSTRUCTOR_PASSWORD = process.env.E2E_INSTRUCTOR_PASSWORD || "Monitor1234!dev";
+const INSTRUCTOR_EMAIL = process.env.E2E_INSTRUCTOR_EMAIL || "";
+const INSTRUCTOR_PASSWORD = process.env.E2E_INSTRUCTOR_PASSWORD || "";
 
 setup("login as instructor", async ({ page }) => {
   await page.goto("/login", { waitUntil: "networkidle" });

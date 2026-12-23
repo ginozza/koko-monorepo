@@ -37,6 +37,12 @@ _planning/
 # Coverage
 coverage/
 apps/web/coverage/
+.auth/
+apps/web/.auth/
+apps/web/build_*.txt
+
+# IDE metadata
+.serena/
 
 # Screenshots
 screenshots/
@@ -52,6 +58,7 @@ skills-lock.json
 .claude/
 
 # Scratch / temp files
+scratch/
 scratch/courses/
 /koko-lab-base/OS
 /koko-lab-base/

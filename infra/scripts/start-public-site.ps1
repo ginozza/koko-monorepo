@@ -1,7 +1,7 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$repoRoot = 'C:\Users\Juan Simancas\Documents\Projects\koko'
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $infraRoot = Join-Path $repoRoot 'infra'
 
 Set-Location $infraRoot
